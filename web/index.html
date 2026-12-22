@@ -17,22 +17,21 @@
   h1 { font-size: 28px; }
   small { color: #8fb383; }
   pre {
-    margin: 0; padding: 12px; box-sizing: border-box; width: min(256px, 90vw); min-height: 80px;
+    margin: 0; padding: 12px; box-sizing: border-box; width: min(256px, 90vw);
     background: #000; border: 2px solid #5fd068; border-radius: 8px;
     font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* 128 pixels, enlarged by a whole number where that fits the screen. */
+  canvas { width: 256px; height: 256px; image-rendering: pixelated; border: 2px solid #5fd068; border-radius: 4px; }
+  @media (min-width: 400px) { canvas { width: 384px; height: 384px; } }
+  #log:empty { display: none; }
   #error { color: #ffb3a0; border-color: #ff7a5c; width: min(420px, 90vw); }
   #error:empty { display: none; }
 </style>
 </head>
 <body>
-  <svg width="128" height="128" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
-    <path fill="#5fd068" d="M5 4h6v1h2v2h1v3h1v3H1v-3h1V7h1V5h2z"/>
-    <path fill="#a8f0a0" d="M5 5h3v1H5zM4 6h1v2H4z"/>
-    <path fill="#14201a" d="M5 8h1v2H5zM10 8h1v2h-1zM7 11h2v1H7z"/>
-  </svg>
   <h1>gameslime</h1>
-  <p>A fantasy console. No screen yet, so games write here:</p>
+  <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
   <pre id="log"></pre>
   <pre id="error" role="alert"></pre>
   <small id="status">Loading</small>

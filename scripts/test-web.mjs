@@ -15,6 +15,17 @@ test("hello world runs", async () => {
   assert.equal(game.log, "Hello, world!");
 });
 
+test("hop draws its scene", async () => {
+  const game = await Console.start(wasm, file("hop.slime"));
+  for (let frame = 0; frame < 10; frame++) game.runFrame();
+  const { picture } = game;
+  const pixel = (x, y) => [...picture.subarray((y * 128 + x) * 4, (y * 128 + x) * 4 + 4)];
+  assert.equal(picture.length, 128 * 128 * 4);
+  assert.deepEqual(pixel(0, 0), [0x10, 0x20, 0x38, 255], "the sky");
+  assert.notDeepEqual(pixel(40, 24), pixel(0, 0), "the first letter");
+  assert.notDeepEqual(pixel(0, 96), pixel(0, 0), "the ground");
+});
+
 test("a bad cartridge says what is wrong", async () => {
   await assert.rejects(Console.start(wasm, new Uint8Array(100)), /the ROM is 100 bytes/);
 });
