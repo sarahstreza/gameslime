@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **third draft, for review**. Nothing here is built yet.
+Status: **reviewed**. The CPU is being built; nothing else is yet.
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -16,6 +16,7 @@ The [CPU reference](ISA.md) documents all 95 opcodes. In short:
 - Addresses are `[label]`, `[w0]` or `[w0+5]`. Loads and moves never change flags.
 - Branches name their meaning, such as `jltu` for "jump if less, unsigned", and reach any address.
 - Multiply, divide and remainder are built in, signed and unsigned.
+- Routines take arguments and return results in `w0` and `w1`, and preserve `w2` and `w3`: the [calling convention](ISA.md#calling-convention).
 - **Cost:** 1 cycle per byte read or written, instruction bytes included. Multiplying adds 4 and dividing adds 8.
 
 ### Interrupts and sleeping
@@ -65,7 +66,7 @@ Each has its own addresses, starting at `$0000`, and no fixed layout: the game d
 | Instruction | Effect | Cycles |
 |---|---|---|
 | `callf label` | Push the return address (2 bytes), then the current bank (1 byte). Show the label's bank and jump to it. | 7 |
-| `callf r2, w0` | The same, with the bank in any register and the address in any pair. For tables of routines. | 5 |
+| `callf r6, w2` | The same, with the bank in any register and the address in any pair. For tables of routines. | 5 |
 | `retf` | Pop the bank and show it, then pop the return address and jump to it. | 4 |
 
 - A `callf` address must be in `$4000–$7FFF` and its bank must exist, or the machine stops with a report.
