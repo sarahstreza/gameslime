@@ -1,0 +1,11 @@
+//! The gameslime console.
+//!
+//! This crate has no access to a clock, files, threads or a browser, and uses
+//! only integer math, so the same cartridge and inputs give the same result on
+//! every platform. `docs/SPEC.md` and `docs/ISA.md` define what it does.
+
+#![no_std]
+
+extern crate alloc;
+
+pub mod isa;
