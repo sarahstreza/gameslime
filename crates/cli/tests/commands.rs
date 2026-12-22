@@ -99,3 +99,28 @@ fn plays_with_scripted_input() {
     assert!(!worked);
     assert!(errors.trim_end().ends_with("only 9 frames play\n  fix: use `--frames 10` or more"), "{errors}");
 }
+
+/// A square wave from the second frame on: 16-bit stereo, with a frame's 800 samples and the first one.
+#[test]
+fn saves_the_sound() {
+    let folder = folder("sound");
+    let source = ".title \"A\"\n.id \"a\"\n.reset start\nstart: vsync\nmovw w0, #NOTE_A4\nstw [SYNTH0_PITCH], w0\n\
+                  mov r0, #255\nst [SYNTH0_SUSTAIN], r0\nst [SYNTH0_RIGHT], r0\nmov r0, #1\nst [SYNTH0_GATE], r0\n\
+                  loop: jmp loop\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    assert!(slime(&folder, &["run", "a.slime", "--frames", "2", "--wav", "a.wav"]).0);
+    let file = std::fs::read(folder.join("a.wav")).unwrap();
+    let samples = 2 * 800 + 1;
+    assert_eq!(file.len(), 44 + samples * 4);
+    assert_eq!(file[..4], *b"RIFF");
+    assert_eq!(file[4..8], (36 + samples as u32 * 4).to_le_bytes());
+    assert_eq!(file[8..24], *b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    assert_eq!(file[24..28], 48_000u32.to_le_bytes());
+    assert_eq!(file[28..32], 192_000u32.to_le_bytes());
+    assert_eq!(file[32..40], *b"\x04\0\x10\0data");
+    assert_eq!(file[40..44], (samples as u32 * 4).to_le_bytes());
+    // Silent until line 128 of the first frame. Then PULSE is 0, so it stays low: -8034, on the right only.
+    assert_eq!(file[44 + 640 * 4..][..4], [0; 4]);
+    assert_eq!(file[44 + 641 * 4..][..4], [0, 0, 0x9E, 0xE0]);
+}
