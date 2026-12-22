@@ -580,5 +580,5 @@ move:   st   [SPRITE0_X], r1
 
 ## Plan
 
-1. **First game:** a slime-themed Breakout, played with the standard pad. It comes with the CPU, the assembler and a test for every opcode.
+1. **First game: built.** Slime Breakout, played with the standard pad, is in [`games/breakout.asm`](../games/breakout.asm).
 2. **Custom controls:** settle the layout format after that. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.
