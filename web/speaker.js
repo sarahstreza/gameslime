@@ -1,9 +1,12 @@
 // Sends the console's sound to the browser.
 import { TARGET } from "./queue.js";
+import { Resampler } from "./resampler.js";
 
 export class Speaker {
   #context;
   #node;
+  #resampler = new Resampler();
+  /** Samples waiting in the audio thread when it last said. */
   #waiting = TARGET;
 
   /** Call this from a tap or key press, because phones allow sound only then. */
@@ -22,19 +25,14 @@ export class Speaker {
     return speaker;
   }
 
-  /** Play left and right pairs of 16-bit samples after those already waiting. */
+  /**
+   * Play a frame's left and right pairs of 16-bit samples after those already waiting. The display
+   * and the speaker keep slightly different time, so the sound is resampled to fit. The game's
+   * speed never changes to suit the speaker.
+   */
   play(pairs) {
     if (this.#context.state !== "running") return;
-    const copy = pairs.slice();
-    this.#node.port.postMessage(copy, [copy.buffer]);
-  }
-
-  /**
-   * How fast to run the console, close to 1. The display and the speaker keep slightly different
-   * time, so a speed up to 1% off keeps the right amount of sound waiting.
-   */
-  get speed() {
-    if (this.#context.state !== "running") return 1;
-    return 1 + 0.01 * Math.max(-1, Math.min(1, (TARGET - this.#waiting) / TARGET));
+    const fitted = this.#resampler.resample(pairs, this.#waiting);
+    this.#node.port.postMessage(fitted, [fitted.buffer]);
   }
 }

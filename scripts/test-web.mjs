@@ -14,6 +14,7 @@ const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
 const { Console, FrameClock } = await module("console.js");
 const { SampleQueue, TARGET } = await module("queue.js");
+const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
@@ -150,15 +151,52 @@ test("the sound queue drops the oldest when too much waits", () => {
   assert.equal(pull(queue, 1)[0][0], 2 * TARGET + 1);
 });
 
-test("the clock can run slightly fast or slow", () => {
-  const frames = (speed) => {
-    const clock = new FrameClock();
-    let total = 0;
-    for (let i = 0; i <= 6000; i++) total += clock.tick((i * 1000) / 60, speed);
-    return total;
-  };
-  assert.ok(Math.abs(frames(1.01) - 6060) <= 1);
-  assert.ok(Math.abs(frames(0.99) - 5940) <= 1);
+/** A frame of a steady tone, as pairs, starting at sample `first`. The right side is its negative. */
+const tone = (first, size) =>
+  Int16Array.from({ length: size * 2 }, (_, i) => {
+    const value = Math.round(10_000 * Math.sin(((first + (i >> 1)) * 2 * Math.PI * 440) / 48_000));
+    return i % 2 ? -value : value;
+  });
+/** The most that tone changes from one sample to the next, with a little room for rounding. */
+const TONE_STEP = 585;
+const steepest = (samples) => samples.reduce((most, value, i) => (i ? Math.max(most, Math.abs(value - samples[i - 1])) : 0), 0);
+
+test("the resampler changes nothing when the right amount of sound waits", () => {
+  const resampler = new Resampler();
+  const output = [0, 1, 2].flatMap((frame) => [...resampler.resample(tone(frame * 800, 800), TARGET)]);
+  assert.deepEqual(output, [0, 0, 0, 0, ...tone(0, 2398)], "only 2 samples late");
+});
+
+test("the resampler makes up to 1% more or less, with no seams between frames", () => {
+  for (const [waiting, expected] of [[0, 1.01], [TARGET / 2, 1.005], [TARGET, 1], [1.5 * TARGET, 0.995], [3 * TARGET, 0.99]]) {
+    const resampler = new Resampler();
+    const left = [];
+    for (let frame = 0; frame < 100; frame++) {
+      const pairs = resampler.resample(tone(frame * 800, 800), waiting);
+      for (let i = 0; i < pairs.length; i += 2) {
+        left.push(pairs[i]);
+        assert.ok(Math.abs(pairs[i] + pairs[i + 1]) <= 1, "both sides are treated alike");
+      }
+    }
+    assert.ok(Math.abs(left.length - 80_000 * expected) <= 2, `${left.length} samples with ${waiting} waiting`);
+    assert.ok(steepest(left) <= TONE_STEP * 1.01, `a jump of ${steepest(left)} with ${waiting} waiting`);
+    // Every sample lies on the same tone, played slightly slower or faster.
+    const furthest = left.reduce((most, value, i) => {
+      const at = Math.max(0, i / expected - 2);
+      return Math.max(most, Math.abs(value - 10_000 * Math.sin((at * 2 * Math.PI * 440) / 48_000)));
+    }, 0);
+    assert.ok(furthest < 25, `${furthest} off the tone with ${waiting} waiting`);
+  }
+});
+
+test("the resampler stays in range at the loudest", () => {
+  const resampler = new Resampler();
+  const square = Int16Array.from({ length: 1600 }, (_, i) => ((i >> 1) % 20 < 10 ? 32767 : -32768));
+  // An overshoot that wrapped around would flip sign in the middle of a flat stretch.
+  // The first few samples are still the silence before it.
+  const output = resampler.resample(square, 0).filter((_, i) => i % 2 === 0).slice(4);
+  const flips = output.reduce((flips, value, i) => flips + (i > 0 && value < 0 !== output[i - 1] < 0), 0);
+  assert.equal(flips, 79, "between 80 half-waves");
 });
 
 test("a bad cartridge says what is wrong", async () => {
@@ -212,14 +250,63 @@ test("a browser that cannot keep saves still plays", (t) => {
   assert.equal(readSave("a", () => ({ getItem: () => btoa("short") })), undefined);
 });
 
-test("the clock runs 60 frames per second on any display", () => {
-  for (const refresh of [30, 60, 90, 120]) {
-    const clock = new FrameClock();
-    let frames = 0;
-    for (let i = 0; i <= refresh * 10; i++) frames += clock.tick((i * 1000) / refresh);
-    assert.ok(Math.abs(frames - 600) <= 1, `${frames} frames at ${refresh} Hz`);
+/**
+ * Run the clock, the resampler and the sound queue together, as the page does, for `seconds`.
+ * `round` rounds the times the browser reports, in milliseconds, with 0 for exact times.
+ * Returns the frames each tick ran, and the left side of what the speaker played.
+ */
+const simulate = ({ refresh, round, rate, seconds }) => {
+  const [clock, resampler, queue] = [new FrameClock(), new Resampler(), new SampleQueue()];
+  const [frames, heard] = [[], []];
+  let [waiting, made] = [TARGET, 0];
+  for (let tick = 0; tick < refresh * seconds; tick++) {
+    const time = (tick * 1000) / refresh;
+    // The speaker takes 128 samples at a time, at its own rate.
+    while (((heard.length + 128) * 1000) / rate <= time) heard.push(...pull(queue, 128)[0]);
+    const now = 1234.567 + time;
+    const due = clock.tick(round ? Math.round(now / round) * round : now);
+    for (let i = 0; i < due; i++) {
+      queue.push(resampler.resample(tone(made, 800), waiting));
+      made += 800;
+      waiting = queue.size;
+    }
+    frames.push(due);
   }
+  return { frames, heard };
+};
+
+for (const round of [0, 0.1, 1]) {
+  const times = round ? `times rounded to ${round} ms` : "exact times";
+  for (const rate of [47_980, 48_000, 48_010]) {
+    test(`60 Hz runs one frame per tick and never drops sound: ${times}, speaker at ${rate} Hz`, () => {
+      const { frames, heard } = simulate({ refresh: 60, round, rate, seconds: 30 });
+      assert.deepEqual([...new Set(frames.slice(1))], [1]);
+      // Silence, lost samples or a seam would all break the tone.
+      const steady = heard.slice(rate);
+      assert.ok(steepest(steady) <= TONE_STEP * 1.01, `a jump of ${steepest(steady)}`);
+      const crossings = steady.filter((value, i) => i > 0 && value >= 0 && steady[i - 1] < 0).length;
+      assert.ok(Math.abs(crossings - (440 * steady.length) / 48_000) < 5, `${crossings} waves`);
+    });
+  }
+
+  test(`30, 90 and 120 Hz run frames evenly: ${times}`, () => {
+    for (const [refresh, gaps] of [[30, [0, 1]], [90, [1, 2]], [120, [2]]]) {
+      const { frames, heard } = simulate({ refresh, round, rate: 48_000, seconds: 30 });
+      const total = frames.reduce((sum, count) => sum + count);
+      assert.ok(Math.abs(total - 1800) <= 2, `${total} frames at ${refresh} Hz`);
+      // How many ticks after the last frame each one runs.
+      const ticks = frames.flatMap((count, tick) => Array(count).fill(tick));
+      const seen = new Set(ticks.slice(1).map((tick, i) => tick - ticks[i]));
+      assert.deepEqual([...seen].sort(), gaps, `ticks between frames at ${refresh} Hz`);
+      assert.ok(steepest(heard.slice(48_000)) <= TONE_STEP * 1.01, `sound at ${refresh} Hz`);
+    }
+  });
+}
+
+test("a missed tick is made up, and a long pause is not", () => {
   const clock = new FrameClock();
-  clock.tick(0);
-  assert.equal(clock.tick(60_000), 1, "a long pause does not cause a rush to catch up");
+  const ticks = [0, 1, 3, 6, 10, 11].map((frame) => clock.tick((frame * 1000) / 60));
+  assert.deepEqual(ticks, [0, 1, 2, 3, 4, 1]);
+  assert.equal(clock.tick(60_000), 1);
+  assert.equal(clock.tick(60_000 + 1000 / 60), 1);
 });
