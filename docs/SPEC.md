@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **reviewed**. The CPU, the assembler, the copier and video are built. Sound and controllers are not yet: their registers stop the machine with "not built yet".
+Status: **reviewed**. The CPU, the assembler, the copier, video and standard pads are built. Sound and custom controls are not yet: sound registers stop the machine with "not built yet".
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -359,7 +359,7 @@ A stage of 0 frames is skipped. A stage's length is read when the stage starts; 
 ## Controllers: 4 ports
 
 - Each port is the same 16-byte block of registers.
-- **Input updates once per frame, at the start of vertical blank**, before any interrupt handler runs and before `vsync` returns. It then holds still until the next update. Until the first update, nothing is held.
+- **Input updates once per frame, at the start of vertical blank**, before any interrupt handler runs and before `vsync` returns. It then holds still until the next update. Until the first update, every port register is 0.
 - `PRESSED` and `RELEASED` show what changed since the previous update, so each press shows for exactly one frame.
 - **Standard pad:** SNES layout. `HELD`, `PRESSED` and `RELEASED` share these bits:
 
