@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 
 const site = new URL("../target/site/", import.meta.url);
 const page = readFileSync(new URL("index.html", site), "utf8");
@@ -51,6 +52,27 @@ test("every game in the directory starts, and has what its entry shows", async (
     const game = await Console.start(wasm, file(cartridge));
     for (let frame = 0; frame < 60; frame++) game.runFrame();
   }
+});
+
+// Compares pixels, because versions of Node may compress the same picture differently.
+test("the galaxy's art is what its script draws", (t) => {
+  const pixels = (png) => {
+    const parts = [];
+    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+      const [type, data] = [png.toString("latin1", at + 4, at + 8), png.subarray(at + 8, at + 8 + png.readUInt32BE(at))];
+      parts.push(type, type === "IDAT" ? inflateSync(data) : data);
+    }
+    return parts;
+  };
+  const drawn = mkdtempSync(join(tmpdir(), "galaxy-"));
+  t.after(() => rmSync(drawn, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL("draw-galaxy.mjs", import.meta.url)), drawn]);
+  const kept = fileURLToPath(new URL("../games/galaxy", import.meta.url));
+  const read = (...path) => readFileSync(join(...path));
+  assert.equal(read(kept, "art.asm").toString(), read(drawn, "art.asm").toString());
+  const names = readdirSync(join(drawn, "art")).sort();
+  assert.deepEqual(readdirSync(join(kept, "art")).sort(), names);
+  for (const name of names) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
 test("each game has its own address, and any other address shows the list", () => {
