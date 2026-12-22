@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **reviewed**. The CPU is being built; nothing else is yet.
+Status: **reviewed**. The CPU and the assembler are built. Video, sound, controllers and the copier are not yet: their registers stop the machine with "not built yet".
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -516,7 +516,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   | `$10000` | 64 KB | Video RAM |
   | `$20000` | 64 KB | Audio RAM |
   | `$30000` | 8 KB | Save RAM |
-- **Assembler:** the [reference](ASM.md) covers the whole source language. A test assembles every example in `docs/`.
+- **Assembler:** `slime asm game.asm` builds the cartridge. The [reference](ASM.md) covers the whole source language. A test assembles every example in `docs/`.
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
   ```
   game.asm:12: error: unknown register `r9` in `add r9, #1`

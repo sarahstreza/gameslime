@@ -1,0 +1,56 @@
+//! Helpers for assembling source written inside a test.
+#![allow(dead_code)]
+
+use slime_asm::{Output, assemble};
+use slime_core::Cart;
+
+pub type Files<'a> = &'a [(&'a str, Vec<u8>)];
+
+/// Lines that make a fragment a complete program. The fragment starts on line 5.
+pub const PROLOGUE: &str = ".title \"Test\"\n.id \"test\"\n.reset test_start\ntest_start: jmp test_start\n";
+/// The size of the start routine.
+pub const PROLOGUE_SIZE: usize = 3;
+
+/// Assemble `game.asm`. Errors come back as printed.
+pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
+    let read = |path: &str| {
+        if path == "game.asm" {
+            return Ok(source.as_bytes().to_vec());
+        }
+        files.iter().find(|(name, _)| *name == path).map(|(_, bytes)| bytes.clone()).ok_or("no such file".into())
+    };
+    let output =
+        assemble("game.asm", &read).map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>())?;
+    Cart::load(output.rom.clone()).expect("the core accepts what the assembler writes");
+    Ok(output)
+}
+
+pub fn fragment_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
+    build_with(&format!("{PROLOGUE}{source}"), files)
+}
+
+/// The first `size` bytes a fragment puts in bank 0.
+pub fn bytes(source: &str, size: usize) -> Vec<u8> {
+    let output = fragment_with(source, &[]).unwrap_or_else(|errors| panic!("{source}\n{}", errors.join("\n")));
+    output.rom[0x40 + PROLOGUE_SIZE..][..size].to_vec()
+}
+
+/// A PNG with 8-bit red, green, blue and alpha.
+pub fn png(width: u32, pixels: &[[u8; 4]]) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, width, pixels.len() as u32 / width);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.write_header().unwrap().write_image_data(pixels.as_flattened()).unwrap();
+    file
+}
+
+/// A mono 8-bit WAV.
+pub fn wav(rate: u32, samples: &[u8]) -> Vec<u8> {
+    let mut file = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+    file.extend(rate.to_le_bytes());
+    file.extend(rate.to_le_bytes());
+    file.extend(b"\x01\0\x08\0data");
+    file.extend((samples.len() as u32).to_le_bytes());
+    file.extend(samples);
+    file
+}

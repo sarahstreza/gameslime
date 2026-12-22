@@ -13,6 +13,8 @@ A fantasy console in Rust, compiled to WASM for phone browsers. It is built for 
 - `crates/core` is deterministic: integer math only, and no clock, files, threads or browser.
 - Anything the spec does not define stops the machine with a report. An instruction that stops it changes nothing.
 - Every opcode has a test, with expected results written by hand.
+- Every `asm` example in `docs/` must assemble; a test checks them all.
+- Every assembler error says what is wrong and suggests a fix.
 - Commits are small, pass every check on their own, and explain why.
 - Each piece of work gets a branch and a pull request, merged with a merge commit once CI passes.
 
@@ -31,6 +33,7 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | Path | Contents |
 |---|---|
 | `crates/core` | The console |
+| `crates/asm` | The assembler |
 | `crates/cli` | The `slime` command, for playing cartridges without a browser |
 | `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in `docs/ISA.md` |
