@@ -3,6 +3,7 @@
 use crate::copier::CopyError;
 use crate::isa;
 use crate::machine::Cpu;
+use crate::video::VideoError;
 use core::fmt;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -41,6 +42,8 @@ pub enum Stop {
     /// A register of a unit this version does not have yet.
     NotBuilt(u16),
     Copy(CopyError),
+    /// Something on a line cannot be drawn. No instruction is at fault.
+    Video(VideoError),
 }
 
 impl From<isa::DecodeError> for Stop {
@@ -89,6 +92,26 @@ impl fmt::Display for Stop {
             Stop::NeedsWord(address) => write!(f, "the register ${address:04X} must be written with one `stw`"),
             Stop::NotBuilt(address) => write!(f, "the register ${address:04X} is not built yet"),
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
+            Stop::Video(error) => write!(f, "cannot draw: {error}"),
+        }
+    }
+}
+
+impl fmt::Display for VideoError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            VideoError::LayerRange { layer, address, size } => {
+                write!(f, "layer {layer} needs {size} bytes from ${address:04X}, past the end of video RAM")
+            }
+            VideoError::LayerSize { layer, width, height } => {
+                write!(f, "layer {layer} is {width}x{height} pixels; set its WIDTH and HEIGHT")
+            }
+            VideoError::SpriteRange { sprite, address, size } => {
+                write!(f, "sprite {sprite} needs {size} bytes from ${address:04X}, past the end of video RAM")
+            }
+            VideoError::SpriteAttr { sprite, attr } => {
+                write!(f, "sprite {sprite} has ${attr:02X} in ATTR, where bit 7 must be 0")
+            }
         }
     }
 }

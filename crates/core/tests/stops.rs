@@ -203,9 +203,8 @@ fn rom_cannot_be_written() {
 /// Every address in the register page either works or stops, as docs/SPEC.md lists.
 #[test]
 fn every_register_address_is_accounted_for() {
-    use Stop::{NeedsWord, NotBuilt, ReadOnly, Unmapped, WriteOnly};
+    use Stop::{BadValue, NeedsWord, NotBuilt, ReadOnly, Unmapped, WriteOnly};
     let not_built = |address: u16| match address {
-        0xFC00..=0xFC3F => address % 16 <= 9,
         0xFD00..=0xFD3F => address % 16 <= 14,
         0xFE00..=0xFE5F => address % 16 <= 13,
         0xFE60..=0xFE7F => address % 16 <= 12,
@@ -216,6 +215,9 @@ fn every_register_address_is_accounted_for() {
         let (load, store) = match address {
             0xFC40 | 0xFC42 | 0xFC43 | 0xFC84 | 0xFC89 => (Ok(()), Err(ReadOnly(address))),
             0xFC41 | 0xFC80 => (Ok(()), Ok(())),
+            0xFC00..=0xFC3F if address % 16 <= 7 => (Ok(()), Ok(())),
+            // WIDTH and HEIGHT cannot be 0, the value of r0 here.
+            0xFC00..=0xFC3F if address % 16 <= 9 => (Ok(()), Err(BadValue { address, value: 0 })),
             0xFC82 | 0xFC83 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC82))),
             0xFC86 | 0xFC87 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC86))),
             0xFC88 => (Err(WriteOnly(address)), Ok(())),
@@ -226,7 +228,7 @@ fn every_register_address_is_accounted_for() {
             let code = with_address(code, address);
             match expected {
                 Ok(()) => machine(&code).step().unwrap(),
-                Err(reason) => stops(&code, |_| {}, reason),
+                Err(reason) => stops(&code, |m| m.cpu.r[0] = 0, reason),
             }
         }
     }
@@ -238,14 +240,21 @@ fn registers_reject_values_they_do_not_list() {
     let bad = |address, value| Stop::BadValue { address, value };
     stops(&with_address(0x15, 0xFC41), set(160), bad(0xFC41, 160));
     stops(&with_address(0x15, 0xFC80), set(4), bad(0xFC80, 4));
+    for layer in [0xFC00, 0xFC10, 0xFC20, 0xFC30] {
+        stops(&with_address(0x15, layer), set(3), bad(layer, 3));
+        for size in [layer + 8, layer + 9] {
+            stops(&with_address(0x15, size), set(0), bad(size, 0));
+            stops(&with_address(0x15, size), set(129), bad(size, 129));
+        }
+    }
 }
 
 #[test]
 fn a_word_access_checks_both_halves_first() {
     // LINE_TARGET can be written but FRAME after it cannot.
     stops(&with_address(0x25, 0xFC41), |m| set_w(m, 0, 5), Stop::ReadOnly(0xFC42));
-    // The palette can be written but LAYER0 after it cannot, yet.
-    stops(&with_address(0x25, 0xFBFF), |_| {}, Stop::NotBuilt(0xFC00));
+    // The palette can be written, but not a mode of 161 after it.
+    stops(&with_address(0x25, 0xFBFF), |_| {}, Stop::BadValue { address: 0xFC00, value: 0xA1 });
     // RANDOM must not move on when the byte after it cannot be read.
     stops(&with_address(0x22, 0xFC84), |_| {}, Stop::Unmapped(0xFC85));
     stops(&with_address(0x25, 0xFC87), |_| {}, Stop::NeedsWord(0xFC86));
