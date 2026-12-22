@@ -367,10 +367,89 @@ fn a_ship_drifts_until_it_turns_and_brakes() {
     player.hold(UP, 75);
     let me = player.me();
     assert!(me.speed.1.abs() < 0.3, "{me:?}");
-    // A quarter turn right, at 4 / 256 of a turn each frame.
+}
+
+#[test]
+fn a_tap_turns_a_little_and_holding_turns_fast() {
+    let mut player = Player::flying(0);
+    let mut turned = |held, frames| {
+        let before = player.me().heading;
+        player.hold(held, frames);
+        let turn = player.me().heading.wrapping_sub(before) as i8;
+        player.wait(1);
+        turn
+    };
+    // It speeds up every 4 frames, to 4 / 256 of a turn in each.
+    assert_eq!(turned(RIGHT, 1), 1);
+    assert_eq!(turned(RIGHT, 4), 4);
+    assert_eq!(turned(LEFT, 6), -(4 + 2 * 2));
+    assert_eq!(turned(RIGHT, 20), 4 + 8 + 12 + 8 * 4);
+    // Turning the other way starts slowly again, with no pause between.
+    assert_eq!(turned(RIGHT, 8), 12);
+    player.hold(RIGHT, 20);
     let before = player.me().heading;
-    player.hold(RIGHT, 16);
-    assert_eq!(player.me().heading, before.wrapping_add(64));
+    player.hold(LEFT, 4);
+    assert_eq!(before.wrapping_sub(player.me().heading), 4);
+}
+
+/// Fire only when the sight has marked a ship. Returns how many shots there were, and how many hit.
+fn fire_when_marked(wait: u32) -> (u32, u32) {
+    let mut player = Player::new(Some(&pilot_at(14, 22, 5, 0, false)));
+    player.wait(wait);
+    player.tap(A);
+    player.wait(3);
+    player.take_off();
+    let (shots, aim_ship) = (Player::address("shots"), Player::address("aim_ship"));
+    let sight = Player::address("sprites") + 116 * 8;
+    let (mut fired, mut hits) = (0, 0);
+    let mut flying: Vec<(u16, u8)> = Vec::new();
+    for count in 0..6000 {
+        let Some(me) = player.ship(0) else { break };
+        let aimed = player.word_at(aim_ship);
+        let mut held = if count % 20 == 0 && me.target == 0 { X } else { 0 };
+        if let Some(foe) = player.others().into_iter().find(|ship| ship.address == me.target) {
+            let gap = (foe.at.0 - me.at.0, foe.at.1 - me.at.1);
+            held |= player.toward(heading(gap.0, gap.1)) | if gap.0.hypot(gap.1) > 70.0 { UP } else { 0 };
+        }
+        player.frame(held | if aimed == 0 { 0 } else { A });
+        if player.ship(0).is_none() {
+            break;
+        }
+        // Each shot goes the way the line pointed. One that ends with time left has hit something.
+        flying.retain(|(shot, life)| {
+            let (gone, hit) = (player.peek(*shot) == 0, *life > 1);
+            hits += u32::from(gone && hit);
+            !gone
+        });
+        flying.iter_mut().for_each(|(_, life)| *life -= 1);
+        for shot in (0..32).map(|shot| shots + shot * 18) {
+            let mine = player.peek(shot) != 0 && player.word_at(shot + 14) == me.address;
+            if mine && flying.iter().all(|(old, _)| *old != shot) {
+                flying.push((shot, player.peek(shot + 13)));
+                fired += 1;
+            }
+        }
+        // The mark is on screen exactly when a ship on screen is marked.
+        let marked = player.others().into_iter().find(|ship| ship.address == player.word_at(aim_ship));
+        let on_screen =
+            marked.is_some_and(|ship| [28, 30].iter().all(|offset| player.word_at(ship.address + offset) < 128));
+        // Only the middle of the mark is white. The line is gray or red.
+        let white = |sprite| player.peek(sprite + 4) != 0 && player.peek(sprite + 5) == 0;
+        assert_eq!((0..43).any(|sprite| white(sight + sprite * 8)), on_screen);
+    }
+    assert_eq!(player.late(), 0, "frames took too long");
+    (fired, hits)
+}
+
+#[test]
+fn shots_at_marked_ships_hit() {
+    let fights = std::thread::scope(|scope| {
+        let fights: Vec<_> = (0..12).map(|wait| scope.spawn(move || fire_when_marked(wait))).collect();
+        fights.into_iter().map(|fight| fight.join().unwrap()).collect::<Vec<_>>()
+    });
+    let (fired, hits) = fights.iter().fold((0, 0), |sum, fight| (sum.0 + fight.0, sum.1 + fight.1));
+    assert!(fired > 200, "{fired} shots");
+    assert!(hits * 10 >= fired * 9, "{hits} of {fired} shots hit");
 }
 
 #[test]
@@ -654,8 +733,9 @@ fn parts_change_the_ship_and_sell_for_half() {
     player.leave();
     player.choose(0);
     let before = player.me().heading;
-    player.hold(RIGHT, 16);
-    assert_eq!(player.me().heading.wrapping_sub(before), 16 * (4 + player.pilot(26 + 4)));
+    player.hold(RIGHT, 24);
+    // The gyro is still there. Without it this would be 72.
+    assert_eq!(player.me().heading.wrapping_sub(before), 4 * (1 + 2 + 3 + 4 + 5 + 5));
 }
 
 #[test]

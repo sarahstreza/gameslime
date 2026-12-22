@@ -103,7 +103,18 @@ fire:
         ret
 @found: ld   r0, [w2+BODY_HEADING]
         st   [fire_heading], r0
+        cmpw w2, #ships
+        jne  @other
+        ld   r1, [fire_weapon]
+        cmp  r1, #WEAPON_MISSILE
+        jeq  @other
+        call take_aim                 ; the player's lasers go where the sight says
+        ld   r0, [aim_heading]
+        st   [fire_heading], r0
         ldw  w0, [w2+SHIP_TARGET]
+        stw  [w3+SHOT_TARGET], w0
+        jmp  @aimed
+@other: ldw  w0, [w2+SHIP_TARGET]
         stw  [w3+SHOT_TARGET], w0
         cmpw w0, #0
         jeq  @aimed
@@ -190,8 +201,200 @@ is_near:
         test r0, r0
         ret
 
-        .var lead_x, 2                ; lead_target's own
-        .var lead_y, 2
+; ---- The player's aim
+
+SIGHT_DOTS    = 38                    ; in the line ahead of the ship
+SIGHT_GAP     = 3                     ; pixels between them
+SIGHT_MARK    = 5                     ; sprites in the mark on a ship
+
+        .var aim_ship, 2              ; the ship that a laser would hit if fired now, or 0
+        .var aim_heading, 1           ; the way that laser would go
+        .var aim_length, 1            ; and how far, in pixels
+        .var aim_off, 1               ; take_aim's own: how far the best one is from dead ahead
+        .var aim_reach, 1
+
+; Work out where the player's laser would go now. It bends toward a ship that is nearly dead ahead,
+; if it can reach it. Everything that shows or uses the player's aim starts here.
+take_aim:
+        pushw w2
+        pushw w3
+        ld   r0, [ships + BODY_HEADING]
+        st   [aim_heading], r0
+        movw w0, #0
+        stw  [aim_ship], w0
+        mov  r0, #AIM_HELP + 1
+        st   [aim_off], r0
+        ld   r0, [ships + SHIP_STATS + STAT_LASER]
+        call weapon_row
+        ld   r2, [w0+WEAPON_SPEED]
+        ld   r3, [w0+WEAPON_LIFE]
+        mul  w0, r2, r3
+        shrw w0, #5
+        st   [aim_reach], r0
+        st   [aim_length], r0
+        movw w2, #ships
+        movw w3, #ships + SHIP_SIZE
+@ship:  ld   r0, [w3+SHIP_HULL]
+        test r0, r0
+        jeq  @next
+        ld   r0, [w3+SHIP_HOSTILE]    ; shots pass through anyone else
+        test r0, r0
+        jne  @fair
+        ldw  w0, [ships + SHIP_TARGET]
+        cmpw w0, w3
+        jne  @next
+@fair:  call lead_target
+        call lead_again
+        push r0
+        ld   r1, [ships + BODY_HEADING]
+        sub  r0, r1
+        test r0, r0
+        jges @off
+        neg  r0
+@off:   ld   r1, [aim_off]
+        cmp  r0, r1
+        jgeu @worse
+        push r0
+        ldw  w0, [lead_x]
+        ldw  w1, [lead_y]
+        call distance
+        ld   r2, [aim_reach]
+        mov  r3, #0
+        cmpw w0, w1
+        jgtu @far
+        st   [aim_length], r0
+        pop  r0
+        st   [aim_off], r0
+        stw  [aim_ship], w3
+        pop  r0
+        st   [aim_heading], r0
+        jmp  @next
+@far:   pop  r0
+@worse: pop  r0
+@next:  addw w3, #SHIP_SIZE
+        cmpw w3, #ships + SHIPS * SHIP_SIZE
+        jne  @ship
+        popw w3
+        popw w2
+        ret
+
+        .var sight_x, 2               ; draw_sight's own: 128ths of pixels from the ship to a dot
+        .var sight_y, 2
+        .var sight_step_x, 2
+        .var sight_step_y, 2
+        .var sight_length, 1
+        .var sight_color, 1
+
+; Draw a line where the player's laser would go, and mark the ship it would hit.
+draw_sight:
+        pushw w2
+        pushw w3
+        movw w3, #sprites + sprites_sight * 8
+        ld   r0, [ships + SHIP_HULL]
+        test r0, r0
+        jeq  @hide
+        ld   r0, [warp_state]
+        test r0, r0
+        jne  @hide
+        call take_aim
+        ld   r0, [aim_heading]
+        ld   r1, [ships + SHIP_STATS + STAT_RADIUS]
+        add  r1, #4                   ; a little ahead of its nose
+        st   [sight_length], r1
+        call step_along
+        stw  [sight_x], w0
+        stw  [sight_y], w1
+        ld   r0, [aim_heading]
+        mov  r1, #SIGHT_GAP
+        call step_along
+        stw  [sight_step_x], w0
+        stw  [sight_step_y], w1
+        mov  r0, #MARK_GRAY
+        ldw  w1, [aim_ship]
+        cmpw w1, #0
+        jeq  @color
+        mov  r0, #MARK_RED
+@color: st   [sight_color], r0
+@dot:   ld   r0, [sight_length]
+        ld   r1, [aim_length]
+        cmp  r0, r1
+        jgtu @mark
+        add  r0, #SIGHT_GAP
+        st   [sight_length], r0
+        ldw  w0, [sight_x]
+        ldw  w1, [sight_step_x]
+        addw w1, w0
+        stw  [sight_x], w1
+        sarw w0, #7
+        ldw  w1, [ships + SHIP_SCREEN_X]
+        add  r0, r2
+        st   [w3+SPRITE_X], r0        ; past 127 it wraps to where nobody sees it
+        ldw  w0, [sight_y]
+        ldw  w1, [sight_step_y]
+        addw w1, w0
+        stw  [sight_y], w1
+        sarw w0, #7
+        ldw  w1, [ships + SHIP_SCREEN_Y]
+        add  r0, r2
+        st   [w3+SPRITE_Y], r0
+        movw w0, #MARK_DOT
+        ld   r2, [sight_color]
+        call @show
+        cmpw w3, #sprites + (sprites_sight + SIGHT_DOTS) * 8
+        jne  @dot
+
+@mark:  ldw  w2, [aim_ship]
+        cmpw w2, #0
+        jeq  @hide
+        ldw  w0, [w2+SHIP_SCREEN_X]
+        cmpw w0, #128
+        jgeu @hide
+        ldw  w0, [w2+SHIP_SCREEN_Y]
+        cmpw w0, #128
+        jgeu @hide
+        movw w1, #@glow               ; red around a white middle, to show up on any hull
+@part:  ld   r0, [w1]
+        ld   r1, [w2+SHIP_SCREEN_X]
+        add  r0, r1
+        st   [w3+SPRITE_X], r0
+        ld   r0, [w1+1]
+        ld   r1, [w2+SHIP_SCREEN_Y]
+        add  r0, r1
+        st   [w3+SPRITE_Y], r0
+        pushw w1
+        ld   r2, [w1+2]
+        movw w0, #MARK_SQUARE
+        call @show
+        popw w1
+        addw w1, #3
+        cmpw w1, #@glow + SIGHT_MARK * 3
+        jne  @part
+@hide:  mov  r0, #0
+@rest:  cmpw w3, #sprites + (sprites_sight + SIGHT_DOTS + SIGHT_MARK) * 8
+        jeq  @done
+        st   [w3+SPRITE_ATTR], r0
+        addw w3, #8
+        jmp  @rest
+@done:  popw w3
+        popw w2
+        ret
+@glow:  .byte -1, -3, MARK_RED        ; from the ship's center to each part, and its color
+        .byte -3, -1, MARK_RED
+        .byte 1, -1, MARK_RED
+        .byte -1, 1, MARK_RED
+        .byte -1, -1, MARK_WHITE
+; In: w0 = image, r2 = color, w3 = sprite, which moves on to the next.
+@show:  stw  [w3+SPRITE_IMAGE], w0
+        st   [w3+SPRITE_COLOR], r2
+        mov  r0, #SPRITE_ON | SPRITE_4X4 | SPRITE_LAYER2
+        st   [w3+SPRITE_ATTR], r0
+        addw w3, #8
+        ret
+
+        .var gap_x, 2                 ; lead_target's own: how far its target is now
+        .var gap_y, 2
+        .var lead_x, 2
+        .var lead_y, 2                ; when done, the point it chose, in pixels from the ship
 
 ; Where to aim a laser so that it meets a moving ship. In: w2 = ship, w3 = its target.
 ; Out: r0 = heading.
@@ -199,13 +402,19 @@ lead_target:
         ldw  w0, [w3+PIXEL_X]
         ldw  w1, [w2+PIXEL_X]
         subw w0, w1
+        stw  [gap_x], w0
         stw  [lead_x], w0
         ldw  w0, [w3+PIXEL_Y]
         ldw  w1, [w2+PIXEL_Y]
         subw w0, w1
+        stw  [gap_y], w0
         stw  [lead_y], w0
-        movw w1, w0
+
+; Do it again from the point the last try chose, which is nearer the truth when that is much
+; closer or further than the target is now. The player's aim needs this. Others can do without.
+lead_again:
         ldw  w0, [lead_x]
+        ldw  w1, [lead_y]
         call distance
         shrw w0, #1                   ; shots cover about 7/2 pixels a frame: x 9/32 is close
         movw w1, w0
@@ -225,7 +434,7 @@ lead_target:
         push r3
         muls w0, r2, r3
         sarw w0, #4
-        ldw  w1, [lead_x]
+        ldw  w1, [gap_x]
         addw w0, w1
         stw  [lead_x], w0
         ldw  w0, [w3+BODY_VY]
@@ -235,8 +444,9 @@ lead_target:
         pop  r3
         muls w0, r2, r3
         sarw w0, #4
-        ldw  w1, [lead_y]
+        ldw  w1, [gap_y]
         addw w1, w0
+        stw  [lead_y], w1
         popw w3
         ldw  w0, [lead_x]
         jmp  heading_to

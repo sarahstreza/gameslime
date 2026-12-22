@@ -51,6 +51,9 @@ BLAST         = 4
         .var look_x, 2                ; how far the camera is ahead of the player, in 1/256 pixels
         .var look_y, 2
         .var death_timer, 1
+        .var turn_way, 1              ; ease_turn's own: which way the player is turning
+        .var turn_time, 1             ; and for how many frames, up to 255
+TURN_EASE     = 2                     ; the turn grows by 1/256 of a circle every 4 frames
 
 ; Sprites, from back to front.
 PLACE_SPRITES  = sprites_place * 8
@@ -59,6 +62,7 @@ sprites_effect = 8
 sprites_shot   = 48
 sprites_ship   = 80
 sprites_jar    = 112                  ; 90 to 111 are the marks in hud.asm
+sprites_sight  = 116                  ; the line, then the mark on a ship: up to 158
 
 ; ---- Starting to fly
 
@@ -208,6 +212,7 @@ new_ship:
         call move_camera
         call draw_places
         call draw_ships
+        call draw_sight
         call draw_shots
         call run_effects
         callf draw_marks
@@ -300,7 +305,10 @@ fly_ship:
         ld   r0, [w2+SHIP_CONTROLS]
         ld   r1, [w2+BODY_HEADING]
         ld   r2, [w2+SHIP_STATS + STAT_TURN]
-        test r0, #STEER_LEFT
+        cmpw w2, #ships
+        jne  @left
+        call ease_turn
+@left:  test r0, #STEER_LEFT
         jeq  @right
         sub  r1, r2
 @right: test r0, #STEER_RIGHT
@@ -365,6 +373,31 @@ move_body:
         adc  r0, r2
         st   [w2+BODY_Y + 2], r0
         popw w3
+        ret
+
+;
+; The player's ship starts to turn slowly, so that a tap moves its nose only a little and it can be
+; aimed. In: r0 = controls, r2 = the ship's full turn. Out: r2 = how far to turn. Changes r3 only.
+ease_turn:
+        push r0
+        and  r0, #STEER_LEFT | STEER_RIGHT
+        ld   r3, [turn_way]
+        st   [turn_way], r0
+        cmp  r0, r3
+        jeq  @on
+        mov  r3, #0                   ; it has just started, or changed its mind
+        jmp  @turn
+@on:    ld   r3, [turn_time]
+        add  r3, #1
+        jne  @turn
+        mov  r3, #255
+@turn:  st   [turn_time], r3
+        shr  r3, #TURN_EASE
+        add  r3, #1
+        cmp  r3, r2
+        jgeu @full
+        mov  r2, r3
+@full:  pop  r0
         ret
 
 ; Turn toward the way back along the ship's path. In: w2 = ship.
