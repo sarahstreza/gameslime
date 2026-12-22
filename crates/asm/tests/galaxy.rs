@@ -52,6 +52,9 @@ const LINKS: [&[u8]; 16] = [
     &[0, 1, 14],
 ];
 
+/// The first place in each system, by the numbers of both.
+const FIRST_PLACES: [u8; 16] = [0, 2, 4, 6, 11, 9, 8, 12, 14, 15, 17, 18, 20, 21, 22, 23];
+
 static GAME: LazyLock<(Cart, Map)> = LazyLock::new(|| game_with_map("galaxy"));
 
 /// A ship, as the game keeps it. Positions are in pixels and speeds in pixels per frame.
@@ -415,7 +418,7 @@ fn an_empty_tank_slowly_fills_itself() {
 fn every_system_loads_and_both_its_places_can_be_landed_on() {
     for system in 0..16 {
         // Start in the system, as a pilot who landed there.
-        let place = [0, 2, 4, 6, 11, 9, 8, 12, 14, 15, 17, 18, 20, 21, 22, 23][system];
+        let place = FIRST_PLACES[system];
         let mut save = Player::landed(0).machine.save().to_vec();
         (save[10], save[11]) = (system as u8, place);
         let mut player = Player::new(Some(&save));
@@ -436,6 +439,26 @@ fn every_system_loads_and_both_its_places_can_be_landed_on() {
                 assert_eq!(player.pilot(11), place + 1);
             }
         }
+    }
+}
+
+#[test]
+fn descriptions_stay_inside_their_margin() {
+    // Text starts at column 4. Whatever is left of it is sky, which is the same in every port,
+    // and any line that wraps around the edge of the screen would show there.
+    let margin = |place: u8| -> Vec<(usize, usize)> {
+        let system = (0..16).filter(|system| FIRST_PLACES[*system] <= place).max_by_key(|system| FIRST_PLACES[*system]);
+        let mut player = Player::new(Some(&pilot_at(system.unwrap() as u8, place, 1, 4, false)));
+        player.tap(A);
+        player.wait(5);
+        assert_eq!((player.byte("mode"), player.pilot(11)), (LANDED, place));
+        let picture = player.machine.picture();
+        let white = |(x, y): &(usize, usize)| picture[(y * 128 + x) * 4..][..3].iter().all(|part| *part > 230);
+        (48..98).flat_map(|y| (0..4).map(move |x| (x, y))).filter(white).collect()
+    };
+    let expected = margin(0);
+    for place in 1..24 {
+        assert_eq!(margin(place), expected, "place {place}");
     }
 }
 
@@ -555,11 +578,10 @@ fn random(state: &mut u32) -> u32 {
 
 /// Press buttons at random for a long time. Any mistake that stops the machine fails the test.
 fn mash(seed: u32) {
-    const PLACES: [u8; 16] = [0, 2, 4, 6, 11, 9, 8, 12, 14, 15, 17, 18, 20, 21, 22, 23];
     let mut state = seed;
     let system = (seed % 16) as u8;
     let hull = 1 + (seed / 3 % 6) as u8;
-    let mut player = Player::new(Some(&pilot_at(system, PLACES[usize::from(system)], hull, 16, false)));
+    let mut player = Player::new(Some(&pilot_at(system, FIRST_PLACES[usize::from(system)], hull, 16, false)));
     player.tap(A);
     player.wait(3);
     player.take_off();
