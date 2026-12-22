@@ -40,5 +40,5 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in `docs/ISA.md` |
 | `crates/hashes` | Fixed cartridges for comparing builds |
-| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. `galaxy` holds the parts of Galaxy of Slime: read its `DESIGN.md` first, and draw its art with `node scripts/draw-galaxy.mjs` |
+| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first, and draw its art with `node scripts/draw-galaxy.mjs` |
 | `web` | The page. `scripts/build-web.sh` puts it and the WASM in `target/site`, which GitHub Pages serves |

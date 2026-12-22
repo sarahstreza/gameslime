@@ -22,5 +22,14 @@
       ["X", "Next target"], ["Y", "Land, or next place"], ["L", "Map"], ["R", "Warp"], ["START", "Pause"]
     ],
     "pictureFrame": 134
+  },
+  {
+    "game": "deepslime",
+    "about": "Washed down the drain into a drowned laboratory. Find new tricks, beat what lives there and get out.",
+    "controls": [
+      ["◀ ▶", "Move"], ["A", "Jump"], ["B", "Spit"], ["▲ ▼", "Aim"], ["▼", "Squish"], ["X", "Bombs"],
+      ["START", "Map"], ["SELECT", "Music"]
+    ],
+    "pictureFrame": 3800
   }
 ]
