@@ -329,7 +329,7 @@ help_lines:
         ld   r0, [pilot + PILOT_PLACE]
         callf print_place_about
         box  4, 98, 120, 1, COLOR_GAUGE
-        say  "Repaired, refueled and saved.", 4, 102, ink=INK_GRAY
+        say  "Repaired, refueled, saved.", 4, 102, ink=INK_GRAY
         at   4, 114, INK_WHITE
         movw w0, #@help
         call print

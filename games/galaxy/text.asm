@@ -207,9 +207,12 @@ print_wrapped:
         jeq  @done
         movw w0, w2                   ; how wide is the next word?
         call word_width
-        ldw  w1, [cursor]
-        and  r2, #TEXT_WIDTH - 1
+        ldw  w1, [cursor]             ; count from the line's start, because a space may have moved
+        subw w1, w3                   ; the cursor past the edge of the screen, onto the next row
         add  r0, r2
+        mov  r1, r6
+        and  r1, #TEXT_WIDTH - 1
+        add  r0, r1
         ld   r1, [wrap_right]
         cmp  r0, r1
         jleu @letter
