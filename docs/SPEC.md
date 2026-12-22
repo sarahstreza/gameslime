@@ -21,7 +21,7 @@ The [CPU reference](ISA.md) documents all 95 opcodes. In short:
 ### Interrupts and sleeping
 
 
-- There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Vertical blank goes first if both are due.
+- There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Turning it off in `INT_ENABLE` drops it if it is waiting. Vertical blank goes first if both are due.
 - An interrupt pushes `PC` and the flags, turns interrupts off and jumps through its vector (5 cycles). `reti` undoes all three. Handlers must push and pop any registers they use.
 - **`vsync`** sleeps until the next start of vertical blank, and nothing else ends it. It works whether or not interrupts are on. If a line interrupt happens meanwhile, its handler runs and the sleep continues. If the vertical blank interrupt is on, its handler runs before the code after `vsync`.
 - **`wait`** sleeps until any enabled interrupt, runs its handler, then continues.
@@ -243,7 +243,7 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 - **Color offset:** layers, tile entries and sprites can add an offset to every nonzero pixel, wrapping at 256, to reuse art in other colors. Transparency is decided before the offset.
 - **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 map of 8×8 tiles that wraps at its edges, 2 KB in size. *Pixels:* a buffer of any size up to 128×128, stored row by row at any video RAM address and transparent outside its edges. A full-screen buffer takes 16 KB, a quarter of video RAM.
 - **Order:** layers 0 to 3, back to front. A sprite draws just above its layer; higher-numbered sprites draw on top.
-- 160 lines of 1,024 cycles: 128 visible, then 32 blank. Each visible line is drawn from the state of memory and registers at its first cycle.
+- 160 lines of 1,024 cycles: 128 visible, then 32 blank. Each visible line is drawn from the state of memory and registers at its first cycle, so [changes made during a line appear on the next one](#timing-within-a-frame).
 
 **Tile entry**, 2 bytes:
 
@@ -264,6 +264,52 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 | +4 | 1 | `ATTR` | Bit 0: on. Bits 1–2: size (0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32). Bit 3: flip X. Bit 4: flip Y. Bits 5–6: layer. Bit 7: 0 |
 | +5 | 1 | `COLOR` | Color offset |
 | +6 | 2 | | Free for the game to use |
+
+### Timing within a frame
+
+When several things fall on the same cycle, they happen in this order: an audio sample is taken, the line is drawn, input updates (line 128 only), interrupts become due, and then the next instruction starts. An instruction's reads and writes happen on its first cycle, and its remaining cycles follow.
+
+**A line interrupt's changes appear on the next line.** The line in `LINE_TARGET` is drawn before its interrupt runs. To change the picture from line N on, set `LINE_TARGET` to N − 1. To change it from line 0, use the vertical blank interrupt. The handler has 1,024 cycles before the next line is drawn, and a copy in progress delays it.
+
+This program draws sky on lines 0–63 and ground from line 64:
+
+```asm
+        .title  "Horizon"
+        .id     "horizon"
+        .reset  start
+        .vblank show_sky
+        .line   show_ground
+
+GROUND_LINE = 64
+
+start:  mov  r0, #GROUND_LINE - 1     ; one line early
+        st   [LINE_TARGET], r0
+        mov  r0, #INT_VBLANK | INT_LINE
+        st   [INT_ENABLE], r0
+        ei
+loop:   vsync
+        jmp  loop
+
+; Runs in vertical blank, so line 0 is already sky.
+show_sky:
+        pushw w0
+        movw w0, #$A050               ; green $A0, red $50
+        stw  [PALETTE], w0
+        mov  r0, #$F0                 ; blue
+        st   [PALETTE + 2], r0
+        popw w0
+        reti
+
+; Runs on line 63, so line 64 is the first ground line.
+show_ground:
+        pushw w0
+        movw w0, #$8030               ; green $80, red $30
+        stw  [PALETTE], w0
+        mov  r0, #$20                 ; blue
+        st   [PALETTE + 2], r0
+        popw w0
+        reti
+```
 
 ## Audio: stereo, 48 kHz, 8 channels
 
