@@ -1,0 +1,149 @@
+//! The CPU's 64 KB address space.
+//!
+//! Every access is checked before anything changes, so an instruction that
+//! stops the machine leaves no trace.
+
+use crate::machine::Machine;
+use crate::random::Random;
+use crate::stop::Stop;
+
+pub const RAM_START: u16 = 0x8000;
+/// First address of the sprite table. Code cannot run from here on.
+pub const SPRITES: u16 = 0xF000;
+pub const PALETTE: u16 = 0xF800;
+/// First register. Work RAM, the sprite table and the palette are below it.
+pub const REGISTERS: u16 = 0xFC00;
+
+const LINE: u16 = 0xFC40;
+const LINE_TARGET: u16 = 0xFC41;
+const FRAME: u16 = 0xFC42;
+const FRAME_HI: u16 = 0xFC43;
+const INT_ENABLE: u16 = 0xFC80;
+const COPY: u16 = 0xFC82;
+const COPY_HI: u16 = 0xFC83;
+const RANDOM: u16 = 0xFC84;
+const SEED: u16 = 0xFC86;
+const SEED_HI: u16 = 0xFC87;
+const LOG: u16 = 0xFC88;
+const ROM_BANK: u16 = 0xFC89;
+
+/// Whether an address belongs to a unit that is in the specification but not built yet.
+fn not_built(address: u16) -> bool {
+    let field = address & 15;
+    match address {
+        0xFC00..=0xFC3F => field < 10, // layers
+        COPY | COPY_HI => true,
+        0xFD00..=0xFD3F => field < 15, // controllers
+        0xFE00..=0xFE5F => field < 14, // synth channels
+        0xFE60..=0xFE7F => field < 13, // PCM channels
+        0xFE80 | 0xFE81 => true,       // master volume
+        _ => false,
+    }
+}
+
+impl Machine {
+    pub(crate) fn load8(&mut self, address: u16) -> Result<u8, Stop> {
+        self.check_load(address)?;
+        Ok(self.load_checked(address))
+    }
+
+    pub(crate) fn load16(&mut self, address: u16) -> Result<u16, Stop> {
+        let next = address.checked_add(1).ok_or(Stop::AddressTooLarge)?;
+        self.check_load(address)?;
+        self.check_load(next)?;
+        Ok(u16::from_le_bytes([self.load_checked(address), self.load_checked(next)]))
+    }
+
+    pub(crate) fn store8(&mut self, address: u16, value: u8) -> Result<(), Stop> {
+        if matches!(address, SEED | SEED_HI) {
+            return Err(Stop::NeedsWord(SEED));
+        }
+        self.check_store(address, value)?;
+        self.store_checked(address, value);
+        Ok(())
+    }
+
+    pub(crate) fn store16(&mut self, address: u16, value: u16) -> Result<(), Stop> {
+        if address == SEED {
+            self.random = Random::new(value);
+            return Ok(());
+        }
+        let next = address.checked_add(1).ok_or(Stop::AddressTooLarge)?;
+        if matches!(address, SEED_HI) || next == SEED {
+            return Err(Stop::NeedsWord(SEED));
+        }
+        let [low, high] = value.to_le_bytes();
+        self.check_store(address, low)?;
+        self.check_store(next, high)?;
+        self.store_checked(address, low);
+        self.store_checked(next, high);
+        Ok(())
+    }
+
+    /// The byte at an address below the registers. Has no side effects.
+    pub fn peek(&self, address: u16) -> Option<u8> {
+        match address {
+            0..0x4000 => Some(self.cart.read(0, address)),
+            0x4000..RAM_START => Some(self.cart.read(self.cpu.bank, address - 0x4000)),
+            RAM_START..REGISTERS => Some(self.ram[usize::from(address - RAM_START)]),
+            REGISTERS.. => None,
+        }
+    }
+
+    /// Set a byte of work RAM, the sprite table or the palette, for tools and tests.
+    ///
+    /// # Panics
+    /// If the address is not in one of those.
+    pub fn poke(&mut self, address: u16, value: u8) {
+        assert!((RAM_START..REGISTERS).contains(&address), "${address:04X} is not RAM");
+        self.ram[usize::from(address - RAM_START)] = value;
+    }
+
+    fn check_load(&self, address: u16) -> Result<(), Stop> {
+        match address {
+            0..REGISTERS => Ok(()),
+            LINE | LINE_TARGET | FRAME | FRAME_HI | INT_ENABLE | RANDOM | ROM_BANK => Ok(()),
+            SEED | SEED_HI | LOG => Err(Stop::WriteOnly(address)),
+            _ if not_built(address) => Err(Stop::NotBuilt(address)),
+            _ => Err(Stop::Unmapped(address)),
+        }
+    }
+
+    fn load_checked(&mut self, address: u16) -> u8 {
+        match address {
+            LINE => self.line(),
+            LINE_TARGET => self.line_target,
+            FRAME => self.frame() as u8,
+            FRAME_HI => (self.frame() >> 8) as u8,
+            INT_ENABLE => self.int_enable,
+            RANDOM => self.random.next(),
+            ROM_BANK => self.cpu.bank,
+            _ => self.peek(address).expect("checked"),
+        }
+    }
+
+    fn check_store(&self, address: u16, value: u8) -> Result<(), Stop> {
+        let limit = match address {
+            0..RAM_START => return Err(Stop::WriteToRom(address)),
+            RAM_START..REGISTERS | LOG => 255,
+            LINE_TARGET => 159,
+            INT_ENABLE => 3,
+            LINE | FRAME | FRAME_HI | RANDOM | ROM_BANK => return Err(Stop::ReadOnly(address)),
+            _ if not_built(address) => return Err(Stop::NotBuilt(address)),
+            _ => return Err(Stop::Unmapped(address)),
+        };
+        if value <= limit { Ok(()) } else { Err(Stop::BadValue { address, value }) }
+    }
+
+    fn store_checked(&mut self, address: u16, value: u8) {
+        match address {
+            LINE_TARGET => self.line_target = value,
+            INT_ENABLE => {
+                self.int_enable = value;
+                self.pending &= value; // turning an interrupt off drops it if it is waiting
+            }
+            LOG => self.log.push(value),
+            _ => self.poke(address, value),
+        }
+    }
+}

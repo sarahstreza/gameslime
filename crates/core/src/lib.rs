@@ -5,7 +5,20 @@
 //! every platform. `docs/SPEC.md` and `docs/ISA.md` define what it does.
 
 #![no_std]
+#![deny(clippy::float_arithmetic)]
 
 extern crate alloc;
 
+pub mod alu;
+pub mod cart;
+mod cpu;
 pub mod isa;
+pub mod machine;
+mod memory;
+mod palette;
+mod random;
+pub mod stop;
+
+pub use cart::{Cart, CartError};
+pub use machine::Machine;
+pub use stop::{Report, Stop};
