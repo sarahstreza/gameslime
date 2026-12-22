@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 
 const site = new URL("../target/site/", import.meta.url);
 const page = readFileSync(new URL("index.html", site), "utf8");
@@ -17,6 +18,8 @@ const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
+const { Commands, Gamepads } = await module("gamepads.js");
+const { readSetting, writeSetting } = await module("settings.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
 const file = (name) => readFileSync(new URL(name, build));
@@ -51,6 +54,27 @@ test("every game in the directory starts, and has what its entry shows", async (
     const game = await Console.start(wasm, file(cartridge));
     for (let frame = 0; frame < 60; frame++) game.runFrame();
   }
+});
+
+// Compares pixels, because versions of Node may compress the same picture differently.
+test("the galaxy's art is what its script draws", (t) => {
+  const pixels = (png) => {
+    const parts = [];
+    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+      const [type, data] = [png.toString("latin1", at + 4, at + 8), png.subarray(at + 8, at + 8 + png.readUInt32BE(at))];
+      parts.push(type, type === "IDAT" ? inflateSync(data) : data);
+    }
+    return parts;
+  };
+  const drawn = mkdtempSync(join(tmpdir(), "galaxy-"));
+  t.after(() => rmSync(drawn, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL("draw-galaxy.mjs", import.meta.url)), drawn]);
+  const kept = fileURLToPath(new URL("../games/galaxy", import.meta.url));
+  const read = (...path) => readFileSync(join(...path));
+  assert.equal(read(kept, "art.asm").toString(), read(drawn, "art.asm").toString());
+  const names = readdirSync(join(drawn, "art")).sort();
+  assert.deepEqual(readdirSync(join(kept, "art")).sort(), names);
+  for (const name of names) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
 test("each game has its own address, and any other address shows the list", () => {
@@ -116,13 +140,77 @@ test("the diamond holds the nearest button, or two between neighbors", () => {
   assert.equal(diamondButtons(-0.45, -0.45), x | y);
 });
 
+/** Something like the browser's gamepads, with these numbered buttons pressed. */
+const pad = (pressed, axes) => ({
+  connected: true, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) })), axes,
+});
+
 test("gamepads map by position, with the stick as a cross", () => {
-  const pad = (pressed, axes) => ({ buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) })), axes });
   assert.equal(gamepadButtons(pad([], [0, 0])), 0);
   assert.equal(gamepadButtons(pad([0, 1, 9, 16], [])), BUTTONS.b | BUTTONS.a | BUTTONS.start);
   assert.equal(gamepadButtons(pad([12, 13, 14, 15], [])), BUTTONS.up | BUTTONS.down | BUTTONS.left | BUTTONS.right);
   assert.equal(gamepadButtons(pad([], [-0.9, 0.9])), BUTTONS.left | BUTTONS.down);
   assert.equal(gamepadButtons(pad([], [0.2, -0.2])), 0, "a stick near its center");
+});
+
+test("a gamepad can trade A with B and X with Y, and nothing else", () => {
+  const { up, l, r, start, a, b, x, y } = BUTTONS;
+  for (const [index, button] of [[0, a], [1, b], [2, x], [3, y], [4, l], [5, r], [9, start], [12, up]]) {
+    assert.equal(gamepadButtons(pad([index], []), true), button);
+  }
+  assert.equal(gamepadButtons(pad([0, 3, 4], []), true), a | y | l);
+});
+
+test("all gamepads count as one, and empty places do not", () => {
+  let list = [null, null];
+  const gamepads = new Gamepads(() => list);
+  assert.deepEqual([gamepads.connected, gamepads.held, gamepads.leaving], [false, 0, false]);
+  list = [null, pad([0], []), { ...pad([9], []), connected: false }, pad([12], [])];
+  assert.deepEqual([gamepads.connected, gamepads.held], [true, BUTTONS.b | BUTTONS.up]);
+  gamepads.swapped = true;
+  assert.equal(gamepads.held, BUTTONS.a | BUTTONS.up);
+  list = [pad([6], []), pad([7], [])];
+  assert.equal(gamepads.leaving, false, "L2 and R2 on different gamepads");
+  list = [pad([6, 7], [])];
+  assert.deepEqual([gamepads.leaving, gamepads.held], [true, 0], "games do not see them");
+  list = [{ connected: true, buttons: [], axes: [] }];
+  assert.deepEqual([gamepads.held, gamepads.leaving], [0, false], "a gamepad with nothing on it");
+});
+
+test("a gamepad works the page once per press", () => {
+  let pressed = [];
+  const commands = new Commands(new Gamepads(() => [pad(pressed, [])]));
+  const tick = (now, ...buttons) => {
+    pressed = buttons;
+    return commands.tick(now);
+  };
+  const nothing = { down: false, move: 0, choose: false, leave: false };
+  assert.deepEqual(tick(0), nothing);
+  assert.deepEqual(tick(16, 13), { ...nothing, down: true, move: 1 });
+  assert.deepEqual(tick(32, 13), nothing, "still held");
+  assert.deepEqual(tick(48, 12), { ...nothing, down: true, move: -1 });
+  for (const button of [0, 1, 9]) {
+    tick(64);
+    assert.deepEqual(tick(80, button), { ...nothing, down: true, choose: true });
+  }
+});
+
+test("holding L2 and R2 for half a second leaves, once", () => {
+  let pressed = [];
+  const commands = new Commands(new Gamepads(() => [pad(pressed, [])]));
+  const leaves = (now, ...buttons) => {
+    pressed = buttons;
+    return commands.tick(now).leave;
+  };
+  assert.equal(leaves(1000, 6, 7), false);
+  assert.equal(leaves(1499, 6, 7), false);
+  assert.equal(leaves(1500, 7), false, "let go too soon");
+  assert.equal(leaves(1600, 6, 7), false);
+  assert.equal(leaves(2100, 6, 7), true);
+  assert.equal(leaves(9000, 6, 7), false, "held on");
+  assert.equal(leaves(9100), false);
+  assert.equal(leaves(9200, 6, 7), false);
+  assert.equal(leaves(9700, 6, 7), true);
 });
 
 test("a jump makes a sound", async () => {
@@ -256,6 +344,21 @@ test("a save comes back in the next session", async (t) => {
     assert.equal(game.takeSave(), undefined, "nothing new to keep");
   }
   assert.equal(readSave("other", storage), undefined);
+});
+
+test("a setting is off until it is changed, and is kept", (t) => {
+  const storage = memory();
+  assert.equal(readSetting("a", storage), false);
+  writeSetting("a", true, storage);
+  assert.deepEqual([readSetting("a", storage), readSetting("b", storage)], [true, false]);
+  writeSetting("a", false, storage);
+  assert.equal(readSetting("a", storage), false);
+  t.mock.method(console, "warn", () => {});
+  const refuse = () => {
+    throw new Error("denied");
+  };
+  writeSetting("a", true, refuse);
+  assert.equal(readSetting("a", refuse), false);
 });
 
 test("a browser that cannot keep saves still plays", (t) => {

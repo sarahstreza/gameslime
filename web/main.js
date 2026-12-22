@@ -1,7 +1,9 @@
 import { Console, FrameClock, SCREEN } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
+import { Commands, Gamepads } from "./gamepads.js";
 import { Pad } from "./pad.js";
 import { gameId, readSave, writeSave } from "./saves.js";
+import { readSetting, writeSetting } from "./settings.js";
 import { Speaker } from "./speaker.js";
 
 const element = (id) => document.getElementById(id);
@@ -43,9 +45,11 @@ const allowSound = () => {
   speaker ??= Speaker.start().catch((error) => console.warn("No sound:", error));
 };
 
+const gamepads = new Gamepads();
+
 /** Play a loaded game until it stops or `signal` aborts. */
 const play = (game, id, speaker, signal) => {
-  const pad = new Pad(element("pad"), signal);
+  const pad = new Pad(element("pad"), gamepads, signal);
   const clock = new FrameClock();
   const update = (now) => {
     if (signal.aborted) return;
@@ -94,6 +98,73 @@ const open = async ({ cartridge: file }, signal) => {
   }
 };
 
+/** Call `change` with a setting now, and with its opposite each time its button is pressed. */
+const setting = (name, button, change) => {
+  let on = readSetting(name, storage);
+  change(on);
+  button.addEventListener("click", () => {
+    on = !on;
+    change(on);
+    writeSetting(name, on, storage);
+  });
+};
+setting("hide-pad", element("pad-toggle"), (hidden) => {
+  element("pad").hidden = hidden;
+  show("pad-toggle", hidden ? "Show controls" : "Hide controls");
+});
+setting("swap-buttons", element("swap"), (swapped) => {
+  gamepads.swapped = swapped;
+  element("swap").setAttribute("aria-pressed", swapped);
+});
+
+// Safari on iPhones has no full screen for pages.
+const full = element("full");
+full.hidden = !document.fullscreenEnabled;
+full.addEventListener("click", () => {
+  const change = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  change.catch((error) => console.warn("Could not change to or from full screen:", error));
+});
+document.addEventListener("fullscreenchange", () => show("full", document.fullscreenElement ? "Exit full screen" : "Full screen"));
+
+/** Let gamepads work the page. `leaveGame` goes from a game to the list. */
+const followGamepads = (leaveGame) => {
+  const commands = new Commands(gamepads);
+  let following = false;
+  const showHelp = (shown) => {
+    for (const id of ["swap", "gamepad-help"]) element(id).hidden = !shown;
+  };
+  const follow = (now) => {
+    following = gamepads.connected;
+    if (!following) return showHelp(false);
+    requestAnimationFrame(follow);
+    const { down, move, choose, leave } = commands.tick(now);
+    // Browsers that count a gamepad's button as a tap allow sound from here. In others the game
+    // is silent until the screen is touched.
+    if (down) speaker?.then((speaker) => speaker?.wake());
+    if (!element("player").hidden) {
+      if (leave) leaveGame();
+      else if (choose && !element("play").hidden) element("play").click();
+      return;
+    }
+    const links = [...element("games").querySelectorAll("a")];
+    const at = links.indexOf(document.activeElement);
+    if (at < 0 && (move || choose)) links[0]?.focus();
+    else if (move) links[at + move]?.focus();
+    else if (choose) links[at].click();
+  };
+  const begin = () => {
+    if (following) return;
+    following = true;
+    showHelp(true);
+    requestAnimationFrame(follow);
+  };
+  // Browsers keep a gamepad secret until one of its buttons is pressed, and then send this.
+  addEventListener("gamepadconnected", begin);
+  if (gamepads.connected) begin();
+};
+
 try {
   const games = JSON.parse(new TextDecoder().decode(await load("games.json")));
   showGames(element("games"), games, address);
@@ -116,16 +187,21 @@ try {
     listIsBehind = game !== undefined && !element("directory").hidden;
     element("directory").hidden = game !== undefined;
     element("player").hidden = game === undefined;
+    document.body.classList.toggle("playing", game !== undefined);
     document.title = game ? `${game.title} · Game Slime` : "Game Slime";
     if (game) open(game, leave.signal);
   };
-  element("back").addEventListener("click", (event) => {
-    event.preventDefault();
+  const leaveGame = () => {
     if (listIsBehind) history.back();
     else location.replace("#");
+  };
+  element("back").addEventListener("click", (event) => {
+    event.preventDefault();
+    leaveGame();
   });
   addEventListener("hashchange", route);
   route();
+  followGamepads(leaveGame);
 } catch (error) {
   show("failure", error.message);
 }

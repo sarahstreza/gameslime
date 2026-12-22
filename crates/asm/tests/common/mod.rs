@@ -1,7 +1,7 @@
 //! Helpers for assembling source written inside a test.
 #![allow(dead_code)]
 
-use slime_asm::{Output, assemble};
+use slime_asm::{Map, Output, assemble};
 use slime_core::Cart;
 
 pub type Files<'a> = &'a [(&'a str, Vec<u8>)];
@@ -27,11 +27,16 @@ pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
 
 /// Assemble a game from the `games` folder, with the files it includes.
 pub fn game(name: &str) -> Cart {
+    game_with_map(name).0
+}
+
+/// The same, with the map of its labels and variables.
+pub fn game_with_map(name: &str) -> (Cart, Map) {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games");
     let read = |path: &str| std::fs::read(path).map_err(|error| error.to_string());
     let output = assemble(&format!("{folder}/{name}.asm"), &read)
         .unwrap_or_else(|errors| panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")));
-    Cart::load(output.rom).unwrap()
+    (Cart::load(output.rom).unwrap(), output.map)
 }
 
 pub fn fragment_with(source: &str, files: Files) -> Result<Output, Vec<String>> {

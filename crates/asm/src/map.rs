@@ -1,4 +1,4 @@
-//! The map file: which label and source line each address comes from.
+//! The map file: where labels and variables are, and which source line each address comes from.
 
 use std::fmt;
 
@@ -8,6 +8,8 @@ const FIRST_LINE: &str = "Game Slime map 1";
 pub struct Map {
     /// Bank, address and name.
     pub labels: Vec<(u8, u16, String)>,
+    /// Address, size in bytes and name.
+    pub variables: Vec<(u16, u16, String)>,
     /// Bank, address, size in bytes, and `file:line`.
     pub lines: Vec<(u8, u16, u16, String)>,
 }
@@ -17,6 +19,9 @@ impl fmt::Display for Map {
         writeln!(f, "{FIRST_LINE}")?;
         for (bank, address, name) in &self.labels {
             writeln!(f, "label {bank} ${address:04X} {name}")?;
+        }
+        for (address, size, name) in &self.variables {
+            writeln!(f, "var 0 ${address:04X} {size} {name}")?;
         }
         for (bank, address, size, line) in &self.lines {
             writeln!(f, "line {bank} ${address:04X} {size} {line}")?;
@@ -39,11 +44,17 @@ impl Map {
             let (kind, bank, address) = (words.next()?, words.next()?.parse().ok()?, hex(words.next()?)?);
             match kind {
                 "label" => map.labels.push((bank, address, words.next()?.into())),
+                "var" => map.variables.push((address, words.next()?.parse().ok()?, words.next()?.into())),
                 "line" => map.lines.push((bank, address, words.next()?.parse().ok()?, words.next()?.into())),
                 _ => return None,
             }
         }
         Some(map)
+    }
+
+    /// The address of a variable.
+    pub fn variable(&self, name: &str) -> Option<u16> {
+        self.variables.iter().find(|(_, _, variable)| variable == name).map(|(address, _, _)| *address)
     }
 
     /// Where an address comes from, such as `print+3, game.asm:16`.
@@ -69,6 +80,7 @@ mod tests {
     fn survives_being_written_and_read() {
         let map = Map {
             labels: vec![(0, 0x40, "start".into()), (0, 0x44, "start@loop".into()), (1, 0x4000, "far".into())],
+            variables: vec![(0x8000, 2, "score".into()), (0x8002, 1, "lives".into())],
             lines: vec![
                 (0, 0x40, 4, "my games/a.asm:3".into()),
                 (0, 0x44, 3, "a.asm:4".into()),
@@ -81,6 +93,7 @@ mod tests {
         assert_eq!(map.describe(1, 0x4001).unwrap(), "far+1, b.asm:1");
         assert_eq!(map.describe(0, 0x4001), None);
         assert_eq!(map.describe(0, 0x47), None);
+        assert_eq!((map.variable("lives"), map.variable("start")), (Some(0x8002), None));
         assert_eq!(Map::parse("something else"), None);
     }
 }

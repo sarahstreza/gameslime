@@ -15,6 +15,15 @@
     "pictureFrame": 260
   },
   {
+    "game": "galaxy",
+    "about": "Fly a small ship through a galaxy of slimes. Fight Skimmers, warp between systems, and land to save.",
+    "controls": [
+      ["◀ ▶", "Turn"], ["▲", "Thrust"], ["▼", "Face backward"], ["A", "Laser"], ["B", "Missile"],
+      ["X", "Next target"], ["Y", "Land, or next place"], ["L", "Map"], ["R", "Warp"], ["START", "Pause"]
+    ],
+    "pictureFrame": 134
+  },
+  {
     "game": "deepslime",
     "about": "Washed down the drain into a drowned laboratory. Find new tricks, beat what lives there and get out.",
     "controls": [
