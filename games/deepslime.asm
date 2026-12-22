@@ -242,6 +242,9 @@ start:  copy_tiles digits, to=tile('0')
         ldw  w2, [w2]
         call w2
         call play_sounds
+        ld   r0, [save + save_muted]
+        test r0, r0
+        jne  @frame
         callf play_music
         jmp  @frame
 

@@ -220,8 +220,6 @@ SONG_BOSS    = 4
 SONG_ESCAPE  = 5
 SONG_END     = 6
 
-        .var song, 1
-
 ; The right music for the room and what is happening in it.
 choose_music:
         mov  r0, #SONG_ESCAPE
