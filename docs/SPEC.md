@@ -27,14 +27,15 @@ Status: **second draft, for review**. Nothing here is built yet.
 | `$F800–$FBFF` | 1 KB | Palette |
 | `$FC00–$FFFF` | 1 KB | Registers: video, audio, ports, copier, random, debug log |
 
-Two more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
+Three more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
 
 | Memory | Size | Contents |
 |---|---|---|
 | Video RAM | 64 KB | Tiles, tilemaps, sprite images and pixel buffers |
 | Audio RAM | 64 KB | PCM samples and custom waveforms |
+| Save RAM | 8 KB | Data that outlives the session |
 
-Each has its own addresses, `$0000–$FFFF`, and no fixed layout: the game decides what goes where. The video unit (GPU) and the sound processing unit (SPU) wrap from `$FFFF` to `$0000` when reading.
+Each has its own addresses, starting at `$0000`, and no fixed layout: the game decides what goes where. The video unit (GPU) and the sound processing unit (SPU) wrap from `$FFFF` to `$0000` when reading.
 
 ## ROM banks
 
@@ -133,7 +134,7 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 
 ## Copier
 
-The copier is the only path to assets, video RAM and audio RAM. A copy is described by a 20-byte record in ROM or work RAM. Writing the record's address to the `COPY` register starts it.
+The copier is the only path to assets, video RAM, audio RAM and save RAM. A copy is described by a 20-byte record in ROM or work RAM. Writing the record's address to the `COPY` register starts it.
 
 ```asm
         movw w0, #my_record
@@ -164,6 +165,7 @@ The copier is the only path to assets, video RAM and audio RAM. A copy is descri
 | 2 | Work RAM, sprite table, palette | Yes | Yes | `$8000–$FBFF` | 1 byte |
 | 3 | Video RAM | Yes | Yes | `$0000–$FFFF` | 1 byte |
 | 4 | Audio RAM | Yes | Yes | `$0000–$FFFF` | 1 byte |
+| 5 | Save RAM | Yes | Yes | `$0000–$1FFF` | 1 byte |
 | 6 | Fill with a byte | Yes | No | None | 1 byte: the low byte of `COPY_ID` |
 | 7 | Fill with a 2-byte value | Yes | No | None | 2 bytes: all of `COPY_ID`, for tile entries |
 
@@ -192,9 +194,11 @@ Each macro builds a record in the current bank at assembly time and starts it. R
 | `copy_pcm name, first=, count=, to=audio(a)` | Samples to audio RAM |
 | `copy_data name, first=, count=, to=` | Raw bytes to any destination |
 | `draw_image name, first=, to=video(a), stride=` | One sprite image into a pixel buffer, skipping color 0 |
+| `save_write from=ram(a), count=, to=save(a)` | Work RAM to save RAM |
+| `save_read from=save(a), count=, to=ram(a)` | Save RAM to work RAM |
 | `fill_bytes value, count=, to=` / `fill_words value, count=, to=` | Fills |
 
-`to=` names both the memory and the place: `ram(address)`, `video(address)`, `audio(address)`, `tile(n)` for video RAM address n × 64, or `color(n)` for palette entry n. For values known only while the game runs, build the record in work RAM using the field names above.
+`to=` names both the memory and the place: `ram(address)`, `video(address)`, `audio(address)`, `save(address)`, `tile(n)` for video RAM address n × 64, or `color(n)` for palette entry n. For values known only while the game runs, build the record in work RAM using the field names above.
 
 **Example.** 25 tiles, starting at tile 8 of `cave_tiles` (asset 1), to tile slot 0:
 
@@ -204,6 +208,13 @@ Each macro builds a record in the current bank at assembly time and starts it. R
 ```
 
 It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of the frame's 160 lines. Copying a full 16 KB screen costs about 32,800 cycles, 20% of a frame.
+
+## Save data
+
+- Every cartridge has 8 KB of save RAM, reached only through the copier.
+- A game that has never saved finds all zeros. Games should store a marker value of their own, and check it before trusting the rest.
+- **Web page:** loads save RAM before the game starts, and stores it at the end of any frame in which a copy wrote to it. Saves are filed under the header's game ID, so an updated game keeps its saves.
+- **Headless runner:** starts with zeros, or with `--save-in game.sav`, and writes the final contents with `--save-out game.sav`. The file is the raw 8,192 bytes.
 
 ## Video: 128×128, 60 frames per second
 
@@ -229,7 +240,7 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 ## Cartridge and tools
 
 - **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
-- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and random seed give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
+- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs, random seed and starting save RAM give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
 - **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG screenshot, a WAV of the sound and a memory dump. `game.input` holds lines such as `60 port1 +right`.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
