@@ -16,6 +16,13 @@
   h1, p { margin: 0; }
   h1 { font-size: 28px; }
   small { color: #8fb383; }
+  pre {
+    margin: 0; padding: 12px; box-sizing: border-box; width: min(256px, 90vw); min-height: 80px;
+    background: #000; border: 2px solid #5fd068; border-radius: 8px;
+    font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #error { color: #ffb3a0; border-color: #ff7a5c; width: min(420px, 90vw); }
+  #error:empty { display: none; }
 </style>
 </head>
 <body>
@@ -25,8 +32,12 @@
     <path fill="#14201a" d="M5 8h1v2H5zM10 8h1v2h-1zM7 11h2v1H7z"/>
   </svg>
   <h1>gameslime</h1>
-  <p>A fantasy console. Nothing to play yet.</p>
-  <!-- The Pages workflow replaces "dev" with the deployed commit. -->
+  <p>A fantasy console. No screen yet, so games write here:</p>
+  <pre id="log"></pre>
+  <pre id="error" role="alert"></pre>
+  <small id="status">Loading</small>
+  <!-- scripts/build-web.sh replaces "dev" with the commit. -->
   <small>build <span id="build">dev</span></small>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

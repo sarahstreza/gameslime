@@ -1,0 +1,79 @@
+//! The console as a WASM module. `web/console.js` is the only caller.
+//!
+//! Data crosses over in two buffers. The page writes a cartridge into the one
+//! `cartridge_buffer` returns, and reads text from `text_start` and `text_size`.
+
+use slime_core::{Cart, Machine};
+use std::cell::RefCell;
+
+#[derive(Default)]
+struct Console {
+    cartridge: Vec<u8>,
+    machine: Option<Machine>,
+    /// Why the cartridge did not start or the machine stopped.
+    error: String,
+}
+
+thread_local! {
+    static CONSOLE: RefCell<Console> = RefCell::default();
+}
+
+/// Make room for a cartridge of `size` bytes and return where to write it.
+#[unsafe(no_mangle)]
+pub extern "C" fn cartridge_buffer(size: usize) -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.cartridge = vec![0; size];
+        console.cartridge.as_mut_ptr()
+    })
+}
+
+/// Start the cartridge in the buffer. Returns whether it is valid; if not, the error says why.
+#[unsafe(no_mangle)]
+pub extern "C" fn start() -> bool {
+    CONSOLE.with_borrow_mut(|console| {
+        console.error.clear();
+        console.machine = match Cart::load(std::mem::take(&mut console.cartridge)) {
+            Ok(cart) => Some(Machine::new(cart)),
+            Err(error) => {
+                console.error = error.to_string();
+                None
+            }
+        };
+        console.machine.is_some()
+    })
+}
+
+/// Run one frame. Returns whether the machine is still running; if not, the error says why.
+#[unsafe(no_mangle)]
+pub extern "C" fn run_frame() -> bool {
+    CONSOLE.with_borrow_mut(|console| {
+        let Some(machine) = &mut console.machine else { return false };
+        match machine.run_frames(1) {
+            Ok(()) => true,
+            Err(report) => {
+                console.error = report.to_string();
+                false
+            }
+        }
+    })
+}
+
+/// The debug log (`which` is 0) or the error (1).
+fn text<T>(which: u32, read: impl FnOnce(&[u8]) -> T) -> T {
+    CONSOLE.with_borrow(|console| match (which, &console.machine) {
+        (0, Some(machine)) => read(machine.log()),
+        (0, None) => read(&[]),
+        _ => read(console.error.as_bytes()),
+    })
+}
+
+/// Where a text starts. It is valid until the next call that runs the console.
+#[unsafe(no_mangle)]
+pub extern "C" fn text_start(which: u32) -> *const u8 {
+    text(which, <[u8]>::as_ptr)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn text_size(which: u32) -> usize {
+    text(which, <[u8]>::len)
+}

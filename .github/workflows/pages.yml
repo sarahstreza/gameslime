@@ -13,13 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Stamp the page with the commit being built
-        run: |
-          sed -i "s|<span id=\"build\">dev</span>|<span id=\"build\">${GITHUB_SHA::7}</span>|" web/index.html
-          grep -q "<span id=\"build\">${GITHUB_SHA::7}</span>" web/index.html
+      - run: scripts/build-web.sh
+      - run: node --test scripts/test-web.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: web
+          path: target/site
 
   deploy:
     if: github.ref_name == github.event.repository.default_branch

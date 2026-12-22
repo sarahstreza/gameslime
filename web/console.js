@@ -1,0 +1,51 @@
+// The console: loads the WASM core and plays one cartridge.
+
+const FRAMES_PER_SECOND = 60;
+const LOG = 0;
+const ERROR = 1;
+
+export class Console {
+  #core;
+
+  /** `wasm` and `cartridge` are the files' bytes. Throws if the cartridge is not valid. */
+  static async start(wasm, cartridge) {
+    const console = new Console();
+    console.#core = (await WebAssembly.instantiate(wasm)).instance.exports;
+    const bytes = new Uint8Array(cartridge);
+    const at = console.#core.cartridge_buffer(bytes.length);
+    new Uint8Array(console.#core.memory.buffer).set(bytes, at);
+    if (!console.#core.start()) throw new Error(console.#text(ERROR));
+    return console;
+  }
+
+  /** Run one frame. Throws the machine's report if it stops. */
+  runFrame() {
+    if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));
+  }
+
+  /** Text the game wrote to the debug log. */
+  get log() {
+    return this.#text(LOG);
+  }
+
+  #text(which) {
+    const [start, size] = [this.#core.text_start(which), this.#core.text_size(which)];
+    return new TextDecoder().decode(new Uint8Array(this.#core.memory.buffer, start, size));
+  }
+}
+
+/** Counts how many frames are due, whatever the display's own refresh rate. */
+export class FrameClock {
+  #due = 0;
+  #last;
+
+  /** Frames to run now, given the time in milliseconds. After a long pause it skips ahead. */
+  tick(now) {
+    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND) / 1000;
+    this.#last = now;
+    if (this.#due > 4) this.#due = 1;
+    const frames = Math.floor(this.#due);
+    this.#due -= frames;
+    return frames;
+  }
+}
