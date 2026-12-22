@@ -67,17 +67,20 @@ Each has its own addresses, starting at `$0000`, and no fixed layout: the game d
 | `retf` | Pop the bank and show it, then pop the return address and jump to it. | 4 |
 
 - A `callf` address must be in `$4000–$7FFF` and its bank must exist, or the machine stops with a report.
-- `bank(label)` gives a label's bank number, for filling such tables.
 - `.bank 2` puts the code that follows it in bank 2. Code before the first `.bank` goes in bank 0.
 - A routine called with `callf` is marked `.far`, as in `.far draw_map:`, and ends with `retf`. All others use `call` and `ret`. The assembler reports a `call` to a `.far` routine, a `callf` to any other, and the wrong return instruction.
 - **Bank 0 is always visible**, so any bank may `call`, `jmp` to or read a label in bank 0.
-- A plain `call`, `jmp`, branch, load or store that names a label in any other bank is an assembler error with a suggested fix:
+- **Every other use of a label in another switchable bank is an assembler error** with a suggested fix. That covers jumps, branches, loads, stores, `#label` and data such as `.word label`. It applies in bank 0 too, because code there cannot know which bank is showing.
   ```
   game.asm:48: error: `call draw_map` goes from bank 2 to bank 5
     fix: use `callf draw_map`, declare it as `.far draw_map:` and end it with `retf`
   game.asm:61: error: `ld r0, [enemy_table]` reads bank 5 from bank 2
     fix: move enemy_table to bank 2 or bank 0, or make it an asset
+  game.asm:70: error: `movw w0, #draw_map` takes an address in bank 5 from bank 2
+    fix: use `faraddr(draw_map)` with `bank(draw_map)` and `callf`
   ```
+- **For tables of far routines**, `faraddr(label)` gives the address of a `.far` routine in any bank and `bank(label)` gives its bank. These two are the only way to name another bank's label outside a direct `callf`. The assembler reference has a [worked example](ASM.md#tables-of-far-routines).
+- **Pointers passed to a far routine must point to bank 0 or work RAM.** While the routine runs, the window shows the routine's bank, so a pointer into the caller's bank would read the wrong data. The assembler cannot see this mistake, so copy the data to work RAM or keep it in bank 0.
 - Interrupt handlers must be in bank 0. They may use `callf`; its `retf` puts the interrupted code's bank back.
 
 ## Cartridge header
