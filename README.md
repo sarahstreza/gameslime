@@ -25,7 +25,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 ## Make a game
 
-You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from. [`games/breakout.asm`](games/breakout.asm) and [`games/slimefall.asm`](games/slimefall.asm) are complete ones.
+You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from. [`games/breakout.asm`](games/breakout.asm) and [`games/slimefall.asm`](games/slimefall.asm) are complete ones. [`games/galaxy.asm`](games/galaxy.asm) is a larger one, split into files.
 
 ```sh
 cargo run -p slime-cli -- asm games/hop.asm
