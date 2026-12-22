@@ -1,10 +1,10 @@
 # gameslime hardware spec
 
-Status: **third draft, for review**. Nothing here is built yet.
+Status: **reviewed**. The CPU is being built; nothing else is yet.
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
-- *The console:* a model with only this document and the [CPU reference](ISA.md) in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
+- *The console:* a model with only this document, the [CPU reference](ISA.md) and the [assembler reference](ASM.md) in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
 - *The codebase:* small modules, one source of truth for each fact, and every result checkable from the command line.
 
 ## CPU: 8-bit, 9.8304 MHz
@@ -16,12 +16,13 @@ The [CPU reference](ISA.md) documents all 95 opcodes. In short:
 - Addresses are `[label]`, `[w0]` or `[w0+5]`. Loads and moves never change flags.
 - Branches name their meaning, such as `jltu` for "jump if less, unsigned", and reach any address.
 - Multiply, divide and remainder are built in, signed and unsigned.
+- Routines take arguments and return results in `w0` and `w1`, and preserve `w2` and `w3`: the [calling convention](ISA.md#calling-convention).
 - **Cost:** 1 cycle per byte read or written, instruction bytes included. Multiplying adds 4 and dividing adds 8.
 
 ### Interrupts and sleeping
 
 
-- There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Vertical blank goes first if both are due.
+- There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Turning it off in `INT_ENABLE` drops it if it is waiting. Vertical blank goes first if both are due.
 - An interrupt pushes `PC` and the flags, turns interrupts off and jumps through its vector (5 cycles). `reti` undoes all three. Handlers must push and pop any registers they use.
 - **`vsync`** sleeps until the next start of vertical blank, and nothing else ends it. It works whether or not interrupts are on. If a line interrupt happens meanwhile, its handler runs and the sleep continues. If the vertical blank interrupt is on, its handler runs before the code after `vsync`.
 - **`wait`** sleeps until any enabled interrupt, runs its handler, then continues.
@@ -37,10 +38,12 @@ The machine starts at line 0 of frame 0. All RAM and registers are 0, except: `P
 |---|---|---|
 | `$0000–$3FFF` | 16 KB | Cartridge ROM bank 0, always visible; interrupt vectors and cart header at `$0000` |
 | `$4000–$7FFF` | 16 KB | Cartridge ROM window: any of 256 banks (4 MB maximum), chosen by `callf` |
-| `$8000–$EFFF` | 28 KB | Work RAM; the stack grows down from the top |
+| `$8000–$EFFF` | 28 KB | Work RAM; variables grow up from the bottom and the stack grows down from the top |
 | `$F000–$F7FF` | 2 KB | Sprite table |
 | `$F800–$FBFF` | 1 KB | Palette |
 | `$FC00–$FFFF` | 1 KB | [Registers](#registers) |
+
+**Variables and the stack share work RAM.** The assembler places variables from `$8000` upward in source order and stores the first address after them in the cart header. A push that would go below that address stops the machine, so the stack can never overwrite a variable. RAM used without declaring it has no such protection.
 
 Three more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
 
@@ -63,21 +66,24 @@ Each has its own addresses, starting at `$0000`, and no fixed layout: the game d
 | Instruction | Effect | Cycles |
 |---|---|---|
 | `callf label` | Push the return address (2 bytes), then the current bank (1 byte). Show the label's bank and jump to it. | 7 |
-| `callf r2, w0` | The same, with the bank in any register and the address in any pair. For tables of routines. | 5 |
+| `callf r6, w2` | The same, with the bank in any register and the address in any pair. For tables of routines. | 5 |
 | `retf` | Pop the bank and show it, then pop the return address and jump to it. | 4 |
 
 - A `callf` address must be in `$4000–$7FFF` and its bank must exist, or the machine stops with a report.
-- `bank(label)` gives a label's bank number, for filling such tables.
 - `.bank 2` puts the code that follows it in bank 2. Code before the first `.bank` goes in bank 0.
-- A routine called with `callf` is marked `.far`, as in `.far draw_map:`, and ends with `retf`. All others use `call` and `ret`. The assembler reports a `call` to a `.far` routine, a `callf` to any other, and the wrong return instruction.
+- A routine called with `callf` is marked `.far`, as in `.far draw_map:`, and ends with `retf`. All others use `call` and `ret`. The [assembler](ASM.md) reports a `call` to a `.far` routine, a `callf` to any other, and the wrong return instruction.
 - **Bank 0 is always visible**, so any bank may `call`, `jmp` to or read a label in bank 0.
-- A plain `call`, `jmp`, branch, load or store that names a label in any other bank is an assembler error with a suggested fix:
+- **Every other use of a label in another switchable bank is an assembler error** with a suggested fix. That covers jumps, branches, loads, stores, `#label` and data such as `.word label`. It applies in bank 0 too, because code there cannot know which bank is showing.
   ```
   game.asm:48: error: `call draw_map` goes from bank 2 to bank 5
     fix: use `callf draw_map`, declare it as `.far draw_map:` and end it with `retf`
   game.asm:61: error: `ld r0, [enemy_table]` reads bank 5 from bank 2
     fix: move enemy_table to bank 2 or bank 0, or make it an asset
+  game.asm:70: error: `movw w0, #draw_map` takes an address in bank 5 from bank 2
+    fix: use `faraddr(draw_map)` with `bank(draw_map)` and `callf`
   ```
+- **For tables of far routines**, `faraddr(label)` gives the address of a `.far` routine in any bank and `bank(label)` gives its bank. These two are the only way to name another bank's label outside a direct `callf`. The assembler reference has a [worked example](ASM.md#tables-of-far-routines).
+- **Pointers passed to a far routine must point to bank 0 or work RAM.** While the routine runs, the window shows the routine's bank, so a pointer into the caller's bank would read the wrong data. The assembler cannot see this mistake, so copy the data to work RAM or keep it in bank 0.
 - Interrupt handlers must be in bank 0. They may use `callf`; its `retf` puts the interrupted code's bank back.
 
 ## Cartridge header
@@ -89,7 +95,7 @@ The first 64 bytes of bank 0. The assembler writes them. Multi-byte values are l
 | `$0000` | 2 | Reset vector |
 | `$0002` | 2 | Vertical blank vector, 0 if unused |
 | `$0004` | 2 | Line vector, 0 if unused |
-| `$0006` | 2 | Reserved, 0 |
+| `$0006` | 2 | Stack limit: the first address after the variables, `$8000`–`$F000` |
 | `$0008` | 4 | `SLIM` in ASCII |
 | `$000C` | 1 | Format version, 1 |
 | `$000D` | 1 | Number of the last bank, 0–255 |
@@ -152,8 +158,16 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 The copier is the only path to assets, video RAM, audio RAM and save RAM. A copy is described by a 20-byte record in ROM or work RAM. Writing the record's address to the `COPY` register starts it.
 
 ```asm
-        movw w0, #my_record
+        .var saved_palette, 1024
+
+save_palette:
+        movw w0, #palette_record
         stw  [COPY], w0               ; the copy is finished when the next instruction runs
+        ret
+
+palette_record:                       ; 1,024 bytes from the palette to work RAM
+        .byte MEM_RAM, MEM_RAM, 0, 0
+        .word 0, PALETTE, 0, 1024, saved_palette, 0, 0, 0
 ```
 
 `COPY` must be written with one `stw`. An interrupt can never land in the middle of an instruction, so it can never see or disturb a half-started copy. A one-byte write to `COPY` stops the machine.
@@ -198,27 +212,16 @@ Code 0 is invalid, so an empty record is caught.
 
 ### Macros
 
-Each macro builds a record in the current bank at assembly time and starts it. Registers and flags are unchanged. Leaving out `first` and `count` copies the whole asset.
-
-| Macro | Purpose |
-|---|---|
-| `copy_tiles name, first=, count=, to=tile(n)` | Tiles to video RAM |
-| `copy_sprites name, first=, count=, to=video(a)` | Sprite images to video RAM |
-| `copy_palette name, first=, count=, to=color(n)` | Colors to the palette |
-| `copy_map name, x=, y=, width=, height=, to=video(a), col=, row=` | Part of a tilemap into a 32×32 layer map |
-| `copy_pcm name, first=, count=, to=audio(a)` | Samples to audio RAM |
-| `copy_data name, first=, count=, to=` | Raw bytes to any destination |
-| `draw_image name, first=, to=video(a), stride=` | One sprite image into a pixel buffer, skipping color 0 |
-| `save_write from=ram(a), count=, to=save(a)` | Work RAM to save RAM |
-| `save_read from=save(a), count=, to=ram(a)` | Save RAM to work RAM |
-| `fill_bytes value, count=, to=` / `fill_words value, count=, to=` | Fills |
-
-`to=` names both the memory and the place: `ram(address)`, `video(address)`, `audio(address)`, `save(address)`, `tile(n)` for video RAM address n × 64, or `color(n)` for palette entry n. For values known only while the game runs, build the record in work RAM using the field names above.
+The assembler has a macro for each common copy. It builds the record at assembly time and starts it, and leaves registers and flags unchanged. The [macro table](ASM.md#built-in-macros) lists them all, and shows how to build a record while the game runs.
 
 **Example.** 25 tiles, starting at tile 8 of `cave_tiles` (asset 1), to tile slot 0:
 
 ```asm
+        .asset cave_tiles, tiles, file="cave.png"
+
+load_tiles:
         copy_tiles cave_tiles, first=8, count=25, to=tile(0)
+        ret
 ; record: 01 03 00 00  01 00  08 00 00 00  19 00  00 00  00 00  00 00  00 00
 ```
 
@@ -238,7 +241,7 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 - **Color offset:** layers, tile entries and sprites can add an offset to every nonzero pixel, wrapping at 256, to reuse art in other colors. Transparency is decided before the offset.
 - **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 map of 8×8 tiles that wraps at its edges, 2 KB in size. *Pixels:* a buffer of any size up to 128×128, stored row by row at any video RAM address and transparent outside its edges. A full-screen buffer takes 16 KB, a quarter of video RAM.
 - **Order:** layers 0 to 3, back to front. A sprite draws just above its layer; higher-numbered sprites draw on top.
-- 160 lines of 1,024 cycles: 128 visible, then 32 blank. Each visible line is drawn from the state of memory and registers at its first cycle.
+- 160 lines of 1,024 cycles: 128 visible, then 32 blank. Each visible line is drawn from the state of memory and registers at its first cycle, so [changes made during a line appear on the next one](#timing-within-a-frame).
 
 **Tile entry**, 2 bytes:
 
@@ -258,13 +261,99 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 | +2 | 2 | `IMAGE` | Video RAM address of the image, stored row by row |
 | +4 | 1 | `ATTR` | Bit 0: on. Bits 1–2: size (0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32). Bit 3: flip X. Bit 4: flip Y. Bits 5–6: layer. Bit 7: 0 |
 | +5 | 1 | `COLOR` | Color offset |
-| +6 | 2 | | Free for the game to use |
+| +6 | 2 | `USER` | Free for the game to use |
+
+### Timing within a frame
+
+When several things fall on the same cycle, they happen in this order: an audio sample is taken, the line is drawn, input updates (line 128 only), interrupts become due, and then the next instruction starts. An instruction's reads and writes happen on its first cycle, and its remaining cycles follow.
+
+**A line interrupt's changes appear on the next line.** The line in `LINE_TARGET` is drawn before its interrupt runs. To change the picture from line N on, set `LINE_TARGET` to N − 1. To change it from line 0, use the vertical blank interrupt. The handler has 1,024 cycles before the next line is drawn, and a copy in progress delays it.
+
+This program draws sky on lines 0–63 and ground from line 64:
+
+```asm
+        .title  "Horizon"
+        .id     "horizon"
+        .reset  start
+        .vblank show_sky
+        .line   show_ground
+
+GROUND_LINE = 64
+
+start:  mov  r0, #GROUND_LINE - 1     ; one line early
+        st   [LINE_TARGET], r0
+        mov  r0, #INT_VBLANK | INT_LINE
+        st   [INT_ENABLE], r0
+        ei
+loop:   vsync
+        jmp  loop
+
+; Runs in vertical blank, so line 0 is already sky.
+show_sky:
+        pushw w0
+        movw w0, #$A050               ; green $A0, red $50
+        stw  [PALETTE], w0
+        mov  r0, #$F0                 ; blue
+        st   [PALETTE + 2], r0
+        popw w0
+        reti
+
+; Runs on line 63, so line 64 is the first ground line.
+show_ground:
+        pushw w0
+        movw w0, #$8030               ; green $80, red $30
+        stw  [PALETTE], w0
+        mov  r0, #$20                 ; blue
+        st   [PALETTE + 2], r0
+        popw w0
+        reti
+```
 
 ## Audio: stereo, 48 kHz, 8 channels
 
 - **6 identical synth channels:** pulse (variable width), triangle, saw, sine, noise or a custom wave (32 signed bytes in audio RAM), with an attack/decay/sustain/release envelope. Pitch is a MIDI note plus a 1/256-semitone fraction, so `$4500` is A440.
 - **2 PCM channels:** signed 8-bit samples played only from audio RAM, never from ROM, with start, length, loop point and rate. All of audio RAM holds about 6 seconds at 11 kHz; a longer sound can be fed in pieces to a looping buffer.
 - **Mixer:** left and right volume per channel, plus master volume.
+
+### When samples are taken
+
+A frame has 163,840 cycles and 800 samples, so a sample lasts 204.8 cycles. Sample k of a frame (0–799) is taken on cycle k × 1024 ÷ 5, rounded down, counting from the start of line 0. Every line therefore has exactly five samples, at its cycles 0, 204, 409, 614 and 819.
+
+### Exact arithmetic
+
+Two correct implementations must produce the same samples, so every step is defined. All values are integers. ÷ rounds down, and >> shifts right, copying the sign.
+
+**Pitch.** Each synth channel has a 32-bit phase. Its step per sample is `NOTE_STEP[note] × FINE_STEP[fraction] >> 16`, from two tables stored in the repository:
+- `NOTE_STEP`, 128 entries: 2³² × frequency ÷ 48,000, rounded to nearest. Note 69 is 440 Hz.
+- `FINE_STEP`, 256 entries: 65,536 × 2^(fraction ÷ 3072), rounded to nearest.
+
+**Waves.** A sample is made from the phase `p`, then the step is added to `p`, which wraps.
+
+| Wave | Value |
+|---|---|
+| Pulse | 127 if `p >> 24` is less than `PULSE`, otherwise −127 |
+| Triangle | With t = `p >> 23` (0–511): t − 128 if t is less than 256, otherwise 383 − t |
+| Saw | (`p >> 24`) − 128 |
+| Sine | `SINE[p >> 24]`, a stored table of 127 × sin(2π × i ÷ 256), rounded to nearest |
+| Noise | 127 if bit 0 of the noise register is 1, otherwise −127 |
+| Custom | The signed byte at `WAVE_ADDRESS` + (`p >> 27`) |
+
+**Noise.** Each synth channel has a 15-bit noise register. One step computes bit 0 XOR bit 1, shifts the register right by 1, and puts the result in bit 14. The sequence repeats after 32,767 steps. The register steps 16 times per cycle of the channel's pitch: once each time adding the step to the phase carries into bit 28, so a high note can step it several times in one sample.
+
+**Envelope.** Writing 1 to `GATE` sets the phase to 0, the noise register to `$7FFF` and the level to 0, then starts the attack. With t as the number of samples since the stage began:
+
+| Stage | Level | Next stage when |
+|---|---|---|
+| Attack | 255 × t ÷ (`ATTACK` × 800) | t reaches `ATTACK` × 800 |
+| Decay | 255 − (255 − `SUSTAIN`) × t ÷ (`DECAY` × 800) | t reaches `DECAY` × 800 |
+| Sustain | `SUSTAIN` | `GATE` is written with 0 |
+| Release | L − L × t ÷ (`RELEASE` × 800), where L is the level when release began | t reaches `RELEASE` × 800, then silent |
+
+A stage of 0 frames is skipped. A stage's length is read when the stage starts; `SUSTAIN` is always read live. Writing 0 to `GATE` starts the release from any earlier stage, and does nothing if the channel is already releasing or silent.
+
+**PCM.** For each output sample the channel plays its current sample, then adds `RATE` to a counter that starts at 0. While the counter is at least 48,000, it drops by 48,000 and the position moves on by one. There is no smoothing between samples.
+
+**Mixing.** A synth channel gives wave × level × volume. A PCM channel gives sample × 255 × volume. For each side, the output is (sum of the 8 channels × master volume) >> 18, limited to −32,768 to 32,767. One channel at full volume reaches about a quarter of the full range, so four can play at full volume without distortion.
 
 ## Controllers: 4 ports
 
@@ -281,6 +370,14 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 - The low byte is tested with `PAD_UP` to `PAD_Y`, and the high byte with `PAD_HI_L`, `PAD_HI_R`, `PAD_HI_START` and `PAD_HI_SELECT`.
 - **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block. The layout's exact format will be settled after the first game.
 - Touch drives port 1. Bluetooth gamepads can take any port.
+
+## Random numbers
+
+- Reading `RANDOM` first updates a 32-bit state, then returns its top byte (bits 24–31):
+  state = (state × 1,664,525 + 1,013,904,223) mod 2³²
+- Writing a 16-bit seed to `SEED` puts it in both halves of the state: seed × 65,537. `SEED` must be written with one `stw`.
+- **The seed at reset is 0.** Every run therefore gets the same numbers, which keeps tests repeatable. The first four bytes are `$3C $47 $D1 $AA`.
+- For a different game each time, write `FRAME` to `SEED` when the player first presses a button.
 
 ## Phone page
 
@@ -300,8 +397,8 @@ Every address in `$FC00–$FFFF` that is not listed here is unmapped. Two-byte r
 | `$FC42` | 2 | `FRAME` | Read | Frames since reset; wraps |
 | `$FC80` | 1 | `INT_ENABLE` | Read/write | Bit 0: vertical blank. Bit 1: line |
 | `$FC82` | 2 | `COPY` | Write | Record address; starts the copier |
-| `$FC84` | 1 | `RANDOM` | Read | A new random byte on every read |
-| `$FC86` | 2 | `SEED` | Write | Restarts the random sequence |
+| `$FC84` | 1 | `RANDOM` | Read | A new [random byte](#random-numbers) on every read |
+| `$FC86` | 2 | `SEED` | Write | Restarts the [random sequence](#random-numbers); needs one `stw` |
 | `$FC88` | 1 | `LOG` | Write | Adds one character to the debug log |
 | `$FC89` | 1 | `ROM_BANK` | Read | Bank shown in the ROM window |
 | `$FD00` + 16 × (port − 1) | 16 | `PORT1`–`PORT4` | Read | Controllers, below |
@@ -376,14 +473,15 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 - An illegal opcode, register number or shift count
 - Dividing by 0, or a signed quotient that does not fit
 - Running code at `$F000` or above, or an address that passes `$FFFF`
-- A `callf` to a missing bank or an address outside `$4000–$7FFF`
-- A stack that grows past the bottom of work RAM, or a pop from an empty stack
+- A `callf` or `retf` to a missing bank, or a `callf` to an address outside `$4000–$7FFF`
+- A push that would go below the stack limit in the cart header, or a pop from an empty stack
 - `wait` with no interrupt able to happen, or an interrupt whose vector is 0
 - `brk`, on purpose
 
 **Memory and registers**
 - A write to ROM, an unmapped register or a read-only register
 - A read from an unmapped or write-only register
+- A one-byte write to `COPY` or `SEED`
 - Writing a value the register's table does not list, such as `MODE` 3 or `LINE_TARGET` 200
 
 **Copier**
@@ -407,7 +505,7 @@ The report gives the reason, the address and bank, the instruction, the source l
 ## Cartridge and tools
 
 - **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
-- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs, random seed and starting save RAM give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
+- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and starting save RAM give identical frames, sound and memory on every platform. It uses only integer math, plus lookup tables stored in the repository. Floating point is not allowed, because its results can differ between platforms. The web page and the command line are thin shells around it.
 - **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG of the last frame, a WAV of the sound and a memory dump. It prints the final CPU registers and the debug log. `game.input` holds lines such as `60 port1 +right`, which takes effect at frame 60's input update.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
 - **Memory dump:** one 200 KB file with every memory at a fixed place.
@@ -418,11 +516,13 @@ The report gives the reason, the address and bank, the instruction, the source l
   | `$10000` | 64 KB | Video RAM |
   | `$20000` | 64 KB | Audio RAM |
   | `$30000` | 8 KB | Save RAM |
+- **Assembler:** the [reference](ASM.md) covers the whole source language. A test assembles every example in `docs/`.
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
   ```
   game.asm:12: error: unknown register `r9` in `add r9, #1`
     fix: use r0-r7
   ```
+- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. Until video and sound exist, it compares registers, memory and timing.
 - **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
 ## A complete program
