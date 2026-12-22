@@ -20,8 +20,9 @@ const resize = () => {
 };
 new ResizeObserver(resize).observe(document.querySelector("main"));
 
+/** Load a file from the folder this script is in, so that it comes from the same build. */
 const load = async (path) => {
-  const response = await fetch(path);
+  const response = await fetch(new URL(path, import.meta.url));
   if (!response.ok) throw new Error(`could not load ${path}: ${response.status}`);
   return response.arrayBuffer();
 };
