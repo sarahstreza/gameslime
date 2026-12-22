@@ -205,7 +205,6 @@ fn rom_cannot_be_written() {
 fn every_register_address_is_accounted_for() {
     use Stop::{BadValue, NeedsWord, NotBuilt, ReadOnly, Unmapped, WriteOnly};
     let not_built = |address: u16| match address {
-        0xFD00..=0xFD3F => address % 16 <= 14,
         0xFE00..=0xFE5F => address % 16 <= 13,
         0xFE60..=0xFE7F => address % 16 <= 12,
         0xFE80 | 0xFE81 => true,
@@ -214,6 +213,7 @@ fn every_register_address_is_accounted_for() {
     for address in 0xFC00..=0xFFFF {
         let (load, store) = match address {
             0xFC40 | 0xFC42 | 0xFC43 | 0xFC84 | 0xFC89 => (Ok(()), Err(ReadOnly(address))),
+            0xFD00..=0xFD3F if address % 16 <= 14 => (Ok(()), Err(ReadOnly(address))),
             0xFC41 | 0xFC80 => (Ok(()), Ok(())),
             0xFC00..=0xFC3F if address % 16 <= 7 => (Ok(()), Ok(())),
             // WIDTH and HEIGHT cannot be 0, the value of r0 here.

@@ -13,6 +13,7 @@ pub mod alu;
 pub mod cart;
 pub mod copier;
 mod cpu;
+pub mod input;
 pub mod isa;
 pub mod machine;
 mod memory;

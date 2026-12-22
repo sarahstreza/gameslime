@@ -2,6 +2,7 @@
 
 use crate::alu::Flags;
 use crate::cart::Cart;
+use crate::input::{PORTS, Port};
 use crate::memory::{PALETTE, RAM_START, REGISTERS, SPRITES};
 use crate::palette::reset_color;
 use crate::random::Random;
@@ -51,6 +52,7 @@ pub struct Machine {
     pub(crate) video: Vec<u8>,
     pub(crate) video_unit: Video,
     pub(crate) audio: Vec<u8>,
+    pub(crate) ports: [Port; PORTS],
     pub(crate) save: Vec<u8>,
     pub(crate) save_changed: bool,
     /// Cycles the CPU must still wait for the copy its last instruction started.
@@ -83,6 +85,7 @@ impl Machine {
             video: vec![0; 0x1_0000],
             video_unit: Video::new(),
             audio: vec![0; 0x1_0000],
+            ports: [Port::default(); PORTS],
             save: vec![0; 0x2000],
             save_changed: false,
             halt: 0,
@@ -206,6 +209,7 @@ impl Machine {
         }
         if line == VBLANK_LINE {
             self.finish_picture();
+            self.update_input();
             self.pending |= self.int_enable & INT_VBLANK;
             if self.cpu.sleep == Sleep::UntilVblank {
                 self.cpu.sleep = Sleep::Awake;

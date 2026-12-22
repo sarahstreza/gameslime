@@ -1,4 +1,4 @@
-; A slime hops back and forth. Shows tiles, sprites and simple physics.
+; A slime that walks and jumps. Shows tiles, sprites, the pad and simple physics.
         .title "Hop"
         .id    "hop"
         .reset start
@@ -12,15 +12,16 @@ DIRT        = 6
 GROUND_ROW  = 12                      ; in tiles
 GROUND_Y    = GROUND_ROW * 8 - 16     ; the slime's top when it stands
 RIGHT_EDGE  = 128 - 16
-REST_FRAMES = 14
+SQUASH_FRAMES = 6
 JUMP_SPEED  = -$0340                  ; 1/256 pixels per frame, downward
 GRAVITY     = $0028
 
         .var slime_x, 1
-        .var direction, 1             ; 1 or -1
+        .var flip, 1                  ; SPRITE_FLIP_X when it faces left, or 0
         .var height, 2                ; top of the slime in 1/256 pixels
         .var speed, 2                 ; downward, in 1/256 pixels per frame
-        .var rest, 1                  ; frames left on the ground, 0 in the air
+        .var in_air, 1                ; 1 while it jumps
+        .var squash, 1                ; frames left to look squashed after landing
 
 start:  copy_tiles tiles, to=tile(1)
         copy_sprites slime, to=video(SLIME_IMAGE)
@@ -38,11 +39,7 @@ start:  copy_tiles tiles, to=tile(1)
 
         movw w0, #GROUND_Y * 256
         stw  [height], w0
-        mov  r0, #1
-        st   [direction], r0
-        mov  r0, #REST_FRAMES
-        st   [rest], r0
-        mov  r0, #20
+        mov  r0, #56
         st   [slime_x], r0
 
 @frame: vsync
@@ -50,60 +47,73 @@ start:  copy_tiles tiles, to=tile(1)
         call draw_slime
         jmp  @frame
 
+; Left and Right walk, even in the air. A jumps from the ground.
 move_slime:
-        ld   r0, [rest]
+        ld   r0, [PORT1_HELD]
+        ld   r1, [slime_x]
+        test r0, #PAD_RIGHT
+        jeq  @left
+        mov  r2, #0
+        st   [flip], r2
+        cmp  r1, #RIGHT_EDGE
+        jeq  @left
+        add  r1, #1
+@left:  test r0, #PAD_LEFT
+        jeq  @walked
+        mov  r2, #SPRITE_FLIP_X
+        st   [flip], r2
+        cmp  r1, #0
+        jeq  @walked
+        sub  r1, #1
+@walked:
+        st   [slime_x], r1
+
+        ld   r0, [squash]
         test r0, r0
-        jeq  @in_air
+        jeq  @not_squashed
         sub  r0, #1
-        st   [rest], r0
-        jne  @done
+        st   [squash], r0
+@not_squashed:
+        ld   r0, [in_air]
+        test r0, r0
+        jne  @fall
+        ld   r0, [PORT1_PRESSED]
+        test r0, #PAD_A
+        jeq  @done
+        mov  r0, #1
+        st   [in_air], r0
         movw w0, #JUMP_SPEED
         stw  [speed], w0
-        ret
 
-@in_air:
-        ldw  w0, [speed]
+@fall:  ldw  w0, [speed]
         addw w0, #GRAVITY
         stw  [speed], w0
         ldw  w1, [height]
         addw w1, w0
-        stw  [height], w1
         cmpw w1, #GROUND_Y * 256
-        jlts @sideways
+        jlts @store_height
         movw w1, #GROUND_Y * 256      ; landed
+        mov  r0, #0
+        st   [in_air], r0
+        mov  r0, #SQUASH_FRAMES
+        st   [squash], r0
+@store_height:
         stw  [height], w1
-        mov  r0, #REST_FRAMES
-        st   [rest], r0
-
-@sideways:
-        ld   r0, [slime_x]
-        ld   r1, [direction]
-        add  r0, r1
-        st   [slime_x], r0
-        jeq  @turn
-        cmp  r0, #RIGHT_EDGE
-        jne  @done
-@turn:  neg  r1
-        st   [direction], r1
 @done:  ret
 
 draw_slime:
         ld   r0, [slime_x]
         st   [SPRITE0_X], r0
-        ld   r0, [height + 1]
+        ld   r0, [height + 1]         ; whole pixels
         st   [SPRITE0_Y], r0
-        ld   r1, [rest]               ; the second image is squashed
         movw w1, #SLIME_IMAGE
-        test r1, r1
+        ld   r0, [squash]
+        test r0, r0
         jeq  @image
-        addw w1, #16 * 16
+        addw w1, #16 * 16             ; the second image is squashed
 @image: stw  [SPRITE0_IMAGE], w1
-        mov  r0, #SPRITE_ON | SPRITE_16X16
-        ld   r1, [direction]
-        cmp  r1, #1
-        jeq  @facing
-        or   r0, #SPRITE_FLIP_X
-@facing:
+        ld   r0, [flip]
+        or   r0, #SPRITE_ON | SPRITE_16X16
         st   [SPRITE0_ATTR], r0
         ret
 

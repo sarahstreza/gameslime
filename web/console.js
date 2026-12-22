@@ -21,6 +21,11 @@ export class Console {
     return console;
   }
 
+  /** Say which buttons are held in port 1, as a sum of `BUTTONS` from pad.js. */
+  setPad(held) {
+    this.#core.set_pad(held);
+  }
+
   /** Run one frame. Throws the machine's report if it stops. */
   runFrame() {
     if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));

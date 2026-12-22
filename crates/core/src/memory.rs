@@ -16,6 +16,7 @@ pub const REGISTERS: u16 = 0xFC00;
 
 const LAYERS: u16 = 0xFC00;
 const LINE: u16 = 0xFC40;
+const PORT1: u16 = 0xFD00;
 const LINE_TARGET: u16 = 0xFC41;
 const FRAME: u16 = 0xFC42;
 const FRAME_HI: u16 = 0xFC43;
@@ -32,7 +33,6 @@ const ROM_BANK: u16 = 0xFC89;
 fn not_built(address: u16) -> bool {
     let field = address & 15;
     match address {
-        0xFD00..=0xFD3F => field < 15, // controllers
         0xFE00..=0xFE5F => field < 14, // synth channels
         0xFE60..=0xFE7F => field < 13, // PCM channels
         0xFE80 | 0xFE81 => true,       // master volume
@@ -53,6 +53,12 @@ fn check_not_half(address: u16) -> Result<(), Stop> {
 fn layer_register(address: u16) -> Option<usize> {
     let at = usize::from(address.wrapping_sub(LAYERS));
     (at < 0x40 && at % 16 < 10).then_some(at)
+}
+
+/// The port and position of a controller register, if there is one at this address.
+fn port_register(address: u16) -> Option<(usize, usize)> {
+    let at = usize::from(address.wrapping_sub(PORT1));
+    (at < 0x40 && at % 16 < 15).then_some((at / 16, at % 16))
 }
 
 impl Machine {
@@ -131,7 +137,7 @@ impl Machine {
         match address {
             0..REGISTERS => Ok(()),
             LINE | LINE_TARGET | FRAME | FRAME_HI | INT_ENABLE | RANDOM | ROM_BANK => Ok(()),
-            _ if layer_register(address).is_some() => Ok(()),
+            _ if layer_register(address).is_some() || port_register(address).is_some() => Ok(()),
             SEED | SEED_HI | COPY | COPY_HI | LOG => Err(Stop::WriteOnly(address)),
             _ if not_built(address) => Err(Stop::NotBuilt(address)),
             _ => Err(Stop::Unmapped(address)),
@@ -147,10 +153,15 @@ impl Machine {
             INT_ENABLE => self.int_enable,
             RANDOM => self.random.next(),
             ROM_BANK => self.cpu.bank,
-            _ => match layer_register(address) {
-                Some(at) => self.video_unit.layers[at],
-                None => self.peek(address).expect("checked"),
-            },
+            _ => {
+                if let Some(at) = layer_register(address) {
+                    self.video_unit.layers[at]
+                } else if let Some((port, at)) = port_register(address) {
+                    self.ports[port].registers[at]
+                } else {
+                    self.peek(address).expect("checked")
+                }
+            }
         }
     }
 
@@ -169,6 +180,7 @@ impl Machine {
             LINE_TARGET => 159,
             INT_ENABLE => 3,
             LINE | FRAME | FRAME_HI | RANDOM | ROM_BANK => return Err(Stop::ReadOnly(address)),
+            _ if port_register(address).is_some() => return Err(Stop::ReadOnly(address)),
             _ if not_built(address) => return Err(Stop::NotBuilt(address)),
             _ => return Err(Stop::Unmapped(address)),
         };

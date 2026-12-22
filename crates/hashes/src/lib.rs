@@ -16,6 +16,7 @@ pub const CASES: &[Case] = &[
     ("interrupts", interrupts),
     ("copies", copies),
     ("pictures", pictures),
+    ("pads", pads),
 ];
 
 /// The number of cases, for the WASM host.
@@ -327,6 +328,26 @@ fn pictures() -> u64 {
         m.run_frames(2).expect("everything can be drawn");
         hash.bytes(m.picture().iter().copied());
     }
+    hash.0
+}
+
+/// A program that logs six controller registers on each of 200 frames.
+fn pads() -> u64 {
+    let mut code = vec![0x06]; // vsync
+    for register in [0x01, 0x02, 0x04, 0x07, 0x16, 0x13] {
+        // ld r0, [$FD00 + register], then st [LOG], r0
+        code.extend([0x12, 0, register, 0xFD, 0x15, 0, 0x88, 0xFC]);
+    }
+    code.extend([0xA0, START as u8, 0]); // jmp to the vsync
+    let (mut hash, mut data) = (Hash::new(), Data(5));
+    let mut m = boot(&code, &[], &[]);
+    for _ in 0..200 {
+        let port = usize::from(data.byte() & 1);
+        let held = u16::from_le_bytes([data.byte(), data.byte()]);
+        m.set_pad(port, (data.byte() > 30).then_some(held));
+        m.run_frames(1).expect("this program never stops");
+    }
+    hash.machine(&m);
     hash.0
 }
 
