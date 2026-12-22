@@ -356,7 +356,7 @@ fn a_ship_drifts_until_it_turns_and_brakes() {
     assert_eq!(player.me().speed, (0.0, 0.0));
     player.hold(UP, 200);
     let me = player.me();
-    assert!(me.speed.0.abs() < 0.05 && (-2.1..-1.85).contains(&me.speed.1), "a Droplet's top speed is 2: {me:?}");
+    assert!(me.speed.0.abs() < 0.05 && (-1.7..-1.5).contains(&me.speed.1), "a Droplet's top speed is 1.6: {me:?}");
     player.wait(100);
     let later = player.me();
     assert_eq!(later.speed, me.speed);
