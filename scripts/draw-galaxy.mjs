@@ -303,6 +303,20 @@ const SMALL = {
     .map((rows) => picture({ w: "white" }, rows)),
 };
 
+/** The same picture, a quarter turn clockwise. */
+function quarterTurn(from) {
+  const turned = new Picture(from.height, from.width);
+  for (let y = 0; y < from.height; y++) for (let x = 0; x < from.width; x++) turned.set(from.height - 1 - y, x, from.get(x, y));
+  return turned;
+}
+
+/** A tumbling jar of goods, 8x8, for half a turn. The game turns the pictures over for the rest. */
+const JARS = [
+  ["..gggg..", "..gggg..", ".w....w.", "w.abba.w", "w.bbbb.w", "w.bbbc.w", "w.bccc.w", ".wwwwww."],
+  ["....ggg.", "...w.ggg", "..w.a.gg", ".w.abb.g", "w.abbb.w", "w.bbbcw.", ".w.bcw..", "..www..."],
+].map((rows) => picture({ g: "gray", w: "white", ...goos }, rows));
+const JAR_PICTURES = [...JARS, ...JARS.map(quarterTurn)];
+
 // ---- Planets and stations, 64x64, in 3 materials of 5 shades each: entries 1-5, 6-10 and 11-15
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -579,6 +593,7 @@ writePng("tureen", headings(TUREEN, 32), liveryColors);
 writePng("pointed", strip(POINTED.map(([, shapes]) => headings(shapes, 8))), sceneColors);
 writePng("blast", strip(Array.from({ length: 6 }, (_, frame) => blast(frame))), sceneColors);
 writePng("small", strip(Object.values(SMALL).flat()), sceneColors);
+writePng("jar", strip(JAR_PICTURES), sceneColors);
 writePng("logo", logo(), sceneColors);
 
 const places = new Picture(64, 64 * PLACES.length);
@@ -614,6 +629,7 @@ const lines = [
   '        .asset pointed_images, sprites, size=8, file="art/pointed.png", palette=scene_colors',
   '        .asset blast_images, sprites, size=16, file="art/blast.png", palette=scene_colors',
   '        .asset small_images, sprites, size=4, file="art/small.png", palette=scene_colors',
+  '        .asset jar_images, sprites, size=8, file="art/jar.png", palette=scene_colors',
   '        .asset place_images, sprites, size=32, file="art/places.png", palette=code_colors',
   '        .asset logo_images, sprites, size=32, file="art/logo.png", palette=scene_colors',
   '        .asset sky_tiles, tiles, file="art/sky.png", palette=scene_colors', "",

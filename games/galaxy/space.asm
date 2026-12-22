@@ -58,12 +58,15 @@ sprites_place  = 0
 sprites_effect = 8
 sprites_shot   = 48
 sprites_ship   = 80
+sprites_jar    = 112                  ; 90 to 111 are the marks in hud.asm
 
 ; ---- Starting to fly
 
 ; Take off from where the pilot landed.
 .far take_off:
         pushw w2
+        mov  r0, #0
+        st   [port_choice], r0        ; the next port starts at the top of its menu
         ld   r0, [pilot + PILOT_SYSTEM]
         callf load_system
         call empty_space
@@ -101,19 +104,32 @@ empty_space:
         fill_bytes 0, (SHIPS - 1) * SHIP_SIZE, to=ram(ships + SHIP_SIZE)
         fill_bytes 0, SHOTS * SHOT_SIZE, to=ram(shots)
         fill_bytes 0, EFFECTS * EFFECT_SIZE, to=ram(effects)
+        fill_bytes 0, JARS * JAR_SIZE, to=ram(jars)
         movw w0, #effects
         stw  [next_effect], w0
         mov  r0, #0
         st   [warp_state], r0
         ret
 
-; Make the player's ship from the pilot's record.
+; Make the player's ship from the pilot's record, with its parts.
 make_player:
         pushw w2
         movw w2, #ships
         ld   r0, [pilot + PILOT_HULL]
         mov  r1, #SIDE_PLAYER
         call make_ship
+        movw w1, #own
+        movw w2, #ships + SHIP_STATS
+@stat:  ld   r0, [w1]
+        st   [w2], r0
+        addw w1, #1
+        addw w2, #1
+        cmpw w1, #own + STATS
+        jne  @stat
+        ld   r0, [own + STAT_SHIELD]
+        st   [ships + SHIP_SHIELD], r0
+        ld   r0, [pilot + PILOT_ARMOR]
+        st   [ships + SHIP_ARMOR], r0
         ld   r0, [pilot + PILOT_MISSILES]
         st   [ships + SHIP_MISSILES], r0
         popw w2
@@ -187,6 +203,7 @@ new_ship:
         call gather_fuel
         call run_ships
         call run_shots
+        call run_jars
         call run_traffic
         call move_camera
         call draw_places
@@ -204,9 +221,7 @@ gather_fuel:
         ld   r1, [FRAME]
         and  r1, #127
         jne  @done
-        call hull_row
-        ld   r1, [w0+HULL_FUEL]
-        shl  r1, #5                   ; 32 to a jump
+        ld   r1, [own + OWN_FUEL]
         ld   r0, [pilot + PILOT_FUEL]
         cmp  r0, r1
         jgeu @done
@@ -852,18 +867,12 @@ draw_ship:
         ld   r0, [w2+BODY_HEADING]
         call heading_look
         ld   r2, [w2+SHIP_HULL]
-        cmp  r2, #HULL_TUREEN
-        jeq  @tureen
         push r1
-        cmp  r2, #HULL_TUREEN
-        jltu @order
-        sub  r2, #1                   ; hulls after the Tureen follow the ones before it
-@order: sub  r2, #1
-        mov  r1, #9
-        mul  w1, r2, r1
-        add  r0, r2                   ; 256 bytes to an image
-        add  r0, #SHIP_IMAGES >> 8
+        mov  r1, r0
+        mov  r0, r2
+        call hull_image
         st   [w3+SPRITE_IMAGE + 1], r0
+        jeq  @tureen
         mov  r2, #8
         call @center
         pop  r1
@@ -871,10 +880,6 @@ draw_ship:
         st   [w3+SPRITE_ATTR], r1
         ret
 @tureen:
-        push r1
-        shl  r0, #2                   ; 1,024 bytes to an image
-        add  r0, #TUREEN_IMAGES >> 8
-        st   [w3+SPRITE_IMAGE + 1], r0
         mov  r2, #16
         call @center
         pop  r1

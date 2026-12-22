@@ -1,4 +1,4 @@
-; The screens around the flying: title, pause, landing and losing.
+; The screens around the flying: title, pause and losing. Landing is in port.asm.
 
         .var choice, 1                ; the line of the menu the cursor is on
         .var drift, 2                 ; moves the sky behind the title
@@ -124,9 +124,10 @@ draw_title:
 @make:  ld   r0, [choice]
         sub  r0, #TITLE_NEW
         call new_pilot
-        call refill
         call save_pilot
-@start: mov  r0, #SOUND_OK
+@start: mov  r0, #0
+        st   [port_choice], r0
+        mov  r0, #SOUND_OK
         call play_sound
         mov  r0, #MODE_LANDED
         call set_mode
@@ -153,8 +154,12 @@ draw_choice:
         st   [sprites + SPRITE_ATTR], r0
         ret
 
-; ---- Pause: the ship on one page, and the controls on the other
+; ---- Pause: pages for the ship, its hold and the controls
 
+PAGE_STATUS   = 0
+PAGE_HOLD     = 1
+PAGE_HELP     = 2
+PAGES         = 3
         .var page, 1
 
 .far enter_pause:
@@ -168,16 +173,30 @@ draw_choice:
         ld   r0, [menu]
         test r0, #MENU_LEFT | MENU_RIGHT
         jeq  @leave
+        ld   r1, [page]
+        add  r1, #1
+        test r0, #MENU_RIGHT
+        jne  @turned
+        sub  r1, #2
+        jgeu @turned                  ; from the first page back to the last
+        mov  r1, #PAGES - 1
+@turned:
+        cmp  r1, #PAGES
+        jltu @show
+        mov  r1, #0
+@show:  st   [page], r1
         mov  r0, #SOUND_PICK
         call play_sound
         ld   r0, [page]
-        xor  r0, #1
-        st   [page], r0
-        jeq  @status
-        call draw_help
-        retf
-@status:
+        cmp  r0, #PAGE_HOLD
+        jeq  @hold
+        cmp  r0, #PAGE_HELP
+        jeq  @help
         call draw_status
+        retf
+@help:  call draw_help
+        retf
+@hold:  callf draw_hold
         retf
 @leave: test r0, #MENU_OK | MENU_BACK | MENU_RESUME
         jeq  @done
@@ -230,7 +249,7 @@ draw_status:
         mov  r2, #114
         call print_middle
         ret
-@help:  .byte KEY_LEFT, " ", KEY_RIGHT, " Controls   ", KEY_PAUSE, " Resume", 0
+@help:  .byte KEY_LEFT, " ", KEY_RIGHT, " More   ", KEY_PAUSE, " Resume", 0
 
 ; Print "r0 of r1".
 print_part:
@@ -300,96 +319,11 @@ help_lines:
 @warp:    .byte "Warp along course", 0
 @pause:   .byte "Pause", 0
 
-; ---- Landed
-
-.far enter_landed:
-        call clear_sprites
-        call clear_text
-        movw w0, #0
-        stw  [camera_x], w0
-        stw  [camera_y], w0
-        ld   r0, [pilot + PILOT_SYSTEM]
-        callf load_system
-        call show_landed_place
-        at   4, 4, INK_LIME
-        ld   r0, [pilot + PILOT_PLACE]
-        callf print_place_name
-        at   4, 14, INK_GRAY
-        ld   r0, [system + SYSTEM_SIDE]
-        call side_name
-        call print
-        at   4, 26, INK_GRAY
-        ld   r0, [pilot + PILOT_SYSTEM]
-        callf print_system_name
-        movw w0, #@system
-        call print
-        at   4, 52, INK_WHITE
-        mov  r0, #126
-        st   [wrap_right], r0
-        ld   r0, [pilot + PILOT_PLACE]
-        callf print_place_about
-        box  4, 98, 120, 1, COLOR_GAUGE
-        say  "Repaired, refueled, saved.", 4, 102, ink=INK_GRAY
-        at   4, 114, INK_WHITE
-        movw w0, #@help
-        call print
-        retf
-@system: .byte " system", 0
-@help:  .byte KEY_OK, " Take off", 0
-
-; The place's picture, at the top right.
-show_landed_place:
-        pushw w2
-        movw w2, #sprites
-        ld   r0, [pilot + PILOT_PLACE]
-        ld   r1, [system + SYSTEM_PLACE]
-        sub  r0, r1
-        push r0
-        shl  r0, #4
-        add  r0, #PLACE_IMAGES >> 8
-        mov  r1, #0
-@next:  st   [w2+SPRITE_IMAGE + 1], r0
-        push r0
-        mov  r2, #72
-        test r1, #1
-        jeq  @left
-        mov  r2, #104
-@left:  st   [w2+SPRITE_X], r2
-        mov  r2, #-12
-        test r1, #2
-        jeq  @top
-        mov  r2, #20
-@top:   st   [w2+SPRITE_Y], r2
-        mov  r0, #SPRITE_ON | SPRITE_32X32 | SPRITE_LAYER2
-        st   [w2+SPRITE_ATTR], r0
-        pop  r0
-        add  r0, #4
-        addw w2, #8
-        add  r1, #1
-        cmp  r1, #4
-        jne  @next
-        pop  r0
-        shl  r0, #4
-        add  r0, #PLACE_COLORS
-        st   [sprites + SPRITE_COLOR], r0
-        st   [sprites + SPRITE_COLOR + 8], r0
-        st   [sprites + SPRITE_COLOR + 16], r0
-        st   [sprites + SPRITE_COLOR + 24], r0
-        popw w2
-        ret
-
-.far run_landed:
-        ld   r0, [menu]
-        test r0, #MENU_OK
-        jeq  @done
-        mov  r0, #SOUND_OK
-        call play_sound
-        callf take_off
-@done:  retf
-
 ; ---- Lost
 
 .far enter_lost:
+        mov  r0, #0
+        st   [port_choice], r0
         call clear_sprites
         call clear_text
         say_middle "Your ship was lost.", 44, ink=INK_RED

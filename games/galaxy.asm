@@ -13,6 +13,7 @@
 
 SKY_TILES     = $0000                 ; up to 152 tiles
 SMALL_IMAGES  = $2600                 ; 4x4
+JAR_IMAGES    = $2700                 ; 4 of 8x8
 CLOUD_LAYER   = $2800
 FAR_LAYER     = $3000
 NEAR_LAYER    = $3800
@@ -106,6 +107,9 @@ MODE_MAP      = 2
 MODE_PAUSE    = 3
 MODE_LANDED   = 4
 MODE_LOST     = 5
+MODE_MARKET   = 6
+MODE_WORKSHOP = 7
+MODE_SHIPYARD = 8
 
         .macro far_entry name
         .word faraddr(\name)
@@ -125,11 +129,18 @@ modes:                                ; what to do on entering a mode, then ever
         far_entry run_landed
         far_entry enter_lost
         far_entry run_lost
+        far_entry enter_market
+        far_entry run_market
+        far_entry enter_workshop
+        far_entry run_workshop
+        far_entry enter_shipyard
+        far_entry run_shipyard
 
 start:  copy_palette scene_colors, to=color(SCENE_COLORS)
         copy_palette livery_colors, to=color(LIVERY_COLORS)
         copy_tiles sky_tiles, to=video(SKY_TILES)
         copy_sprites small_images, to=video(SMALL_IMAGES)
+        copy_sprites jar_images, to=video(JAR_IMAGES)
         copy_sprites ship_images, to=video(SHIP_IMAGES)
         copy_sprites tureen_images, to=video(TUREEN_IMAGES)
         copy_sprites pointed_images, to=video(POINTED_IMAGES)
@@ -266,11 +277,18 @@ check_time:
         .include "galaxy/combat.asm"
         .include "galaxy/minds.asm"
         .include "galaxy/warp.asm"
+        .include "galaxy/loot.asm"
         .bank 2
         .include "galaxy/hud.asm"
         .include "galaxy/map.asm"
         .include "galaxy/screens.asm"
         .bank 3
         .include "galaxy/atlas.asm"
+        .bank 4
+        .include "galaxy/goods.asm"
+        .include "galaxy/port.asm"
+        .include "galaxy/market.asm"
+        .include "galaxy/workshop.asm"
+        .include "galaxy/shipyard.asm"
         .bank 0
         .include "galaxy/art.asm"

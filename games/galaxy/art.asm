@@ -516,6 +516,7 @@
         .asset pointed_images, sprites, size=8, file="art/pointed.png", palette=scene_colors
         .asset blast_images, sprites, size=16, file="art/blast.png", palette=scene_colors
         .asset small_images, sprites, size=4, file="art/small.png", palette=scene_colors
+        .asset jar_images, sprites, size=8, file="art/jar.png", palette=scene_colors
         .asset place_images, sprites, size=32, file="art/places.png", palette=code_colors
         .asset logo_images, sprites, size=32, file="art/logo.png", palette=scene_colors
         .asset sky_tiles, tiles, file="art/sky.png", palette=scene_colors

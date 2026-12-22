@@ -4,7 +4,7 @@ RADAR_X       = 100
 RADAR_Y       = 100
 RADAR_SIZE    = 27
 RADAR_REACH   = 12                    ; pixels from its middle to its edge
-RADAR_SHIFT   = 6                     ; 64 pixels of space to a pixel
+RADAR_SHIFT   = 6                     ; 64 pixels of space to a pixel, or 128 with a scanner
 COLOR_SHIELD  = 8                     ; palette entries
 COLOR_ARMOR   = 9
 COLOR_FUEL    = 10
@@ -66,10 +66,7 @@ place_blips     = 106
         call draw_gauge
         mov  r0, #COLOR_FUEL
         st   [gauge_color], r0
-        ld   r0, [pilot + PILOT_HULL]
-        call hull_row
-        ld   r3, [w0+HULL_FUEL]
-        shl  r3, #5                   ; 32 to a jump
+        ld   r3, [own + OWN_FUEL]
         ld   r2, [pilot + PILOT_FUEL]
         movw w0, #TEXT + 8 * TEXT_WIDTH + 2
         call draw_gauge
@@ -380,6 +377,8 @@ draw_blips:
 ; radar, at most RADAR_REACH x 2, and "greater, unsigned" if the position is past an edge.
 radar_offset:
         subw w0, w1
+        ld   r2, [own + OWN_SCANNER]
+        sarw w0, r2
         addw w0, #1 << (RADAR_SHIFT - 1)
         sarw w0, #RADAR_SHIFT
         addw w0, #RADAR_REACH
