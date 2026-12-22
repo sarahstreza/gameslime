@@ -36,6 +36,12 @@ test("hello world runs", async () => {
   assert.equal(game.log, "Hello, world!");
 });
 
+test("the page's own game starts", async () => {
+  const name = file("main.js").toString().match(/load\("(\w+\.slime)"\)/)[1];
+  const game = await Console.start(wasm, file(name));
+  for (let frame = 0; frame < 60; frame++) game.runFrame();
+});
+
 test("hop draws its scene", async () => {
   const game = await Console.start(wasm, file("hop.slime"));
   for (let frame = 0; frame < 10; frame++) game.runFrame();
