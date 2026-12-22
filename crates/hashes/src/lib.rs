@@ -141,7 +141,8 @@ fn random_walk() -> u64 {
     let mut finished = 0;
     for _ in 0..20_000 {
         let mut code = Vec::new();
-        data.instruction(ops[data.below(ops.len())], &mut code);
+        let op = ops[data.below(ops.len())];
+        data.instruction(op, &mut code);
         for (address, byte) in (CODE..).zip(code) {
             m.poke(address, byte);
         }
