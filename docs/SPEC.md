@@ -4,7 +4,7 @@ Status: **reviewed**. The CPU is being built; nothing else is yet.
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
-- *The console:* a model with only this document and the [CPU reference](ISA.md) in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
+- *The console:* a model with only this document, the [CPU reference](ISA.md) and the [assembler reference](ASM.md) in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
 - *The codebase:* small modules, one source of truth for each fact, and every result checkable from the command line.
 
 ## CPU: 8-bit, 9.8304 MHz
@@ -71,7 +71,7 @@ Each has its own addresses, starting at `$0000`, and no fixed layout: the game d
 
 - A `callf` address must be in `$4000–$7FFF` and its bank must exist, or the machine stops with a report.
 - `.bank 2` puts the code that follows it in bank 2. Code before the first `.bank` goes in bank 0.
-- A routine called with `callf` is marked `.far`, as in `.far draw_map:`, and ends with `retf`. All others use `call` and `ret`. The assembler reports a `call` to a `.far` routine, a `callf` to any other, and the wrong return instruction.
+- A routine called with `callf` is marked `.far`, as in `.far draw_map:`, and ends with `retf`. All others use `call` and `ret`. The [assembler](ASM.md) reports a `call` to a `.far` routine, a `callf` to any other, and the wrong return instruction.
 - **Bank 0 is always visible**, so any bank may `call`, `jmp` to or read a label in bank 0.
 - **Every other use of a label in another switchable bank is an assembler error** with a suggested fix. That covers jumps, branches, loads, stores, `#label` and data such as `.word label`. It applies in bank 0 too, because code there cannot know which bank is showing.
   ```
@@ -158,8 +158,16 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 The copier is the only path to assets, video RAM, audio RAM and save RAM. A copy is described by a 20-byte record in ROM or work RAM. Writing the record's address to the `COPY` register starts it.
 
 ```asm
-        movw w0, #my_record
+        .var saved_palette, 1024
+
+save_palette:
+        movw w0, #palette_record
         stw  [COPY], w0               ; the copy is finished when the next instruction runs
+        ret
+
+palette_record:                       ; 1,024 bytes from the palette to work RAM
+        .byte MEM_RAM, MEM_RAM, 0, 0
+        .word 0, PALETTE, 0, 1024, saved_palette, 0, 0, 0
 ```
 
 `COPY` must be written with one `stw`. An interrupt can never land in the middle of an instruction, so it can never see or disturb a half-started copy. A one-byte write to `COPY` stops the machine.
@@ -204,27 +212,16 @@ Code 0 is invalid, so an empty record is caught.
 
 ### Macros
 
-Each macro builds a record in the current bank at assembly time and starts it. Registers and flags are unchanged. Leaving out `first` and `count` copies the whole asset.
-
-| Macro | Purpose |
-|---|---|
-| `copy_tiles name, first=, count=, to=tile(n)` | Tiles to video RAM |
-| `copy_sprites name, first=, count=, to=video(a)` | Sprite images to video RAM |
-| `copy_palette name, first=, count=, to=color(n)` | Colors to the palette |
-| `copy_map name, x=, y=, width=, height=, to=video(a), col=, row=` | Part of a tilemap into a 32×32 layer map |
-| `copy_pcm name, first=, count=, to=audio(a)` | Samples to audio RAM |
-| `copy_data name, first=, count=, to=` | Raw bytes to any destination |
-| `draw_image name, first=, to=video(a), stride=` | One sprite image into a pixel buffer, skipping color 0 |
-| `save_write from=ram(a), count=, to=save(a)` | Work RAM to save RAM |
-| `save_read from=save(a), count=, to=ram(a)` | Save RAM to work RAM |
-| `fill_bytes value, count=, to=` / `fill_words value, count=, to=` | Fills |
-
-`to=` names both the memory and the place: `ram(address)`, `video(address)`, `audio(address)`, `save(address)`, `tile(n)` for video RAM address n × 64, or `color(n)` for palette entry n. For values known only while the game runs, build the record in work RAM using the field names above.
+The assembler has a macro for each common copy. It builds the record at assembly time and starts it, and leaves registers and flags unchanged. The [macro table](ASM.md#built-in-macros) lists them all, and shows how to build a record while the game runs.
 
 **Example.** 25 tiles, starting at tile 8 of `cave_tiles` (asset 1), to tile slot 0:
 
 ```asm
+        .asset cave_tiles, tiles, file="cave.png"
+
+load_tiles:
         copy_tiles cave_tiles, first=8, count=25, to=tile(0)
+        ret
 ; record: 01 03 00 00  01 00  08 00 00 00  19 00  00 00  00 00  00 00  00 00
 ```
 
@@ -264,7 +261,7 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 | +2 | 2 | `IMAGE` | Video RAM address of the image, stored row by row |
 | +4 | 1 | `ATTR` | Bit 0: on. Bits 1–2: size (0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32). Bit 3: flip X. Bit 4: flip Y. Bits 5–6: layer. Bit 7: 0 |
 | +5 | 1 | `COLOR` | Color offset |
-| +6 | 2 | | Free for the game to use |
+| +6 | 2 | `USER` | Free for the game to use |
 
 ### Timing within a frame
 
@@ -519,6 +516,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   | `$10000` | 64 KB | Video RAM |
   | `$20000` | 64 KB | Audio RAM |
   | `$30000` | 8 KB | Save RAM |
+- **Assembler:** the [reference](ASM.md) covers the whole source language. A test assembles every example in `docs/`.
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
   ```
   game.asm:12: error: unknown register `r9` in `add r9, #1`

@@ -14,7 +14,7 @@ These are the differences most likely to cause a bug.
 - **`add` and `sub` ignore the carry.** Only `adc` and `sbc` use it, so it never needs clearing first.
 - **A trailing `s` means signed, for branches and math**: `jlts`, `muls`, `divs`, `mods`, `exts`. Branches that compare unsigned numbers end in `u`.
 - **There is no increment or decrement.** Use `add r0, #1` and `sub r0, #1`.
-- **A bare number is not allowed as an operand.** `#5` is the number 5, and `[$8005]` is the memory at that address.
+- **A bare number is only allowed as a jump target.** Elsewhere, `#5` is the number 5, and `[$8005]` is the memory at that address.
 
 ## Registers and flags
 
