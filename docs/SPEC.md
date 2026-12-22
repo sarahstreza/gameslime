@@ -10,11 +10,26 @@ Status: **second draft, for review**. Nothing here is built yet.
 ## CPU: 8-bit, 9.8304 MHz
 
 - Eight 8-bit registers `r0`–`r7`, which pair into four 16-bit pointers `w0`–`w3` (`w0` = `r1:r0`, low byte in `r0`). Also `PC`, `SP` and flags `Z C N V`. Little-endian.
-- Any register works in any instruction. About 80 opcodes, each one byte plus fixed operands (1–4 bytes total). One opcode is one mnemonic and operand form.
-- **8-bit:** `mov ld st push pop add adc sub sbc cmp and or xor test not neg shl shr sar rol ror mul`. **16-bit:** `movw ldw stw addw subw cmpw`. **Flow:** `jmp call ret callf retf reti`, branches, `wait` (sleep until interrupt), `ei di brk nop`.
+- Any register works in any instruction. About 85 opcodes, each one byte plus fixed operands (1–4 bytes total). One opcode is one mnemonic and operand form.
+- **8-bit:** `mov ld st push pop add adc sub sbc cmp and or xor test not neg shl shr sar rol ror mul`
+- **16-bit:** `movw ldw stw pushw popw addw subw cmpw`
+- **Flow:** `jmp call ret callf retf reti`, branches, `vsync wait ei di brk nop`. `jmp` and `call` take a label or a pair, as in `jmp w0`.
 - Addresses are `[label]`, `[w0]` or `[w0+5]`. Only arithmetic, logic and compare instructions change flags.
 - Branches name their meaning (`jeq jne jltu jgeu jlts jges`) and reach any address. Carry after `sub`/`cmp` means "borrowed".
-- Cost: 1 cycle per byte read or written, instruction bytes included; `mul` adds 4. An illegal opcode stops the machine with a report.
+- **`mul w0, r2, r3`** multiplies any two registers as unsigned numbers and puts the full 16-bit product in any pair. `Z` is set if the product is 0, `N` copies its bit 15, `C` is set if it is over 255, and `V` is cleared.
+- **Cost:** 1 cycle per byte read or written, instruction bytes included. `mul` adds 4.
+
+### Interrupts and sleeping
+
+- There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Vertical blank goes first if both are due.
+- An interrupt pushes `PC` and the flags, turns interrupts off and jumps through its vector (5 cycles). `reti` undoes all three. Handlers must push and pop any registers they use.
+- **`vsync`** sleeps until the next start of vertical blank, and nothing else ends it. It works whether or not interrupts are on. If a line interrupt happens meanwhile, its handler runs and the sleep continues. If the vertical blank interrupt is on, its handler runs before the code after `vsync`.
+- **`wait`** sleeps until any enabled interrupt, runs its handler, then continues.
+- Both always sleep until the *next* event, never one that has already passed. A game loop that overruns its frame therefore drops to the next one.
+
+### Reset
+
+The machine starts at line 0 of frame 0. All RAM and registers are 0, except: `PC` comes from the reset vector, `SP` is `$F000`, the palette holds the xterm colors, both master volumes are 255, and save RAM holds the saved data. Interrupts are off.
 
 ## Memory: 64 KB address space
 
@@ -25,7 +40,7 @@ Status: **second draft, for review**. Nothing here is built yet.
 | `$8000–$EFFF` | 28 KB | Work RAM; the stack grows down from the top |
 | `$F000–$F7FF` | 2 KB | Sprite table |
 | `$F800–$FBFF` | 1 KB | Palette |
-| `$FC00–$FFFF` | 1 KB | Registers: video, audio, ports, copier, random, debug log |
+| `$FC00–$FFFF` | 1 KB | [Registers](#registers) |
 
 Three more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
 
@@ -218,11 +233,32 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 
 ## Video: 128×128, 60 frames per second
 
-- **One byte is one pixel** everywhere: a palette index, with 0 transparent. The palette holds 256 RGB colors, 4 bytes each, and starts as the xterm 256-color set.
-- **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 wrapping map of 8×8 tiles; each 2-byte entry holds tile number, flip X/Y and a color offset. *Pixels:* a buffer of any size up to 128×128 at any video RAM address. A full-screen buffer takes 16 KB, a quarter of video RAM.
-- **256 sprites**, 8 bytes each: signed X, signed Y, video RAM address of the image (2), attributes (on, size 4/8/16/32, flip X/Y, layer), color offset, 2 spare. No per-line limit.
+- **One byte is one pixel** everywhere: a palette index. A stored 0 is transparent. The palette holds 256 RGB colors, 4 bytes each (red, green, blue, 0), and starts as the xterm 256-color set.
+- **Backdrop:** palette entry 0 is the color shown wherever no layer or sprite draws. It is black at reset.
+- **Color offset:** layers, tile entries and sprites can add an offset to every nonzero pixel, wrapping at 256, to reuse art in other colors. Transparency is decided before the offset.
+- **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 map of 8×8 tiles that wraps at its edges, 2 KB in size. *Pixels:* a buffer of any size up to 128×128, stored row by row at any video RAM address and transparent outside its edges. A full-screen buffer takes 16 KB, a quarter of video RAM.
 - **Order:** layers 0 to 3, back to front. A sprite draws just above its layer; higher-numbered sprites draw on top.
-- 160 lines of 1,024 cycles (128 visible, 32 blank). Interrupts: vertical blank and one chosen line.
+- 160 lines of 1,024 cycles: 128 visible, then 32 blank. Each visible line is drawn from the state of memory and registers at its first cycle.
+
+**Tile entry**, 2 bytes:
+
+| Bits | Meaning |
+|---|---|
+| 0–9 | Tile number, 0–1023. Its pixels are at video RAM address number × 64 |
+| 10 | Flip X |
+| 11 | Flip Y |
+| 12–15 | Color bank: adds bank × 16 to nonzero pixels |
+
+**Sprite**, 8 bytes, 256 of them from `$F000`. There is no per-line limit.
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `X` | Left edge, −128 to 127 |
+| +1 | 1 | `Y` | Top edge, −128 to 127 |
+| +2 | 2 | `IMAGE` | Video RAM address of the image, stored row by row |
+| +4 | 1 | `ATTR` | Bit 0: on. Bits 1–2: size (0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32). Bit 3: flip X. Bit 4: flip Y. Bits 5–6: layer. Bit 7: 0 |
+| +5 | 1 | `COLOR` | Color offset |
+| +6 | 2 | | Free for the game to use |
 
 ## Audio: stereo, 48 kHz, 8 channels
 
@@ -232,17 +268,130 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 
 ## Controllers: 4 ports
 
-- Each port is the same 16-byte block, updated once per frame: type, connected, buttons held / pressed / released (16 each), 4 signed axes, touch X/Y.
-- **Standard pad:** SNES layout (D-pad, A B X Y, L R, Start, Select).
-- **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block.
+- Each port is the same 16-byte block of registers.
+- **Input updates once per frame, at the start of vertical blank**, before any interrupt handler runs and before `vsync` returns. It then holds still until the next update. Until the first update, nothing is held.
+- `PRESSED` and `RELEASED` show what changed since the previous update, so each press shows for exactly one frame.
+- **Standard pad:** SNES layout. `HELD`, `PRESSED` and `RELEASED` share these bits:
+
+| Byte | Bit 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| Low, as in `PORT1_HELD` | Up | Down | Left | Right | A | B | X | Y |
+| High, as in `PORT1_HELD_HI` | L | R | Start | Select | 0 | 0 | 0 | 0 |
+
+- The low byte is tested with `PAD_UP` to `PAD_Y`, and the high byte with `PAD_HI_L`, `PAD_HI_R`, `PAD_HI_START` and `PAD_HI_SELECT`.
+- **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block. The layout's exact format is still to be settled.
 - Touch drives port 1. Bluetooth gamepads can take any port.
+
+## Registers
+
+Every address in `$FC00–$FFFF` that is not listed here is unmapped. Two-byte registers should be written with `stw`, so both halves change together.
+
+| Address | Size | Name | Access | Meaning |
+|---|---|---|---|---|
+| `$FC00` + 16 × layer | 16 | `LAYER0`–`LAYER3` | Read/write | Background layers, below |
+| `$FC40` | 1 | `LINE` | Read | Line being drawn, 0–159 |
+| `$FC41` | 1 | `LINE_TARGET` | Read/write | Line that raises the line interrupt, at its first cycle |
+| `$FC42` | 2 | `FRAME` | Read | Frames since reset; wraps |
+| `$FC80` | 1 | `INT_ENABLE` | Read/write | Bit 0: vertical blank. Bit 1: line |
+| `$FC82` | 2 | `COPY` | Write | Record address; starts the copier |
+| `$FC84` | 1 | `RANDOM` | Read | A new random byte on every read |
+| `$FC86` | 2 | `SEED` | Write | Restarts the random sequence |
+| `$FC88` | 1 | `LOG` | Write | Adds one character to the debug log |
+| `$FC89` | 1 | `ROM_BANK` | Read | Bank shown in the ROM window |
+| `$FD00` + 16 × (port − 1) | 16 | `PORT1`–`PORT4` | Read | Controllers, below |
+| `$FE00` + 16 × channel | 16 | `SYNTH0`–`SYNTH5` | Read/write | Synth channels, below |
+| `$FE60` + 16 × channel | 16 | `PCM0`–`PCM1` | Read/write | PCM channels, below |
+| `$FE80` | 1 | `MASTER_LEFT` | Read/write | Master volume |
+| `$FE81` | 1 | `MASTER_RIGHT` | Read/write | Master volume |
+
+Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`, and `SPRITE0_X` for the sprite table. Bytes missing from the blocks below are unmapped.
+
+**Layer**
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `MODE` | 0 = off, 1 = tiles, 2 = pixels |
+| +1 | 1 | `COLOR` | Color offset, added on top of a tile's color bank |
+| +2 | 2 | `SCROLL_X` | Signed: which column of the layer is at the left of the screen |
+| +4 | 2 | `SCROLL_Y` | Signed: which row of the layer is at the top of the screen |
+| +6 | 2 | `ADDRESS` | Video RAM address of the map or buffer |
+| +8 | 1 | `WIDTH` | Pixel buffers only: 1–128. Other values draw nothing |
+| +9 | 1 | `HEIGHT` | Pixel buffers only: 1–128. Other values draw nothing |
+
+**Controller port**
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `TYPE` | 0 = none, 1 = standard pad, 2 = custom |
+| +1 | 1 | `CONNECTED` | 1 if something is plugged in |
+| +2 | 2 | `HELD` | Buttons down now |
+| +4 | 2 | `PRESSED` | Buttons that went down at this update |
+| +6 | 2 | `RELEASED` | Buttons that came up at this update |
+| +8 | 4 | `AXIS0`–`AXIS3` | Signed, 1 byte each |
+| +12 | 1 | `TOUCH_X` | 0–255 across the touch area |
+| +13 | 1 | `TOUCH_Y` | 0–255 down the touch area |
+| +14 | 1 | `TOUCHING` | 1 while touched |
+
+**Synth channel**
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `GATE` | Writing 1 starts the note from its attack; writing 0 starts its release |
+| +1 | 1 | `WAVE` | 0 = pulse, 1 = triangle, 2 = saw, 3 = sine, 4 = noise, 5 = custom |
+| +2 | 2 | `PITCH` | High byte: MIDI note. Low byte: 1/256 semitones |
+| +4 | 1 | `PULSE` | Pulse width in 1/256ths; 128 is a square wave |
+| +5 | 1 | `ATTACK` | Frames to rise to full level; 0 is instant |
+| +6 | 1 | `DECAY` | Frames to fall to the sustain level |
+| +7 | 1 | `SUSTAIN` | Level held until release, 0–255 |
+| +8 | 1 | `RELEASE` | Frames to fall to silence |
+| +9 | 1 | `LEFT` | Left volume |
+| +10 | 1 | `RIGHT` | Right volume |
+| +11 | 2 | `WAVE_ADDRESS` | Audio RAM address of a custom wave |
+| +13 | 1 | `LEVEL` | Read-only: current envelope level, 0 when silent |
+
+**PCM channel**
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `PLAY` | Writing 1 plays from `START` using the fields below; writing 0 stops. Reads 1 while playing |
+| +1 | 1 | `LEFT` | Left volume |
+| +2 | 1 | `RIGHT` | Right volume |
+| +3 | 2 | `START` | Audio RAM address |
+| +5 | 2 | `LENGTH` | Samples to play |
+| +7 | 2 | `LOOP` | Sample to return to after the last one; `$FFFF` for no loop |
+| +9 | 2 | `RATE` | Samples per second, 1–48,000 |
+| +11 | 2 | `POSITION` | Read-only: sample being played |
+
+## When the machine stops
+
+Mistakes stop the machine at once instead of corrupting the game. These are:
+
+- An illegal opcode, or running code at `$F000` or above
+- A write to ROM, an unmapped register or a read-only register
+- A read from an unmapped or write-only register
+- A `callf` to a missing bank or an address outside `$4000–$7FFF`
+- A stack that grows past the bottom of work RAM, or a pop from an empty stack
+- An out-of-range copy or an invalid copy record
+- `wait` with no interrupt able to happen, or an interrupt whose vector is 0
+- Starting a PCM channel whose samples run past the end of audio RAM, whose loop point is past its last sample, or whose rate is out of range
+- `brk`, on purpose
+
+The report gives the reason, the address and bank, the instruction, the source line, the registers and the last few calls. The web page shows it on screen. The headless runner prints it, still writes every output it was asked for, and exits with an error code.
 
 ## Cartridge and tools
 
 - **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
 - **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs, random seed and starting save RAM give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
-- **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG screenshot, a WAV of the sound and a memory dump. `game.input` holds lines such as `60 port1 +right`.
+- **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG of the last frame, a WAV of the sound and a memory dump. It prints the final CPU registers and the debug log. `game.input` holds lines such as `60 port1 +right`, which takes effect at frame 60's input update.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
+- **Memory dump:** one 200 KB file with every memory at a fixed place.
+
+  | File offset | Size | Contents |
+  |---|---|---|
+  | `$00000` | 64 KB | CPU address space, with the ROM bank then showing; write-only and unmapped registers are 0 |
+  | `$10000` | 64 KB | Video RAM |
+  | `$20000` | 64 KB | Audio RAM |
+  | `$30000` | 8 KB | Save RAM |
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
   ```
   game.asm:12: error: unknown register `r9` in `add r9, #1`
@@ -250,14 +399,53 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
   ```
 - **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
-## What the assembly looks like
+## A complete program
+
+A slime that walks left and right and stops at the edges of the screen.
 
 ```asm
-        ld   r0, [PORT1_HELD]     ; move sprite 0 right while Right is held
-        test r0, #BTN_RIGHT
-        jeq  done
+        .title "Slime Walk"
+        .id    "slimewlk"
+        .reset start
+
+        .asset slime_image, sprites, size=8
+        .art   ".=0 g=46 k=16"        ; clear, green, black
+        "..gggg.."
+        ".gggggg."
+        "gggggggg"
+        "ggkggkgg"
+        "ggkggkgg"
+        "gggggggg"
+        "gggkkggg"
+        "gggggggg"
+        .endasset
+
+start:  copy_sprites slime_image, to=video(0)
+        movw w0, #0                   ; the image is at video RAM address 0
+        stw  [SPRITE0_IMAGE], w0
+        mov  r0, #60                  ; middle of the screen
+        st   [SPRITE0_X], r0
+        st   [SPRITE0_Y], r0
+        mov  r0, #SPRITE_ON | SPRITE_8X8
+        st   [SPRITE0_ATTR], r0
+
+loop:   vsync                         ; once per frame, with fresh input
+        ld   r0, [PORT1_HELD]
         ld   r1, [SPRITE0_X]
+
+        test r0, #PAD_RIGHT
+        jeq  try_left                 ; Right is not held
+        cmp  r1, #120                 ; 128 minus the sprite's width
+        jeq  try_left                 ; already at the right edge
         add  r1, #1
-        st   [SPRITE0_X], r1
-done:   wait                      ; sleep until the next interrupt
+
+try_left:
+        test r0, #PAD_LEFT
+        jeq  move                     ; Left is not held
+        cmp  r1, #0
+        jeq  move                     ; already at the left edge
+        sub  r1, #1
+
+move:   st   [SPRITE0_X], r1
+        jmp  loop
 ```
