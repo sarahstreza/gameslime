@@ -33,8 +33,10 @@ Independent systems sit between them. The Accord and the Unset are at war. The B
 ## Flying
 
 - **Ships drift.** Nothing slows a ship but thrust the other way. Each hull has a top speed.
+- **The player's turns start slowly**, so a tap moves the nose by a few degrees and holding the button spins the ship. Without this nobody could aim, because a tap of a thumb lasts about 6 frames.
 - **Controls are only defined in [`controls.asm`](controls.asm).** The rest of the game asks about actions, never buttons, and on-screen help reads button names from the same table. The page's own list is in [`directory.json`](../directory.json).
-- **Lasers bend a few degrees** toward where the target will be. Missiles home.
+- **Lasers bend a few degrees** toward where a ship will be. The player's bend toward whichever foe is nearest to dead ahead, or the target. Missiles home.
+- **The sight shows the truth.** A line shows where the player's laser would go now, bend included. When a shot would reach a ship, the line turns red and the ship gets a red dot. `take_aim` in [`combat.asm`](combat.asm) decides both the line and the shot, and a test checks that 9 in 10 shots at a marked ship hit.
 - **The player's shots pass through** anyone who is neither hostile nor the target, so a stray shot cannot start a war. Another ship's shots only hit what it was aiming at.
 - **A course** is one thing: a place in this system or another system. Warping follows it.
 - **Warping between systems** takes one jump of fuel and distance from every planet. It works under fire, as an escape.

@@ -26,12 +26,12 @@ HULL_SIZE     = 14
 HULLS         = 6
 
 hulls:
-        .byte 60, 50, 56, 4, 64, 6, WEAPON_LASER, 4, 16, 4, 8, 10, 12, 4         ; Droplet
-        .byte 45, 35, 80, 5, 80, 6, WEAPON_LASER, 2, 20, 3, 15, 6, 8, 9          ; Dart
-        .byte 70, 90, 34, 3, 46, 7, WEAPON_LASER, 4, 18, 4, 20, 40, 16, 14       ; Dumpling
-        .byte 90, 130, 28, 2, 42, 7, WEAPON_LASER, 6, 18, 5, 25, 90, 24, 45      ; Ladle
-        .byte 110, 100, 60, 4, 64, 7, WEAPON_HEAVY, 8, 12, 4, 40, 20, 22, 70     ; Cleaver
-        .byte 220, 240, 34, 2, 44, 12, WEAPON_HEAVY, 16, 8, 5, 120, 60, 40, 250  ; Tureen
+        .byte 60, 50, 45, 4, 51, 6, WEAPON_LASER, 4, 16, 4, 8, 10, 12, 4         ; Droplet
+        .byte 45, 35, 64, 5, 64, 6, WEAPON_LASER, 2, 20, 3, 15, 6, 8, 9          ; Dart
+        .byte 70, 90, 27, 3, 37, 7, WEAPON_LASER, 4, 18, 4, 20, 40, 16, 14       ; Dumpling
+        .byte 90, 130, 22, 2, 34, 7, WEAPON_LASER, 6, 18, 5, 25, 90, 24, 45      ; Ladle
+        .byte 110, 100, 48, 4, 51, 7, WEAPON_HEAVY, 8, 12, 4, 40, 20, 22, 70     ; Cleaver
+        .byte 220, 240, 27, 2, 35, 12, WEAPON_HEAVY, 16, 8, 5, 120, 60, 40, 250  ; Tureen
 
 hull_names: .word @droplet, @dart, @dumpling, @ladle, @cleaver, @tureen
 @droplet:   .byte "Droplet", 0
@@ -151,7 +151,7 @@ parts:
         .byte 6, 60, 1, STAT_LASER, 1, OWN_NOTHING, 0       ; heavy laser
         .byte 4, 30, 4, STAT_SHIELD, 25, OWN_NOTHING, 0     ; shield gel
         .byte 4, 20, 4, STAT_ARMOR, 30, OWN_NOTHING, 0      ; armor plate
-        .byte 5, 45, 2, STAT_ACCEL, 14, STAT_SPEED, 7       ; thrusters
+        .byte 5, 45, 2, STAT_ACCEL, 11, STAT_SPEED, 6       ; thrusters
         .byte 3, 25, 1, STAT_TURN, 1, OWN_NOTHING, 0        ; gyro
         .byte 3, 15, 8, OWN_CARGO, 8, OWN_NOTHING, 0        ; cargo pod
         .byte 3, 12, 2, OWN_FUEL, 32, OWN_NOTHING, 0        ; fuel tank

@@ -40,7 +40,7 @@ CLOUD_COLORS  = 16                    ; 4 within SCENE_COLORS
         .include "galaxy/hulls.asm"
         .include "galaxy/pilot.asm"
 
-SPRITES       = 128                   ; how many the game uses
+SPRITES       = 160                   ; how many the game uses
         .var sprites, SPRITES * 8     ; what the sprite table will hold in the next picture
         .var camera_x, 2              ; the pixel of space at the top left of the screen
         .var camera_y, 2
