@@ -144,3 +144,57 @@ fn saves_carry_over_between_runs() {
     assert!(!worked);
     assert!(errors.starts_with("short.sav: error: a save is 8192 bytes, and this file has 5\n  fix: "), "{errors}");
 }
+
+const MEADOW: &str = include_str!("../../../games/meadow.maker");
+
+#[test]
+fn makes_a_project_and_its_assembly() {
+    let folder = folder("makes");
+    std::fs::write(folder.join("a.maker"), MEADOW).unwrap();
+    assert_eq!(slime(&folder, &["make", "a.maker"]), (true, String::new(), String::new()));
+    assert!(!folder.join("a.asm").exists());
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--frames", "5"]);
+    assert!(worked, "{errors}");
+
+    // The assembly builds the same cartridge. Making it again may replace it.
+    let cartridge = std::fs::read(folder.join("a.slime")).unwrap();
+    for _ in 0..2 {
+        assert_eq!(slime(&folder, &["make", "a.maker", "--asm"]), (true, String::new(), String::new()));
+    }
+    std::fs::remove_file(folder.join("a.slime")).unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    assert!(std::fs::read(folder.join("a.slime")).unwrap() == cartridge);
+}
+
+#[test]
+fn make_leaves_other_assembly_alone() {
+    let folder = folder("alone");
+    std::fs::write(folder.join("a.maker"), MEADOW).unwrap();
+    std::fs::write(folder.join("a.asm"), "; my own work\n").unwrap();
+    let (worked, _, errors) = slime(&folder, &["make", "a.maker", "--asm"]);
+    assert!(!worked);
+    assert!(errors.starts_with("a.asm: this file was not made from a project"), "{errors}");
+    assert_eq!(std::fs::read_to_string(folder.join("a.asm")).unwrap(), "; my own work\n");
+    assert!(!folder.join("a.slime").exists());
+}
+
+#[test]
+fn make_errors_and_stops_name_the_project_line() {
+    let folder = folder("lines");
+    let line = |text: &str, part: &str| text.lines().position(|line| line.contains(part)).unwrap() + 1;
+    let broken = MEADOW.replace("coins += 1", "coins += on");
+    std::fs::write(folder.join("a.maker"), &broken).unwrap();
+    let (worked, _, errors) = slime(&folder, &["make", "a.maker"]);
+    assert!(!worked);
+    assert!(errors.starts_with(&format!("a.maker:{}: error: ", line(&broken, "coins += on"))), "{errors}");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+
+    let stops = MEADOW.replace("play(Jump)", "lives = lives / coins");
+    std::fs::write(folder.join("a.maker"), &stops).unwrap();
+    std::fs::write(folder.join("a.input"), "20 port1 +a\n").unwrap();
+    assert!(slime(&folder, &["make", "a.maker"]).0);
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--input", "a.input"]);
+    assert!(!worked);
+    let place = format!("a.maker:{}", line(&stops, "lives / coins"));
+    assert!(errors.trim_end().ends_with(&place), "{errors}");
+}

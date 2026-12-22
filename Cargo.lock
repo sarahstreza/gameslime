@@ -103,6 +103,7 @@ dependencies = [
  "png",
  "slime-asm",
  "slime-core",
+ "slime-maker",
 ]
 
 [[package]]

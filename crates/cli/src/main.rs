@@ -13,6 +13,8 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   slime asm <game.asm>                          write game.slime and game.map
+  slime make <game.maker> [--asm]               build a Slime Maker project, as `slime asm` does
+    --asm               write the assembly too, to game.asm
   slime run <game.slime> [options]              play, then print the debug log and registers
     --frames <count>    how long to play, at 60 frames per second (default 60)
     --input <file>      play with scripted buttons: lines such as `60 port1 +right`
@@ -26,6 +28,7 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["asm", path] => asm(path),
+        ["make", path] | ["make", path, "--asm"] | ["make", "--asm", path] => make(path, args.len() == 3),
         ["run", ref rest @ ..] => Options::read(rest).and_then(|options| run(&options)),
         _ => Err(USAGE.into()),
     };
@@ -38,20 +41,48 @@ fn main() -> ExitCode {
     }
 }
 
+/// Write a file next to a source, with another extension.
+fn write_beside(source: &str, extension: &str, contents: &[u8]) -> Result<(), String> {
+    let path = Path::new(source).with_extension(extension);
+    std::fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Errors as text, one after another.
+fn explain(errors: Vec<slime_asm::Error>) -> String {
+    errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")
+}
+
 /// Assemble a program into a cartridge and its map, next to the source.
 fn asm(path: &str) -> Result<(), String> {
     if !path.ends_with(".asm") {
         return Err(format!("{path}: the source file must end in `.asm`"));
     }
     let read = |path: &str| std::fs::read(path).map_err(|error| error.to_string());
-    let output = slime_asm::assemble(path, &read)
-        .map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))?;
-    let write = |extension: &str, contents: &[u8]| {
-        let path = Path::new(path).with_extension(extension);
-        std::fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))
-    };
-    write("slime", &output.rom)?;
-    write("map", output.map.to_string().as_bytes())
+    let output = slime_asm::assemble(path, &read).map_err(explain)?;
+    write_beside(path, "slime", &output.rom)?;
+    write_beside(path, "map", output.map.to_string().as_bytes())
+}
+
+/// Build a Slime Maker project into a cartridge and its map, and its assembly if asked.
+fn make(path: &str, assembly: bool) -> Result<(), String> {
+    if !path.ends_with(".maker") {
+        return Err(format!("{path}: the project file must end in `.maker`"));
+    }
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let output = slime_maker::build(path, &text).map_err(explain)?;
+    if assembly {
+        let file = Path::new(path).with_extension("asm");
+        // It may be somebody's own work, not something this command made before.
+        if std::fs::read_to_string(&file).is_ok_and(|old| !old.starts_with(slime_maker::ASSEMBLY_START)) {
+            return Err(format!(
+                "{}: this file was not made from a project, so it is left alone\n  fix: rename it, or leave out `--asm`",
+                file.display()
+            ));
+        }
+        write_beside(path, "asm", output.assembly.as_bytes())?;
+    }
+    write_beside(path, "slime", &output.rom)?;
+    write_beside(path, "map", output.map.to_string().as_bytes())
 }
 
 /// What `slime run` was asked to do.

@@ -522,6 +522,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   | `$20000` | 64 KB | Audio RAM |
   | `$30000` | 8 KB | Save RAM |
 - **Assembler:** `slime asm game.asm` builds the cartridge. The [reference](ASM.md) covers the whole source language. A test assembles every example in `docs/`.
+- **Slime Maker:** `slime make game.maker` builds a cartridge from a project with short scripts instead of assembly. See its [reference](MAKER.md).
 - **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
   ```
   game.asm:12: error: unknown register `r9` in `add r9, #1`
