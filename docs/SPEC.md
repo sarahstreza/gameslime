@@ -2,7 +2,10 @@
 
 Status: **draft for review**. Nothing here is built yet.
 
-**Rule for every choice:** a model with only this page in context should write a correct game. So: one way to do each thing, uniform records, no hidden state, and the same inputs always give the same frames and sound.
+**Rule for every choice:** "optimized for AI" covers both the console and this codebase.
+
+- *The console:* a model with only this page in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
+- *The codebase:* small modules, one source of truth for each fact, and every result checkable from the command line.
 
 ## CPU: 8-bit, 9.8304 MHz
 
@@ -50,9 +53,16 @@ The **copier** moves or fills blocks between ROM, work RAM and video RAM without
 
 ## Cartridge and tools
 
-- One `.slime` file: header, title, control layout, ROM. One `.asm` source builds it; art can be drawn as text in the source.
-- One instruction table in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
-- A command-line runner plays scripted input without a browser and outputs screenshots, memory and logs, so an agent can check its own game.
+- **Cartridge:** one `.slime` file holds the header, title, control layout and ROM. One `.asm` source builds it; art can be drawn as text in the source.
+- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and random seed give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
+- **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG screenshot, a WAV of the sound and a memory dump. `game.input` holds lines such as `60 port1 +right`.
+  `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
+- **Assembler errors** give the line, the problem and a suggested fix, and one run reports every error:
+  ```
+  game.asm:12: error: unknown register `r9` in `add r9, #1`
+    fix: use r0-r7
+  ```
+- **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
 ## What the assembly looks like
 
