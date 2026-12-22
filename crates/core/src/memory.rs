@@ -32,12 +32,20 @@ fn not_built(address: u16) -> bool {
     let field = address & 15;
     match address {
         0xFC00..=0xFC3F => field < 10, // layers
-        COPY | COPY_HI => true,
         0xFD00..=0xFD3F => field < 15, // controllers
         0xFE00..=0xFE5F => field < 14, // synth channels
         0xFE60..=0xFE7F => field < 13, // PCM channels
         0xFE80 | 0xFE81 => true,       // master volume
         _ => false,
+    }
+}
+
+/// `SEED` and `COPY` must be written whole.
+fn check_not_half(address: u16) -> Result<(), Stop> {
+    match address {
+        SEED | SEED_HI => Err(Stop::NeedsWord(SEED)),
+        COPY | COPY_HI => Err(Stop::NeedsWord(COPY)),
+        _ => Ok(()),
     }
 }
 
@@ -55,23 +63,27 @@ impl Machine {
     }
 
     pub(crate) fn store8(&mut self, address: u16, value: u8) -> Result<(), Stop> {
-        if matches!(address, SEED | SEED_HI) {
-            return Err(Stop::NeedsWord(SEED));
-        }
+        check_not_half(address)?;
         self.check_store(address, value)?;
         self.store_checked(address, value);
         Ok(())
     }
 
     pub(crate) fn store16(&mut self, address: u16, value: u16) -> Result<(), Stop> {
-        if address == SEED {
-            self.random = Random::new(value);
-            return Ok(());
+        match address {
+            SEED => {
+                self.random = Random::new(value);
+                return Ok(());
+            }
+            COPY => {
+                self.halt = self.copy(value)?;
+                return Ok(());
+            }
+            _ => {}
         }
         let next = address.checked_add(1).ok_or(Stop::AddressTooLarge)?;
-        if matches!(address, SEED_HI) || next == SEED {
-            return Err(Stop::NeedsWord(SEED));
-        }
+        check_not_half(address)?;
+        check_not_half(next)?;
         let [low, high] = value.to_le_bytes();
         self.check_store(address, low)?;
         self.check_store(next, high)?;
@@ -103,7 +115,7 @@ impl Machine {
         match address {
             0..REGISTERS => Ok(()),
             LINE | LINE_TARGET | FRAME | FRAME_HI | INT_ENABLE | RANDOM | ROM_BANK => Ok(()),
-            SEED | SEED_HI | LOG => Err(Stop::WriteOnly(address)),
+            SEED | SEED_HI | COPY | COPY_HI | LOG => Err(Stop::WriteOnly(address)),
             _ if not_built(address) => Err(Stop::NotBuilt(address)),
             _ => Err(Stop::Unmapped(address)),
         }

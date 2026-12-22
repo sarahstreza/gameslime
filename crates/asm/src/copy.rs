@@ -281,7 +281,7 @@ impl Copy {
                     record.first = number("first", 0, 0, count - 1)?;
                     record.to = only("to", VIDEO)?;
                     (record.count, record.rows, record.from_stride) = (side, side, side);
-                    record.to_stride = number("stride", 128, 0, 0xFFFF)?;
+                    record.to_stride = number("stride", 128, side, 0xFFFF)?;
                     size = (side - 1) * record.to_stride + side;
                 } else {
                     (record.dest, record.to) = match self.name {

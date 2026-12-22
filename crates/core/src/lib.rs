@@ -11,6 +11,7 @@ extern crate alloc;
 
 pub mod alu;
 pub mod cart;
+pub mod copier;
 mod cpu;
 pub mod isa;
 pub mod machine;
