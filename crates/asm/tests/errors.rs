@@ -349,7 +349,7 @@ fn assets() {
 #[test]
 fn copies() {
     let files = [("red.png", png(8, &[[255, 0, 0, 255]; 128]))];
-    let asset = ".asset a, tiles, file=\"red.png\"\n.asset m, tilemap, width=40, height=2\n.fill 160\n.endasset\nx: ";
+    let asset = ".asset a, tiles, file=\"red.png\"\n.asset m, tilemap, width=40, height=2\n.fill 160\n.endasset\n.asset s, sprites, size=4, file=\"red.png\"\nx: ";
     for (line, expected) in [
         ("copy_tiles a", "`copy_tiles` needs `to` / its parameters are: name, first, count, to"),
         (
@@ -381,9 +381,10 @@ fn copies() {
             "fill_bytes 0, 2, to=ram($FBFF)",
             "this would write $FBFF to $FC00, but work RAM, the sprite table and the palette is $8000 to $FBFF / copy less, or change the address",
         ),
+        ("draw_image s, to=video(0), stride=3", "`stride` is 3 / use 4 to 65535"),
         ("mov r0, #tile(1)", "`tile( )` names a place for a copy, not a number / use it only after `to=` or `from=`"),
     ] {
-        assert_eq!(errors_with(&format!("{asset}{line}"), &files), [format!("5: {expected}")], "{line}");
+        assert_eq!(errors_with(&format!("{asset}{line}"), &files), [format!("6: {expected}")], "{line}");
     }
 }
 

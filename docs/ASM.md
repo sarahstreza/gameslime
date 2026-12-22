@@ -427,7 +427,7 @@ These start the [copier](SPEC.md#copier). Arguments go in order or by name, as f
 | `copy_map name, x, y, width, height, to=video(a), col, row` | Whole map to column 0, row 0 | Part of a tilemap into a 32×32 layer map |
 | `copy_pcm name, first, count, to=audio(a)` | Whole asset | Samples to audio RAM |
 | `copy_data name, first, count, to=place` | Whole asset | Bytes from any asset type to any place |
-| `draw_image name, first, to=video(a), stride` | First image, stride 128 | One sprite image into a pixel buffer, skipping color 0 |
+| `draw_image name, first, to=video(a), stride` | First image, stride 128 | One sprite image into a pixel buffer, skipping color 0. `stride` is the width of the buffer |
 | `save_write from=ram(a), count=n, to=save(a)` | None | Work RAM to save RAM |
 | `save_read from=save(a), count=n, to=ram(a)` | None | Save RAM to work RAM |
 | `fill_bytes value, count, to=place` | None | Fill with a byte |
