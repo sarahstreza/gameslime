@@ -36,6 +36,11 @@ export class Console {
     return new Uint8ClampedArray(this.#core.memory.buffer, this.#core.picture_start(), SCREEN * SCREEN * 4);
   }
 
+  /** The last frame's sound: left and right samples in turn, 48,000 pairs per second. Read it after each frame. */
+  get samples() {
+    return new Int16Array(this.#core.memory.buffer, this.#core.samples_start(), this.#core.samples_size() * 2);
+  }
+
   /** Text the game wrote to the debug log. */
   get log() {
     return this.#text(LOG);
@@ -53,8 +58,8 @@ export class FrameClock {
   #last;
 
   /** Frames to run now, given the time in milliseconds. After a long pause it skips ahead. */
-  tick(now) {
-    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND) / 1000;
+  tick(now, speed = 1) {
+    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND * speed) / 1000;
     this.#last = now;
     if (this.#due > 4) this.#due = 1;
     const frames = Math.floor(this.#due);

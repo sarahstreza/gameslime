@@ -1,4 +1,4 @@
-; A slime that walks and jumps. Shows tiles, sprites, the pad and simple physics.
+; A slime that walks and jumps. Shows tiles, sprites, the pad, sound and simple physics.
         .title "Hop"
         .id    "hop"
         .reset start
@@ -36,6 +36,17 @@ start:  copy_tiles tiles, to=tile(1)
         stw  [PALETTE], w0
         mov  r0, #$38                 ; blue
         st   [PALETTE + 2], r0
+
+        ; The jump sound: a pulse that fades over 24 frames.
+        mov  r0, #WAVE_PULSE
+        st   [SYNTH0_WAVE], r0
+        mov  r0, #64
+        st   [SYNTH0_PULSE], r0
+        mov  r0, #24
+        st   [SYNTH0_DECAY], r0
+        mov  r0, #160
+        st   [SYNTH0_LEFT], r0
+        st   [SYNTH0_RIGHT], r0
 
         movw w0, #GROUND_Y * 256
         stw  [height], w0
@@ -82,12 +93,22 @@ move_slime:
         jeq  @done
         mov  r0, #1
         st   [in_air], r0
+        movw w0, #NOTE_C4
+        stw  [SYNTH0_PITCH], w0
         movw w0, #JUMP_SPEED
         stw  [speed], w0
+        mov  r0, #1
+        st   [SYNTH0_GATE], r0        ; the jump sound; @fall slides its pitch up
 
 @fall:  ldw  w0, [speed]
         addw w0, #GRAVITY
         stw  [speed], w0
+        ldw  w1, [SYNTH0_PITCH]
+        addw w1, #$0080               ; half a semitone per frame
+        cmpw w1, #NOTE_C6
+        jgeu @pitch_done              ; high enough, so let it fade
+        stw  [SYNTH0_PITCH], w1
+@pitch_done:
         ldw  w1, [height]
         addw w1, w0
         cmpw w1, #GROUND_Y * 256
