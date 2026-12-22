@@ -1,14 +1,28 @@
 // Checks the built web console without a browser. Run scripts/build-web.sh first.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { Console, FrameClock } from "../target/site/console.js";
-import { SampleQueue, TARGET } from "../target/site/queue.js";
-import { BUTTONS, crossButtons, diamondButtons, gamepadButtons } from "../target/site/pad.js";
 
-const file = (name) => readFileSync(new URL(`../target/site/${name}`, import.meta.url));
+const site = new URL("../target/site/", import.meta.url);
+const page = readFileSync(new URL("index.html", site), "utf8");
+/** The folder of the page's own build. */
+const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
+const module = (name) => import(new URL(name, build));
+const { Console, FrameClock } = await module("console.js");
+const { SampleQueue, TARGET } = await module("queue.js");
+const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
+
+const file = (name) => readFileSync(new URL(name, build));
 const wasm = file("slime.wasm");
 const hello = file("hello.slime");
+
+// Otherwise a browser could run a new page with an old script it has kept.
+test("only index.html has the same address in every build", () => {
+  const commit = page.match(/<span id="build">(\w+)<\/span>/)[1];
+  assert.deepEqual(readdirSync(site).sort(), [commit, "index.html"].sort());
+  const addresses = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, address]) => address);
+  assert.deepEqual(addresses, ["data:,", `${commit}/main.js`]);
+});
 
 test("hello world runs", async () => {
   const game = await Console.start(wasm, hello);

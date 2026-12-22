@@ -1,19 +1,26 @@
 #!/bin/sh
 # Builds the web page into target/site, ready to serve or deploy.
+#
+# Everything but index.html goes in a folder named after the commit. Browsers keep files for a
+# while, so with fixed names a new page could load an old script.
 set -eu
 cd "$(dirname "$0")/.."
 
 cargo build --quiet --release --locked -p slime-web --target wasm32-unknown-unknown
+commit=$(git rev-parse --short HEAD)
+files=target/site/$commit
 rm -rf target/site
-cp -r web target/site
-cp target/wasm32-unknown-unknown/release/slime_web.wasm target/site/slime.wasm
+mkdir -p target/site
+cp -r web "$files"
+cp target/wasm32-unknown-unknown/release/slime_web.wasm "$files/slime.wasm"
 for game in games/*.asm; do
   cargo run --quiet --release --locked -p slime-cli -- asm "$game"
-  mv "${game%.asm}.slime" target/site/
+  mv "${game%.asm}.slime" "$files/"
   rm "${game%.asm}.map"
 done
 
-commit=$(git rev-parse --short HEAD)
-sed -i "s|<span id=\"build\">dev</span>|<span id=\"build\">$commit</span>|" target/site/index.html
+mv "$files/index.html" target/site/
+sed -i "s|src=\"main.js\"|src=\"$commit/main.js\"|; s|<span id=\"build\">dev</span>|<span id=\"build\">$commit</span>|" target/site/index.html
 grep -q "<span id=\"build\">$commit</span>" target/site/index.html
+grep -q "src=\"$commit/main.js\"" target/site/index.html
 echo "built target/site from $commit"
