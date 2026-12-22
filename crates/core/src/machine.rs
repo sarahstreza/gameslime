@@ -6,6 +6,7 @@ use crate::input::{PORTS, Port};
 use crate::memory::{PALETTE, RAM_START, REGISTERS, SPRITES};
 use crate::palette::reset_color;
 use crate::random::Random;
+use crate::sound::Sound;
 use crate::stop::{Report, Stop};
 use crate::video::Video;
 use alloc::vec;
@@ -52,6 +53,7 @@ pub struct Machine {
     pub(crate) video: Vec<u8>,
     pub(crate) video_unit: Video,
     pub(crate) audio: Vec<u8>,
+    pub(crate) sound: Sound,
     pub(crate) ports: [Port; PORTS],
     pub(crate) save: Vec<u8>,
     pub(crate) save_changed: bool,
@@ -59,6 +61,8 @@ pub struct Machine {
     pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
     pub(crate) cycles: u64,
+    /// The cycle on which the next sound sample is taken.
+    next_sample: u64,
     pub(crate) int_enable: u8,
     pub(crate) line_target: u8,
     /// Interrupts that are due but have not run.
@@ -85,11 +89,13 @@ impl Machine {
             video: vec![0; 0x1_0000],
             video_unit: Video::new(),
             audio: vec![0; 0x1_0000],
+            sound: Sound::new(),
             ports: [Port::default(); PORTS],
             save: vec![0; 0x2000],
             save_changed: false,
             halt: 0,
             cycles: 0,
+            next_sample: Sound::new().next_sample(),
             int_enable: 0,
             line_target: 0,
             pending: 0,
@@ -129,7 +135,7 @@ impl Machine {
     }
 
     /// One step of a machine that has not stopped. If an instruction fails, it has changed
-    /// nothing. If a line cannot be drawn, time has reached that line.
+    /// nothing. If a line cannot be drawn or a sound played, time has reached that moment.
     #[inline]
     fn try_step(&mut self) -> Result<(), Stop> {
         // Every check comes before any change, apart from these two. Saving all
@@ -189,13 +195,14 @@ impl Machine {
 
     fn advance(&mut self, cycles: u64) -> Result<(), Stop> {
         let end = self.cycles + cycles;
-        loop {
-            let next_line = (self.cycles / CYCLES_PER_LINE + 1) * CYCLES_PER_LINE;
-            if next_line > end {
-                break;
+        // Every line starts on the cycle of a sample, so nothing happens between samples.
+        while self.next_sample <= end {
+            self.cycles = self.next_sample;
+            self.sound.take_sample(&self.audio)?;
+            self.next_sample = self.sound.next_sample();
+            if self.cycles.is_multiple_of(CYCLES_PER_LINE) {
+                self.start_line()?;
             }
-            self.cycles = next_line;
-            self.start_line()?;
         }
         self.cycles = end;
         Ok(())

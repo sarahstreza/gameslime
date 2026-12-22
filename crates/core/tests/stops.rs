@@ -203,17 +203,16 @@ fn rom_cannot_be_written() {
 /// Every address in the register page either works or stops, as docs/SPEC.md lists.
 #[test]
 fn every_register_address_is_accounted_for() {
-    use Stop::{BadValue, NeedsWord, NotBuilt, ReadOnly, Unmapped, WriteOnly};
-    let not_built = |address: u16| match address {
-        0xFE00..=0xFE5F => address % 16 <= 13,
-        0xFE60..=0xFE7F => address % 16 <= 12,
-        0xFE80 | 0xFE81 => true,
-        _ => false,
-    };
+    use Stop::{BadValue, NeedsWord, ReadOnly, Unmapped, WriteOnly};
     for address in 0xFC00..=0xFFFF {
         let (load, store) = match address {
             0xFC40 | 0xFC42 | 0xFC43 | 0xFC84 | 0xFC89 => (Ok(()), Err(ReadOnly(address))),
             0xFD00..=0xFD3F if address % 16 <= 14 => (Ok(()), Err(ReadOnly(address))),
+            0xFE00..=0xFE5F if address % 16 <= 12 => (Ok(()), Ok(())),
+            0xFE00..=0xFE5F if address % 16 == 13 => (Ok(()), Err(ReadOnly(address))),
+            0xFE60..=0xFE7F if address % 16 <= 10 => (Ok(()), Ok(())),
+            0xFE60..=0xFE7F if address % 16 <= 12 => (Ok(()), Err(ReadOnly(address))),
+            0xFE80 | 0xFE81 => (Ok(()), Ok(())),
             0xFC41 | 0xFC80 => (Ok(()), Ok(())),
             0xFC00..=0xFC3F if address % 16 <= 7 => (Ok(()), Ok(())),
             // WIDTH and HEIGHT cannot be 0, the value of r0 here.
@@ -221,7 +220,6 @@ fn every_register_address_is_accounted_for() {
             0xFC82 | 0xFC83 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC82))),
             0xFC86 | 0xFC87 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC86))),
             0xFC88 => (Err(WriteOnly(address)), Ok(())),
-            _ if not_built(address) => (Err(NotBuilt(address)), Err(NotBuilt(address))),
             _ => (Err(Unmapped(address)), Err(Unmapped(address))),
         };
         for (code, expected) in [(0x12, load), (0x15, store)] {
@@ -240,6 +238,12 @@ fn registers_reject_values_they_do_not_list() {
     let bad = |address, value| Stop::BadValue { address, value };
     stops(&with_address(0x15, 0xFC41), set(160), bad(0xFC41, 160));
     stops(&with_address(0x15, 0xFC80), set(4), bad(0xFC80, 4));
+    for channel in (0xFE00..0xFE60).step_by(16) {
+        stops(&with_address(0x15, channel), set(2), bad(channel, 2));
+        stops(&with_address(0x15, channel + 1), set(6), bad(channel + 1, 6));
+        stops(&with_address(0x15, channel + 3), set(128), bad(channel + 3, 128));
+    }
+    stops(&with_address(0x15, 0xFE60), set(2), bad(0xFE60, 2));
     for layer in [0xFC00, 0xFC10, 0xFC20, 0xFC30] {
         stops(&with_address(0x15, layer), set(3), bad(layer, 3));
         for size in [layer + 8, layer + 9] {

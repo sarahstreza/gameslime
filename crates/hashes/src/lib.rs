@@ -17,6 +17,7 @@ pub const CASES: &[Case] = &[
     ("copies", copies),
     ("pictures", pictures),
     ("pads", pads),
+    ("sounds", sounds),
 ];
 
 /// The number of cases, for the WASM host.
@@ -348,6 +349,56 @@ fn pads() -> u64 {
         m.run_frames(1).expect("this program never stops");
     }
     hash.machine(&m);
+    hash.0
+}
+
+/// 120 frames of random sounds on every channel, all playable.
+fn sounds() -> u64 {
+    /// Run one `st` ($15) or `stw` ($25), then go back to doing nothing.
+    fn store(m: &mut Machine, code: u8, address: u16, value: [u8; 2]) {
+        let [low, high] = address.to_le_bytes();
+        for (at, byte) in (0xE100..).zip([code, 0, low, high]) {
+            m.poke(at, byte);
+        }
+        m.cpu.r[..2].copy_from_slice(&value);
+        m.cpu.pc = 0xE100;
+        m.step().expect("everything can be played");
+        m.cpu.pc = START as u16;
+    }
+    let (mut hash, mut data) = (Hash::new(), Data(6));
+    let mut m = boot(&[0xA0, START as u8, 0], &[], &[]); // jmp to itself
+    // Copy $4000 random bytes to the start of audio RAM.
+    for address in 0x8000..0xC000 {
+        m.poke(address, data.byte());
+    }
+    for (address, byte) in (0xE000..).zip([2, 4, 0, 0, 0, 0, 0x00, 0x80, 0, 0, 0x00, 0x40]) {
+        m.poke(address, byte);
+    }
+    store(&mut m, 0x25, 0xFC82, [0x00, 0xE0]);
+    for frame in 0..120u16 {
+        let channel = 0xFE00 + frame % 8 * 16;
+        if frame % 8 < 6 {
+            for at in 1..=12 {
+                let value = match at {
+                    1 => data.byte() % 6,
+                    3 => data.byte() & 127,
+                    5 | 6 | 8 => data.byte() & 7,
+                    12 => data.byte() & 63,
+                    _ => data.byte(),
+                };
+                store(&mut m, 0x15, channel + at, [value, 0]);
+            }
+        } else {
+            store(&mut m, 0x25, channel + 1, [data.byte(), data.byte()]); // LEFT and RIGHT
+            store(&mut m, 0x25, channel + 3, [data.byte(), data.byte() & 31]); // START
+            store(&mut m, 0x25, channel + 5, [data.byte(), 1 + (data.byte() & 15)]); // LENGTH
+            store(&mut m, 0x25, channel + 7, if data.byte() & 1 == 0 { [0xFF; 2] } else { [data.byte(), 0] }); // LOOP
+            store(&mut m, 0x25, channel + 9, [data.byte(), 1 + data.byte() % 180]); // RATE
+        }
+        store(&mut m, 0x15, channel, [u8::from(data.byte() > 60), 0]);
+        m.run_frames(1).expect("everything can be played");
+        hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes));
+    }
     hash.0
 }
 

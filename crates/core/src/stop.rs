@@ -3,6 +3,7 @@
 use crate::copier::CopyError;
 use crate::isa;
 use crate::machine::Cpu;
+use crate::sound::SoundError;
 use crate::video::VideoError;
 use core::fmt;
 
@@ -39,11 +40,11 @@ pub enum Stop {
     },
     /// A register that must be written with one `stw`.
     NeedsWord(u16),
-    /// A register of a unit this version does not have yet.
-    NotBuilt(u16),
     Copy(CopyError),
     /// Something on a line cannot be drawn. No instruction is at fault.
     Video(VideoError),
+    /// The next sample cannot be taken, or a PCM channel cannot start.
+    Sound(SoundError),
 }
 
 impl From<isa::DecodeError> for Stop {
@@ -90,9 +91,26 @@ impl fmt::Display for Stop {
             Stop::WriteOnly(address) => write!(f, "read the write-only register ${address:04X}"),
             Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:04X}"),
             Stop::NeedsWord(address) => write!(f, "the register ${address:04X} must be written with one `stw`"),
-            Stop::NotBuilt(address) => write!(f, "the register ${address:04X} is not built yet"),
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
+            Stop::Sound(error) => write!(f, "cannot play: {error}"),
             Stop::Video(error) => write!(f, "cannot draw: {error}"),
+        }
+    }
+}
+
+impl fmt::Display for SoundError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            SoundError::Wave { channel, address } => {
+                write!(f, "synth {channel} needs 32 bytes from ${address:04X}, past the end of audio RAM")
+            }
+            SoundError::PcmRange { channel, start, length } => {
+                write!(f, "PCM {channel} needs {length} bytes from ${start:04X}, past the end of audio RAM")
+            }
+            SoundError::PcmLoop { channel, point, length } => {
+                write!(f, "PCM {channel} loops to sample {point}, but has {length}; $FFFF means no loop")
+            }
+            SoundError::PcmRate { channel, rate } => write!(f, "PCM {channel} has a rate of {rate}, not 1 to 48,000"),
         }
     }
 }
