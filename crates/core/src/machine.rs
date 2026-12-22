@@ -3,7 +3,7 @@
 use crate::alu::Flags;
 use crate::cart::Cart;
 use crate::input::{PORTS, Port};
-use crate::memory::{PALETTE, RAM_START, REGISTERS, SPRITES};
+use crate::memory::{PALETTE, RAM_START, REGISTERS, SAVE_SIZE, SPRITES};
 use crate::palette::reset_color;
 use crate::random::Random;
 use crate::sound::Sound;
@@ -91,7 +91,7 @@ impl Machine {
             audio: vec![0; 0x1_0000],
             sound: Sound::new(),
             ports: [Port::default(); PORTS],
-            save: vec![0; 0x2000],
+            save: vec![0; SAVE_SIZE],
             save_changed: false,
             halt: 0,
             cycles: 0,
