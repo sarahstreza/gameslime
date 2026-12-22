@@ -1,0 +1,17 @@
+[
+  {
+    "game": "slimefall",
+    "about": "Fit falling jelly together. Full rows burst, but don't let it reach the top.",
+    "controls": [
+      ["◀ ▶", "Move"], ["A B", "Turn"], ["▼", "Fall faster"], ["X", "Drop"], ["L R", "Hold"],
+      ["START", "Pause"], ["SELECT", "Music"]
+    ],
+    "pictureFrame": 1080
+  },
+  {
+    "game": "breakout",
+    "about": "Bounce a little slime into the jelly. Break every block on five levels.",
+    "controls": [["◀ ▶", "Move"], ["B", "Hurry"], ["A", "Launch"]],
+    "pictureFrame": 260
+  }
+]

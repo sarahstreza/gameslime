@@ -1,4 +1,5 @@
 import { Console, FrameClock, SCREEN } from "./console.js";
+import { gameAt, showGames } from "./directory.js";
 import { Pad } from "./pad.js";
 import { gameId, readSave, writeSave } from "./saves.js";
 import { Speaker } from "./speaker.js";
@@ -21,23 +22,33 @@ const resize = () => {
 };
 new ResizeObserver(resize).observe(document.querySelector("main"));
 
-/** Load a file from the folder this script is in, so that it comes from the same build. */
+/** The address of a file in the folder this script is in, so that it comes from the same build. */
+const address = (path) => new URL(path, import.meta.url).href;
+
 const load = async (path) => {
-  const response = await fetch(new URL(path, import.meta.url));
+  const response = await fetch(address(path));
   if (!response.ok) throw new Error(`could not load ${path}: ${response.status}`);
   return response.arrayBuffer();
 };
 
-const fail = (error) => show("error", error.message);
-
 /** Some browsers throw when a page so much as mentions this, so `saves.js` asks for it when needed. */
 const storage = () => localStorage;
 
-/** Play a loaded game until it stops. `speaker` is undefined if this browser cannot play its sound. */
-const play = (game, id, speaker) => {
-  const pad = new Pad(element("pad"));
+/**
+ * The page's one speaker, once a tap has allowed sound. It resolves to undefined if this browser
+ * cannot play it.
+ */
+let speaker;
+const allowSound = () => {
+  speaker ??= Speaker.start().catch((error) => console.warn("No sound:", error));
+};
+
+/** Play a loaded game until it stops or `signal` aborts. */
+const play = (game, id, speaker, signal) => {
+  const pad = new Pad(element("pad"), signal);
   const clock = new FrameClock();
   const update = (now) => {
+    if (signal.aborted) return;
     let error;
     try {
       for (let due = clock.tick(now); due > 0; due--) {
@@ -52,23 +63,69 @@ const play = (game, id, speaker) => {
     if (save) writeSave(id, save, storage);
     draw(game);
     show("log", game.log);
-    if (error) fail(error);
+    if (error) show("error", error.message);
     else requestAnimationFrame(update);
   };
   requestAnimationFrame(update);
 };
 
-try {
-  const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load("breakout.slime")]);
-  const id = gameId(cartridge);
-  const game = await Console.start(wasm, cartridge, readSave(id, storage));
+/** Load a game and play it. It waits for the Play button unless a tap has already allowed sound. */
+const open = async ({ cartridge: file }, signal) => {
   const button = element("play");
-  button.disabled = false;
-  button.addEventListener("click", async () => {
-    button.hidden = true;
-    const speaker = await Speaker.start().catch((error) => console.warn("No sound:", error));
-    play(game, id, speaker);
-  }, { once: true });
+  button.hidden = speaker !== undefined;
+  button.disabled = true;
+  show("log", "");
+  show("error", "");
+  screen.clearRect(0, 0, SCREEN, SCREEN);
+  try {
+    const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load(file)]);
+    const id = gameId(cartridge);
+    const game = await Console.start(wasm, cartridge, readSave(id, storage));
+    if (signal.aborted) return;
+    if (!speaker) {
+      button.disabled = false;
+      await new Promise((resolve) => button.addEventListener("click", resolve, { once: true, signal }));
+      button.hidden = true;
+    }
+    const sound = await speaker;
+    if (!signal.aborted) play(game, id, sound, signal);
+  } catch (error) {
+    if (!signal.aborted) show("error", error.message);
+  }
+};
+
+try {
+  const games = JSON.parse(new TextDecoder().decode(await load("games.json")));
+  showGames(element("games"), games, address);
+
+  // This tap is the one that allows sound, so the game can start at once.
+  element("games").addEventListener("click", (event) => {
+    const elsewhere = event.ctrlKey || event.metaKey || event.shiftKey; // a new tab or window
+    if (event.target.closest("a") && !elsewhere) allowSound();
+  });
+  element("play").addEventListener("click", allowSound);
+
+  /** Stops the game being played. */
+  let leave = new AbortController();
+  /** Whether the list is the page before this one in the browser's history. */
+  let listIsBehind = false;
+  const route = () => {
+    leave.abort();
+    leave = new AbortController();
+    const game = gameAt(location.hash, games);
+    listIsBehind = game !== undefined && !element("directory").hidden;
+    element("directory").hidden = game !== undefined;
+    element("player").hidden = game === undefined;
+    document.title = game ? `${game.title} · Game Slime` : "Game Slime";
+    if (game) open(game, leave.signal);
+  };
+  element("back").addEventListener("click", (event) => {
+    event.preventDefault();
+    if (listIsBehind) history.back();
+    else location.replace("#");
+  });
+  addEventListener("hashchange", route);
+  route();
 } catch (error) {
-  fail(error);
+  show("failure", error.message);
 }
