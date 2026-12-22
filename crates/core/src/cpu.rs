@@ -21,7 +21,7 @@ const SHIFTS: [Shift; 5] = [Shift::Shl, Shift::Shr, Shift::Sar, Shift::Rol, Shif
 
 impl Machine {
     /// The four bytes at `PC`. Those past an instruction's end may be anything.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn instruction_bytes(&self) -> Result<[u8; 4], Stop> {
         let pc = self.cpu.pc;
         let offset = usize::from(pc & 0x3FFF);

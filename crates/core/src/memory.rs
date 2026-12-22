@@ -56,7 +56,12 @@ fn layer_register(address: u16) -> Option<usize> {
 }
 
 impl Machine {
+    #[inline]
     pub(crate) fn load8(&mut self, address: u16) -> Result<u8, Stop> {
+        // Most loads are from RAM, so they skip the checks for registers.
+        if (RAM_START..REGISTERS).contains(&address) {
+            return Ok(self.ram[usize::from(address - RAM_START)]);
+        }
         self.check_load(address)?;
         Ok(self.load_checked(address))
     }
@@ -68,7 +73,12 @@ impl Machine {
         Ok(u16::from_le_bytes([self.load_checked(address), self.load_checked(next)]))
     }
 
+    #[inline]
     pub(crate) fn store8(&mut self, address: u16, value: u8) -> Result<(), Stop> {
+        if (RAM_START..REGISTERS).contains(&address) {
+            self.ram[usize::from(address - RAM_START)] = value;
+            return Ok(());
+        }
         check_not_half(address)?;
         self.check_store(address, value)?;
         self.store_checked(address, value);

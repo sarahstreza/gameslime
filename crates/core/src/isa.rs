@@ -215,7 +215,7 @@ impl Half {
 }
 
 /// Decode the instruction at the start of `bytes`. Bytes past its end are ignored.
-#[inline]
+#[inline(always)]
 pub fn decode(bytes: [u8; 4]) -> Result<Decoded, DecodeError> {
     let Some(entry) = &BY_CODE[bytes[0] as usize] else {
         return Err(DecodeError::IllegalOpcode(bytes[0]));
