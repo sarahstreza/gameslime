@@ -516,6 +516,13 @@ move_item:
         st   [w3], r0
         call write_save
         call refill                   ; also makes a new tank or pack count at once
+        ld   r0, [room_record + ROOM_FLAGS + 1]
+        cmp  r0, r4
+        jne  @noted
+        mov  r0, #2                   ; a hatch here waits for this item
+        call start_change
+        ld   r4, [w3+BODY_ITEM]
+@noted:
         movw w0, #item_notes
         cmp  r4, #FIRST_TANK
         jltu @play

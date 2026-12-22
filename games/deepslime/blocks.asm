@@ -78,6 +78,7 @@ BOSS_GATE    = 28
 ARENA_DOOR   = 29                     ; open until the fight starts
 ARENA_SHUT   = 30
 GRATE        = 31
+ITEM_HATCH   = 32                     ; opens when the item whose flag its slot has is taken
 
 blocks: block 0
         block AREA_TILES, SOLID | JOINS | WALL
@@ -111,6 +112,7 @@ blocks: block 0
         block 0
         block SPECIAL_TILES + 18, SOLID, 0, EMPTY, 3
         block SPECIAL_TILES + 21, SOLID | JOINS, 0, EMPTY, 3
+        block SPECIAL_TILES + 18, SOLID, 0, EMPTY, 2
 
 ; ---- What each character stands for: a block, or a creature with $80 added
 
@@ -120,7 +122,7 @@ letters_used:
         .byte '|', PIPE, 'o', PIPE_MOUTH
         .byte 'b', GAP, 'k', BEAM, 'i', CHAIN, 'h', LATCH, 'z', LASER, 'T', TERMINAL
         .byte 'g', GLASS, 'u', TANK_TOP, 'U', TANK, 'f', FALLS, 'q', POOL_TOP, 'Q', POOL
-        .byte 'D', SEALED_DOOR, 'G', BOSS_GATE, 'A', ARENA_DOOR, 'O', GRATE
+        .byte 'D', SEALED_DOOR, 'G', BOSS_GATE, 'A', ARENA_DOOR, 'O', GRATE, 'H', ITEM_HATCH
         .byte '1', $80 | ITEM, '2', $80 | ITEM_2, 'S', $80 | STATION, '@', $80 | START_PLACE
         .byte 'C', $80 | CRAWLER, 'B', $80 | FLITTER, 'P', $80 | SPITTER, 'J', $80 | HOPPER
         .byte 'R', $80 | DRONE, 'N', $80 | SNAIL, 'E', $80 | EEL, 'M', $80 | MISTAKE
