@@ -59,7 +59,7 @@ const play = (game, id, speaker) => {
 };
 
 try {
-  const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load("hop.slime")]);
+  const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load("breakout.slime")]);
   const id = gameId(cartridge);
   const game = await Console.start(wasm, cartridge, readSave(id, storage));
   const button = element("play");
