@@ -12,3 +12,10 @@ version = "0.1.0"
 dependencies = [
  "slime-core",
 ]
+
+[[package]]
+name = "slime-hashes"
+version = "0.1.0"
+dependencies = [
+ "slime-core",
+]
