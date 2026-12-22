@@ -1,5 +1,8 @@
 // The console: loads the WASM core and plays one cartridge.
 
+/** Width and height of the screen in pixels. */
+export const SCREEN = 128;
+
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
 const ERROR = 1;
@@ -21,6 +24,11 @@ export class Console {
   /** Run one frame. Throws the machine's report if it stops. */
   runFrame() {
     if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));
+  }
+
+  /** The last finished picture: red, green, blue and alpha for each pixel. Read it again after each frame. */
+  get picture() {
+    return new Uint8ClampedArray(this.#core.memory.buffer, this.#core.picture_start(), SCREEN * SCREEN * 4);
   }
 
   /** Text the game wrote to the debug log. */

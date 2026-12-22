@@ -47,3 +47,37 @@ fn errors_write_no_files() {
     assert!(errors.starts_with("a.asm:1: error: `5` in `mov r0, 5` needs a `#`\n  fix: `mov r0, #5`\n"), "{errors}");
     assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
 }
+
+/// The backdrop turns red, then the machine stops on frame 2.
+#[test]
+fn saves_the_picture_even_if_the_game_stops() {
+    let folder = folder("picture");
+    let source = ".title \"A\"\n.id \"a\"\n.reset start\nstart: mov r0, #200\nst [PALETTE], r0\nvsync\nbrk\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let (worked, _, errors) = slime(&folder, &["run", "--png", "a.png", "a.slime"]);
+    assert!(!worked);
+    assert!(errors.starts_with("stopped: "), "{errors}");
+    let file = std::io::BufReader::new(std::fs::File::open(folder.join("a.png")).unwrap());
+    let mut reader = png::Decoder::new(file).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((info.width, info.height, pixels.len()), (128, 128, 128 * 128 * 4));
+    // Line 0 is drawn before the first instruction.
+    assert_eq!((&pixels[..4], &pixels[128 * 4..][..4]), (&[0, 0, 0, 255][..], &[200, 0, 0, 255][..]));
+}
+
+#[test]
+fn bad_options_say_what_is_wrong() {
+    let folder = folder("options");
+    for (args, expected) in [
+        (&["run"][..], "usage:"),
+        (&["run", "a.slime", "--frames"], "`--frames` needs a value"),
+        (&["run", "a.slime", "--frames", "x"], "`x` is not a number of frames"),
+        (&["run", "a.slime", "--gif", "x"], "there is no option `--gif`"),
+        (&["run", "a.slime", "b.slime"], "`b.slime` is a second cartridge"),
+    ] {
+        let (worked, _, errors) = slime(&folder, args);
+        assert!(!worked && errors.starts_with(expected), "{args:?}: {errors}");
+    }
+}

@@ -6,12 +6,17 @@
 
 use slime_core::isa::{self, Half, Op, Tail};
 use slime_core::machine::Sleep;
-use slime_core::{Cart, Machine, Report};
+use slime_core::{Cart, Machine, Report, Stop};
 
 pub type Case = (&'static str, fn() -> u64);
 
-pub const CASES: &[Case] =
-    &[("every opcode", every_opcode), ("random walk", random_walk), ("interrupts", interrupts), ("copies", copies)];
+pub const CASES: &[Case] = &[
+    ("every opcode", every_opcode),
+    ("random walk", random_walk),
+    ("interrupts", interrupts),
+    ("copies", copies),
+    ("pictures", pictures),
+];
 
 /// The number of cases, for the WASM host.
 #[unsafe(no_mangle)]
@@ -138,7 +143,8 @@ fn every_opcode() -> u64 {
 }
 
 /// 20,000 random instructions on one machine, so results feed into later ones.
-/// When one stops the machine, the run goes on from just before it.
+/// When one stops the machine, the run goes on from just before it. When the video unit
+/// cannot draw what they made, memory starts again from nothing.
 fn random_walk() -> u64 {
     const CODE: u16 = 0xEF00;
     let (mut hash, mut data) = (Hash::new(), Data(2));
@@ -156,9 +162,10 @@ fn random_walk() -> u64 {
         let before = m.clone();
         match m.step() {
             Ok(()) => finished += 1,
-            stopped => {
-                hash.result(stopped);
-                m = before;
+            Err(report) => {
+                let undrawable = matches!(report.reason, Stop::Video(_));
+                hash.result(Err(report));
+                m = if undrawable { boot(&[], &[], &[]) } else { before };
             }
         }
         m.cpu.sleep = Sleep::Awake;
@@ -214,7 +221,8 @@ fn copies() -> u64 {
     const RECORD: u16 = 0x8000;
     let (mut hash, mut data) = (Hash::new(), Data(3));
     let mut m = boot(&[], &[], &[]);
-    for address in 0x8000..0xFC00 {
+    // Random sprites could not be drawn, so leave their table empty.
+    for address in 0x8000..0xF000 {
         m.poke(address, data.byte());
     }
     // stw [COPY], w0
@@ -273,6 +281,52 @@ fn copies() -> u64 {
     assert!(finished > 1_500, "most copies should finish, but only {finished} did");
     hash.machine(&m);
     hash.private_memories(&m);
+    hash.0
+}
+
+/// 40 frames of random layers, sprites, tiles and colors, all drawable.
+fn pictures() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(4));
+    for _ in 0..40 {
+        // For each layer register: movw w0, #value, then stw [address], w0.
+        let mut code = Vec::new();
+        for layer in 0..4u8 {
+            let mode = data.byte() % 3;
+            for (field, low, high) in [
+                (0, mode, data.byte()),
+                (2, data.byte(), if mode == 1 { data.byte() } else { data.byte() % 2 * 255 }),
+                (4, data.byte(), if mode == 1 { data.byte() } else { data.byte() % 2 * 255 }),
+                (6, data.byte(), data.byte() % 0xC0),
+                (8, 1 + data.byte() % 128, 1 + data.byte() % 128),
+            ] {
+                code.extend([0x21, 0, low, high, 0x25, 0, layer * 16 + field, 0xFC]);
+            }
+        }
+        // Fill video RAM from work RAM: movw w0, #record, then stw [COPY], w0. Then jump here.
+        code.extend([0x21, 0, 0x00, 0x90, 0x25, 0, 0x82, 0xFC, 0x21, 0, 0x14, 0x90, 0x25, 0, 0x82, 0xFC]);
+        let here = START as u16 + code.len() as u16;
+        code.extend([0xA0, here as u8, (here >> 8) as u8]);
+        let mut m = boot(&code, &[], &[]);
+        for address in 0x8000..0xFC00 {
+            // About half of the pixels are transparent.
+            let byte = data.byte();
+            m.poke(address, if byte & 1 == 0 { 0 } else { data.byte() });
+        }
+        for sprite in (0xF000..0xF800).step_by(8) {
+            m.poke(sprite + 3, data.byte() % 0xFC);
+            m.poke(sprite + 4, data.byte() & 0x7F);
+        }
+        for (address, record) in [
+            (0x9000, [2, 3, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0x7C, 0, 0]),
+            (0x9014, [2, 3, 0, 0, 0, 0, 0, 0x81, 0, 0, 0, 0x7A, 0, 0x7C]),
+        ] {
+            for (address, byte) in (address..).zip(record) {
+                m.poke(address, byte);
+            }
+        }
+        m.run_frames(2).expect("everything can be drawn");
+        hash.bytes(m.picture().iter().copied());
+    }
     hash.0
 }
 

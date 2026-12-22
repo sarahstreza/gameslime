@@ -1,7 +1,8 @@
 //! The console as a WASM module. `web/console.js` is the only caller.
 //!
 //! Data crosses over in two buffers. The page writes a cartridge into the one
-//! `cartridge_buffer` returns, and reads text from `text_start` and `text_size`.
+//! `cartridge_buffer` returns. It reads text from `text_start` and `text_size`, and
+//! the picture from `picture_start`.
 
 use slime_core::{Cart, Machine};
 use std::cell::RefCell;
@@ -56,6 +57,13 @@ pub extern "C" fn run_frame() -> bool {
             }
         }
     })
+}
+
+/// Where the last finished picture starts: 128×128 pixels of red, green, blue and 255.
+/// It is valid until the next call that runs the console. Null before a cartridge starts.
+#[unsafe(no_mangle)]
+pub extern "C" fn picture_start() -> *const u8 {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(std::ptr::null(), |m| m.picture().as_ptr()))
 }
 
 /// The debug log (`which` is 0) or the error (1).

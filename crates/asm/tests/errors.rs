@@ -395,3 +395,13 @@ fn every_error_is_reported_in_order_and_only_once() {
         errors_with(source, &[]).iter().map(|error| error.split(':').next().unwrap().into()).collect();
     assert_eq!(lines, ["1", "2", "3", "7", "8", "9"]);
 }
+
+/// A bad row still counts as a row, so the picture's height does not seem wrong as well.
+#[test]
+fn a_bad_row_of_art_is_one_error() {
+    let art = |rows: &str| format!("x: mov r0, #count(a)\n.asset a, sprites, size=4\n.art \".=0\"\n{rows}\n.endasset");
+    let wide = "5: this row has 5 pixels, but the first has 4 / make every row equally long";
+    assert_eq!(errors_with(&art("\"....\"\n\".....\"\n\"....\"\n\"....\""), &[]), [wide]);
+    let unknown = "4: `x` is not in the `.art` line / add it there, as in `x=46`";
+    assert_eq!(errors_with(&art("\"..x.\"\n\"....\"\n\"....\"\n\"....\""), &[]), [unknown]);
+}

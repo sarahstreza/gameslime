@@ -1,21 +1,23 @@
 //! The `slime` command: builds cartridges, and plays them without a browser.
 
 use slime_asm::Map;
+use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine};
 use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   slime asm <game.asm>                          write game.slime and game.map
-  slime run <game.slime> [--frames <count>]     play, then print the debug log and registers";
+  slime run <game.slime> [options]              play, then print the debug log and registers
+    --frames <count>    how long to play, at 60 frames per second (default 60)
+    --png <file>        save the last finished picture";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["asm", path] => asm(path),
-        ["run", path] => run(path, "60"),
-        ["run", path, "--frames", frames] | ["run", "--frames", frames, path] => run(path, frames),
+        ["run", ref rest @ ..] => Options::read(rest).and_then(|options| run(&options)),
         _ => Err(USAGE.into()),
     };
     match result {
@@ -43,13 +45,56 @@ fn asm(path: &str) -> Result<(), String> {
     write("map", output.map.to_string().as_bytes())
 }
 
-/// Play a cartridge, then print its debug log and the final registers.
-fn run(path: &str, frames: &str) -> Result<(), String> {
-    let frames = frames.parse().map_err(|_| format!("`{frames}` is not a number of frames"))?;
+/// What `slime run` was asked to do.
+struct Options<'a> {
+    path: &'a str,
+    frames: u64,
+    png: Option<&'a str>,
+}
+
+impl<'a> Options<'a> {
+    fn read(args: &[&'a str]) -> Result<Options<'a>, String> {
+        let (mut path, mut frames, mut png) = (None, 60, None);
+        let mut args = args.iter();
+        while let Some(&arg) = args.next() {
+            let mut value = || args.next().copied().ok_or(format!("`{arg}` needs a value\n{USAGE}"));
+            match arg {
+                "--frames" => {
+                    let count = value()?;
+                    frames = count.parse().map_err(|_| format!("`{count}` is not a number of frames"))?;
+                }
+                "--png" => png = Some(value()?),
+                _ if arg.starts_with('-') => return Err(format!("there is no option `{arg}`\n{USAGE}")),
+                _ if path.is_some() => return Err(format!("`{arg}` is a second cartridge\n{USAGE}")),
+                _ => path = Some(arg),
+            }
+        }
+        Ok(Options { path: path.ok_or(USAGE)?, frames, png })
+    }
+}
+
+fn write_png(path: &str, picture: &[u8]) -> Result<(), String> {
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, SCREEN as u32, SCREEN as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(picture))
+        .map_err(|error| format!("{path}: {error}"))?;
+    std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
+}
+
+/// Play a cartridge, then print its debug log and the final registers. A machine that
+/// stops still writes every output.
+fn run(options: &Options) -> Result<(), String> {
+    let path = options.path;
     let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
-    let result = machine.run_frames(frames);
+    let result = machine.run_frames(options.frames);
     println!("{}", String::from_utf8_lossy(machine.log()));
+    if let Some(path) = options.png {
+        write_png(path, machine.picture())?;
+    }
     result.map_err(|report| {
         let map = std::fs::read_to_string(Path::new(path).with_extension("map")).ok();
         let source = map.and_then(|text| Map::parse(&text)?.describe(report.cpu.bank, report.cpu.pc));

@@ -485,17 +485,25 @@ impl<'a> Program<'a> {
                         "add `.art \".=0 g=46\"` before the first row",
                     ));
                 }
-                match asset::read_row(row, legend) {
-                    Ok(pixels) if picture.width != 0 && pixels.len() != picture.width => problem(
-                        format!("this row has {} pixels, but the first has {}", pixels.len(), picture.width),
-                        "make every row equally long",
-                    ),
-                    Ok(pixels) => {
-                        picture.width = pixels.len();
+                let pixels = asset::read_row(row, legend);
+                if picture.width == 0 {
+                    picture.width = row.chars().count();
+                }
+                match pixels {
+                    Ok(pixels) if pixels.len() == picture.width => {
                         picture.pixels.extend(pixels);
                         Ok(())
                     }
-                    Err(problem) => Err(problem),
+                    wrong => {
+                        // Keep its place, or the picture's height would seem wrong too.
+                        picture.pixels.extend(std::iter::repeat_n(0, picture.width));
+                        wrong.and_then(|pixels| {
+                            problem(
+                                format!("this row has {} pixels, but the first has {}", pixels.len(), picture.width),
+                                "make every row equally long",
+                            )
+                        })
+                    }
                 }
             }
             ([Token::Directive(name), rest @ ..], contents) if [".byte", ".word", ".fill"].contains(&name.as_str()) => {

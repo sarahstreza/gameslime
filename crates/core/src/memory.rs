@@ -14,6 +14,7 @@ pub const PALETTE: u16 = 0xF800;
 /// First register. Work RAM, the sprite table and the palette are below it.
 pub const REGISTERS: u16 = 0xFC00;
 
+const LAYERS: u16 = 0xFC00;
 const LINE: u16 = 0xFC40;
 const LINE_TARGET: u16 = 0xFC41;
 const FRAME: u16 = 0xFC42;
@@ -31,7 +32,6 @@ const ROM_BANK: u16 = 0xFC89;
 fn not_built(address: u16) -> bool {
     let field = address & 15;
     match address {
-        0xFC00..=0xFC3F => field < 10, // layers
         0xFD00..=0xFD3F => field < 15, // controllers
         0xFE00..=0xFE5F => field < 14, // synth channels
         0xFE60..=0xFE7F => field < 13, // PCM channels
@@ -49,8 +49,19 @@ fn check_not_half(address: u16) -> Result<(), Stop> {
     }
 }
 
+/// The position of a layer register among all of them, if there is one at this address.
+fn layer_register(address: u16) -> Option<usize> {
+    let at = usize::from(address.wrapping_sub(LAYERS));
+    (at < 0x40 && at % 16 < 10).then_some(at)
+}
+
 impl Machine {
+    #[inline]
     pub(crate) fn load8(&mut self, address: u16) -> Result<u8, Stop> {
+        // Most loads are from RAM, so they skip the checks for registers.
+        if (RAM_START..REGISTERS).contains(&address) {
+            return Ok(self.ram[usize::from(address - RAM_START)]);
+        }
         self.check_load(address)?;
         Ok(self.load_checked(address))
     }
@@ -62,7 +73,12 @@ impl Machine {
         Ok(u16::from_le_bytes([self.load_checked(address), self.load_checked(next)]))
     }
 
+    #[inline]
     pub(crate) fn store8(&mut self, address: u16, value: u8) -> Result<(), Stop> {
+        if (RAM_START..REGISTERS).contains(&address) {
+            self.ram[usize::from(address - RAM_START)] = value;
+            return Ok(());
+        }
         check_not_half(address)?;
         self.check_store(address, value)?;
         self.store_checked(address, value);
@@ -115,6 +131,7 @@ impl Machine {
         match address {
             0..REGISTERS => Ok(()),
             LINE | LINE_TARGET | FRAME | FRAME_HI | INT_ENABLE | RANDOM | ROM_BANK => Ok(()),
+            _ if layer_register(address).is_some() => Ok(()),
             SEED | SEED_HI | COPY | COPY_HI | LOG => Err(Stop::WriteOnly(address)),
             _ if not_built(address) => Err(Stop::NotBuilt(address)),
             _ => Err(Stop::Unmapped(address)),
@@ -130,11 +147,22 @@ impl Machine {
             INT_ENABLE => self.int_enable,
             RANDOM => self.random.next(),
             ROM_BANK => self.cpu.bank,
-            _ => self.peek(address).expect("checked"),
+            _ => match layer_register(address) {
+                Some(at) => self.video_unit.layers[at],
+                None => self.peek(address).expect("checked"),
+            },
         }
     }
 
     fn check_store(&self, address: u16, value: u8) -> Result<(), Stop> {
+        if let Some(at) = layer_register(address) {
+            let listed = match at % 16 {
+                0 => value <= 2,                     // MODE
+                8 | 9 => (1..=128).contains(&value), // WIDTH and HEIGHT
+                _ => true,
+            };
+            return if listed { Ok(()) } else { Err(Stop::BadValue { address, value }) };
+        }
         let limit = match address {
             0..RAM_START => return Err(Stop::WriteToRom(address)),
             RAM_START..REGISTERS | LOG => 255,
@@ -155,7 +183,10 @@ impl Machine {
                 self.pending &= value; // turning an interrupt off drops it if it is waiting
             }
             LOG => self.log.push(value),
-            _ => self.poke(address, value),
+            _ => match layer_register(address) {
+                Some(at) => self.video_unit.layers[at] = value,
+                None => self.poke(address, value),
+            },
         }
     }
 }

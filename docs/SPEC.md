@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **reviewed**. The CPU, the assembler and the copier are built. Video, sound and controllers are not yet: their registers stop the machine with "not built yet".
+Status: **reviewed**. The CPU, the assembler, the copier and video are built. Sound and controllers are not yet: their registers stop the machine with "not built yet".
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -523,7 +523,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   game.asm:12: error: unknown register `r9` in `add r9, #1`
     fix: use r0-r7
   ```
-- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. Until video and sound exist, it compares registers, memory and timing.
+- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. It also compares registers, memory and timing. Sound joins it once it exists.
 - **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
 ## A complete program
