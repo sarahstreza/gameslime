@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::game;
+use common::{game, game_with_map};
 use slime_core::{Cart, Machine};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,9 +40,11 @@ const SQUISH: usize = 1;
 const LONG_SPIT: usize = 2;
 const FROST_SPIT: usize = 4;
 const CHARGE_SPIT: usize = 5;
+const DOUBLE_JUMP: usize = 7;
 const ACID_BOMBS: usize = 8;
 const FIRST_TANK: usize = 9;
 const ITEMS: usize = 20;
+const EEL_BEATEN: usize = 22;
 const BRIDGE_DOWN: usize = 24;
 const POOL_FROZEN: usize = 25;
 const TANK_BROKEN: usize = 26;
@@ -105,7 +107,7 @@ fn world() -> BTreeMap<(usize, usize), (String, char)> {
 #[test]
 fn every_opening_leads_to_another() {
     let world = world();
-    let open = |letter: char| ".=bzgouUGAO".contains(letter);
+    let open = |letter: char| ".=bzgouUGHAO".contains(letter);
     for (&(x, y), (name, letter)) in &world {
         for (x2, y2) in [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)] {
             let other = world.get(&(x2, y2));
@@ -192,14 +194,19 @@ impl Player {
     /// The same, with the hero on a block of the room.
     fn at(room: u8, flags: &[usize], column: i16, row: i16) -> Player {
         let mut player = Player::new(room, flags);
-        for (address, value) in [(HERO_X, column * 8 + 4), (HERO_Y, row * 8 + 8)] {
-            let [low, high] = (value * 64).to_le_bytes();
-            player.machine.poke(address, low);
-            player.machine.poke(address + 1, high);
-        }
+        player.place(column, row);
         player.hold(0, 30);
         assert_eq!((player.peek(STATE), player.peek(ROOM)), (PLAY, room));
         player
+    }
+
+    /// Put the hero on a block.
+    fn place(&mut self, column: i16, row: i16) {
+        for (address, value) in [(HERO_X, column * 8 + 4), (HERO_Y, row * 8 + 8)] {
+            let [low, high] = (value * 64).to_le_bytes();
+            self.machine.poke(address, low);
+            self.machine.poke(address + 1, high);
+        }
     }
 
     fn hold(&mut self, buttons: u16, frames: u64) {
@@ -316,6 +323,31 @@ fn each_puzzle_answers_to_its_own_weapon_and_stays_solved() {
         let again = Player::load(game("deepslime"), player.machine.save());
         assert!(again.has(puzzle.solved), "{} is forgotten", puzzle.name);
     }
+}
+
+/// Double Jump lies on the hatch out of the eel's room. A hero who stands there when the eel dies must
+/// not fall before it appears.
+#[test]
+fn the_eels_hatch_waits_for_double_jump() {
+    const BODIES: u16 = 24;
+    const BODY_SIZE: u16 = 26;
+    let map = game_with_map("deepslime").1;
+    let address = |name| map.variable(name).unwrap();
+    let mut player = Player::at(17, &[], 4, 13);
+    player.hold(0, 30);
+    assert_eq!(player.peek(address("arena")), 2, "the fight has started");
+    for body in 0..BODIES {
+        player.machine.poke(address("bodies") + body * BODY_SIZE, 0);
+    }
+    player.place(8, 13);
+    player.hold(0, 50);
+    assert!(player.has(EEL_BEATEN) && !player.has(DOUBLE_JUMP));
+    assert_eq!(player.peek(ROOM), 17, "fell through the hatch");
+    player.hold(0, 30);
+    assert_eq!(player.peek(STATE), NOTICE, "Double Jump appears where the hero stands");
+    player.play(&[(0, 45), (A, 2), (0, 120)]);
+    assert!(player.has(DOUBLE_JUMP));
+    assert_eq!((player.peek(STATE), player.peek(ROOM)), (PLAY, 18), "the hatch is open");
 }
 
 #[test]

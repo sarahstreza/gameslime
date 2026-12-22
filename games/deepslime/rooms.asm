@@ -14,7 +14,7 @@
 ; Slot 1:  (a room without a flag here can still have chains)
 ;          b bridge, once k beam falls  i chain  h latch  |  g glass  u U tank of chemical
 ;          f chemical falls  q Q its pool  |  D sealed door
-; Slot 2:  z laser  T terminal
+; Slot 2:  z laser  T terminal  H hatch, until the item here is taken
 ; Slot 3:  G gate, until the boss is beaten  A door that shuts for the fight  O grate
 
 START_ROOM   = 0
@@ -48,8 +48,8 @@ rooms:
         room 8, 0, 2, 1, LAB, security_room, flag_1=SEAL_MELTED, flag_2=LASERS_OFF, item_1=FIRST_TANK + 4
         room 11, 0, 3, 1, LAB, moss_gallery_room, item_1=DANGLE, item_2=FIRST_TANK + 5
         room 14, 0, 1, 1, LAB, eel_save_room, kind=KIND_SAVE
-        room 15, 0, 1, 1, LAB, eel_tank_room, flag_3=EEL_BEATEN, item_1=DOUBLE_JUMP, kind=KIND_BOSS
-        room 15, 1, 1, 1, LAB, overflow_room, item_1=FIRST_PACK + 4
+        room 15, 0, 1, 1, LAB, eel_tank_room, flag_2=DOUBLE_JUMP, flag_3=EEL_BEATEN, item_1=DOUBLE_JUMP, kind=KIND_BOSS
+        room 15, 1, 1, 1, LAB, overflow_room, flag_2=DOUBLE_JUMP, item_1=FIRST_PACK + 4
         room 11, 2, 3, 1, LAB, stores_room, item_1=ACID_BOMBS
         room 5, 3, 1, 3, CORE, deep_well_room, flag_3=MISTAKE_BEATEN
         room 3, 3, 2, 1, CORE, furnace_room, item_1=FIRST_PACK + 5
@@ -495,7 +495,7 @@ rooms:
         .byte "################"
         .endasset
 
-; The eel, which guards Double Jump.
+; The eel, which guards Double Jump. The hatch below opens once that is taken.
         .asset eel_tank_room, data
         .byte "################"
         .byte "################"
@@ -511,14 +511,14 @@ rooms:
         .byte "A.............##"
         .byte "Ao......E.....o#"
         .byte "A......1......##"
-        .byte "######GGGG######"
-        .byte "######GGGG######"
+        .byte "######HHHH######"
+        .byte "######HHHH######"
         .endasset
 
-; The way back from the eel.
+; The way back from the eel. The hatch is shut from this side too, until Double Jump is taken.
         .asset overflow_room, data
-        .byte "######....######"
-        .byte "######....######"
+        .byte "######HHHH######"
+        .byte "######HHHH######"
         .byte "##............##"
         .byte "##............##"
         .byte "##............##"
