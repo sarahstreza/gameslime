@@ -4,6 +4,7 @@ description = "The Game Slime assembler"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 png = "0.18"
