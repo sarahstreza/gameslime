@@ -1,5 +1,8 @@
 //! The `slime` command: builds cartridges, and plays them without a browser.
 
+mod input;
+
+use input::Script;
 use slime_asm::Map;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine};
@@ -10,6 +13,7 @@ const USAGE: &str = "usage:
   slime asm <game.asm>                          write game.slime and game.map
   slime run <game.slime> [options]              play, then print the debug log and registers
     --frames <count>    how long to play, at 60 frames per second (default 60)
+    --input <file>      play with scripted buttons: lines such as `60 port1 +right`
     --png <file>        save the last finished picture";
 
 fn main() -> ExitCode {
@@ -49,12 +53,13 @@ fn asm(path: &str) -> Result<(), String> {
 struct Options<'a> {
     path: &'a str,
     frames: u64,
+    input: Option<&'a str>,
     png: Option<&'a str>,
 }
 
 impl<'a> Options<'a> {
     fn read(args: &[&'a str]) -> Result<Options<'a>, String> {
-        let (mut path, mut frames, mut png) = (None, 60, None);
+        let (mut path, mut frames, mut input, mut png) = (None, 60, None, None);
         let mut args = args.iter();
         while let Some(&arg) = args.next() {
             let mut value = || args.next().copied().ok_or(format!("`{arg}` needs a value\n{USAGE}"));
@@ -63,13 +68,14 @@ impl<'a> Options<'a> {
                     let count = value()?;
                     frames = count.parse().map_err(|_| format!("`{count}` is not a number of frames"))?;
                 }
+                "--input" => input = Some(value()?),
                 "--png" => png = Some(value()?),
                 _ if arg.starts_with('-') => return Err(format!("there is no option `{arg}`\n{USAGE}")),
                 _ if path.is_some() => return Err(format!("`{arg}` is a second cartridge\n{USAGE}")),
                 _ => path = Some(arg),
             }
         }
-        Ok(Options { path: path.ok_or(USAGE)?, frames, png })
+        Ok(Options { path: path.ok_or(USAGE)?, frames, input, png })
     }
 }
 
@@ -84,13 +90,32 @@ fn write_png(path: &str, picture: &[u8]) -> Result<(), String> {
     std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
 }
 
+fn read_script(options: &Options) -> Result<Script, String> {
+    let Some(path) = options.input else { return Script::parse("", "") };
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let script = Script::parse(path, &text)?;
+    match script.last_frame() {
+        Some(last) if last >= options.frames => Err(format!(
+            "{path}: error: input on frame {last} comes after the end, because only {} frames play\n  fix: use `--frames {}` or more",
+            options.frames,
+            last + 1
+        )),
+        _ => Ok(script),
+    }
+}
+
 /// Play a cartridge, then print its debug log and the final registers. A machine that
 /// stops still writes every output.
 fn run(options: &Options) -> Result<(), String> {
     let path = options.path;
     let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
-    let result = machine.run_frames(options.frames);
+    machine.set_pad(0, Some(0));
+    let script = read_script(options)?;
+    let result = (0..options.frames).try_for_each(|frame| {
+        script.apply(frame, &mut machine);
+        machine.run_frames(1)
+    });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
         write_png(path, machine.picture())?;

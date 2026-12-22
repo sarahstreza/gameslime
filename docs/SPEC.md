@@ -508,6 +508,7 @@ The report gives the reason, the address and bank, the instruction, the source l
 - **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
 - **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and starting save RAM give identical frames, sound and memory on every platform. It uses only integer math, plus lookup tables stored in the repository. Floating point is not allowed, because its results can differ between platforms. The web page and the command line are thin shells around it.
 - **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG of the last frame, a WAV of the sound and a memory dump. It prints the final CPU registers and the debug log. `game.input` holds lines such as `60 port1 +right`, which takes effect at frame 60's input update.
+  Several changes can share a line, as in `60 port1 +right +a`. Port 1 always has a pad. Another port gets one at the first line that names it.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
 - **Memory dump:** one 200 KB file with every memory at a fixed place.
 

@@ -81,3 +81,21 @@ fn bad_options_say_what_is_wrong() {
         assert!(!worked && errors.starts_with(expected), "{args:?}: {errors}");
     }
 }
+
+/// The game writes `A` to the log on each frame that A goes down.
+#[test]
+fn plays_with_scripted_input() {
+    let folder = folder("input");
+    let source = ".title \"A\"\n.id \"a\"\n.reset start\nstart: vsync\nld r0, [PORT1_PRESSED]\ntest r0, #PAD_A\n\
+                  jeq start\nmov r0, #'A'\nst [LOG], r0\njmp start\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    std::fs::write(folder.join("a.input"), "3 port1 +a\n5 port1 -a\n9 port1 +a +up\n").unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let run = |frames| slime(&folder, &["run", "a.slime", "--input", "a.input", "--frames", frames]);
+    let (worked, output, errors) = run("10");
+    assert!(worked, "{errors}");
+    assert!(output.starts_with("AA\n"), "{output}");
+    let (worked, _, errors) = run("9");
+    assert!(!worked);
+    assert!(errors.trim_end().ends_with("only 9 frames play\n  fix: use `--frames 10` or more"), "{errors}");
+}
