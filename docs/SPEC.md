@@ -587,4 +587,5 @@ move:   st   [SPRITE0_X], r1
 2. **Second game: built.** Slimefall, a falling-block game in which every cell is a sprite, is in [`games/slimefall.asm`](../games/slimefall.asm).
 3. **Third game: in progress.** Galaxy of Slime, a space game made in four stages, is in [`games/galaxy.asm`](../games/galaxy.asm). Its [design](../games/galaxy/DESIGN.md) says which stages are built.
 4. **Fourth game: built.** Deep Slime, an exploration game with scrolling rooms, upgrades and bosses, is in [`games/deepslime.asm`](../games/deepslime.asm).
-5. **Custom controls:** settle the layout format next. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.
+5. **Fifth game: in progress.** Slime Survivors, in which one slime holds off a crowd of 150, is in [`games/survivors.asm`](../games/survivors.asm). Its [design](../games/survivors/DESIGN.md) says what is built.
+6. **Custom controls:** settle the layout format next. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.

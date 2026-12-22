@@ -31,5 +31,13 @@
       ["START", "Map"], ["SELECT", "Music"]
     ],
     "pictureFrame": 3700
+  },
+  {
+    "game": "survivors",
+    "about": "Every adventurer in the meadow wants to level up on you. Outlast them all, then beat the Hero.",
+    "controls": [
+      ["◀ ▶ ▲ ▼", "Move"], ["A", "Choose a card"], ["START", "Pause"], ["SELECT", "Music"]
+    ],
+    "pictureFrame": 5700
   }
 ]
