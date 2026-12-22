@@ -1,0 +1,212 @@
+//! The whole console: its state, reset, and the passing of time.
+
+use crate::alu::Flags;
+use crate::cart::Cart;
+use crate::memory::{PALETTE, RAM_START, REGISTERS, SPRITES};
+use crate::palette::reset_color;
+use crate::random::Random;
+use crate::stop::{Report, Stop};
+use alloc::vec;
+use alloc::vec::Vec;
+use core::fmt;
+
+pub const CYCLES_PER_LINE: u64 = 1024;
+pub const LINES_PER_FRAME: u64 = 160;
+pub const CYCLES_PER_FRAME: u64 = CYCLES_PER_LINE * LINES_PER_FRAME;
+/// The first line of vertical blank.
+pub const VBLANK_LINE: u8 = 128;
+
+pub(crate) const INT_VBLANK: u8 = 1;
+pub(crate) const INT_LINE: u8 = 2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Cpu {
+    pub r: [u8; 8],
+    pub pc: u16,
+    pub sp: u16,
+    pub flags: Flags,
+    /// Whether interrupts are allowed: `ei` and `di`.
+    pub interrupts: bool,
+    /// The bank in the ROM window.
+    pub bank: u8,
+    pub sleep: Sleep,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sleep {
+    Awake,
+    /// In `wait`, until an interrupt is due.
+    UntilInterrupt,
+    /// In `vsync`, until vertical blank starts.
+    UntilVblank,
+}
+
+#[derive(Clone, Debug)]
+pub struct Machine {
+    pub cart: Cart,
+    pub cpu: Cpu,
+    /// $8000-$FBFF: work RAM, the sprite table and the palette.
+    pub(crate) ram: Vec<u8>,
+    /// Cycles since reset. The line and frame are worked out from it.
+    pub(crate) cycles: u64,
+    pub(crate) int_enable: u8,
+    pub(crate) line_target: u8,
+    /// Interrupts that are due but have not run.
+    pub(crate) pending: u8,
+    pub(crate) random: Random,
+    pub(crate) log: Vec<u8>,
+    stopped: Option<Report>,
+}
+
+impl Machine {
+    pub fn new(cart: Cart) -> Machine {
+        let mut machine = Machine {
+            cpu: Cpu {
+                r: [0; 8],
+                pc: cart.reset,
+                sp: SPRITES,
+                flags: Flags::default(),
+                interrupts: false,
+                bank: 0,
+                sleep: Sleep::Awake,
+            },
+            cart,
+            ram: vec![0; usize::from(REGISTERS - RAM_START)],
+            cycles: 0,
+            int_enable: 0,
+            line_target: 0,
+            pending: 0,
+            random: Random::new(0),
+            log: Vec::new(),
+            stopped: None,
+        };
+        for index in 0..=255u8 {
+            for (channel, value) in (0..).zip(reset_color(index)) {
+                machine.poke(PALETTE + u16::from(index) * 4 + channel, value);
+            }
+        }
+        machine
+    }
+
+    /// Run one instruction, enter one interrupt, or sleep until the next line.
+    /// Once the machine has stopped, this returns the same report every time.
+    pub fn step(&mut self) -> Result<(), Report> {
+        if let Some(report) = &self.stopped {
+            return Err(report.clone());
+        }
+        let before = self.cpu;
+        let result = if self.cpu.interrupts && self.pending != 0 {
+            self.enter_interrupt()
+        } else if self.cpu.sleep != Sleep::Awake {
+            Ok(CYCLES_PER_LINE - self.cycles % CYCLES_PER_LINE)
+        } else {
+            self.execute()
+        };
+        match result {
+            Ok(cycles) => {
+                self.advance(cycles);
+                Ok(())
+            }
+            Err(reason) => {
+                self.cpu = before;
+                let report = Report { reason, cpu: before, instruction: self.instruction_bytes().ok() };
+                self.stopped = Some(report.clone());
+                Err(report)
+            }
+        }
+    }
+
+    /// Run until `frames` more frames have started.
+    pub fn run_frames(&mut self, frames: u64) -> Result<(), Report> {
+        let end = (self.cycles / CYCLES_PER_FRAME + frames) * CYCLES_PER_FRAME;
+        while self.cycles < end {
+            self.step()?;
+        }
+        Ok(())
+    }
+
+    /// Cycles since reset.
+    pub fn cycles(&self) -> u64 {
+        self.cycles
+    }
+
+    /// The line being drawn, 0-159.
+    pub fn line(&self) -> u8 {
+        (self.cycles / CYCLES_PER_LINE % LINES_PER_FRAME) as u8
+    }
+
+    /// Frames since reset. Wraps.
+    pub fn frame(&self) -> u16 {
+        (self.cycles / CYCLES_PER_FRAME) as u16
+    }
+
+    /// Text written to the debug log.
+    pub fn log(&self) -> &[u8] {
+        &self.log
+    }
+
+    /// The lowest bit of the number of vertical blanks that have started.
+    pub(crate) fn vblank_parity(&self) -> u8 {
+        let blank_lines = LINES_PER_FRAME - u64::from(VBLANK_LINE);
+        (((self.cycles + blank_lines * CYCLES_PER_LINE) / CYCLES_PER_FRAME) & 1) as u8
+    }
+
+    fn advance(&mut self, cycles: u64) {
+        let end = self.cycles + cycles;
+        loop {
+            let next_line = (self.cycles / CYCLES_PER_LINE + 1) * CYCLES_PER_LINE;
+            if next_line > end {
+                break;
+            }
+            self.cycles = next_line;
+            self.start_line();
+        }
+        self.cycles = end;
+    }
+
+    /// What happens on a line's first cycle, before the next instruction.
+    fn start_line(&mut self) {
+        let line = self.line();
+        if line == VBLANK_LINE {
+            self.pending |= self.int_enable & INT_VBLANK;
+            if self.cpu.sleep == Sleep::UntilVblank {
+                self.cpu.sleep = Sleep::Awake;
+            }
+        }
+        if line == self.line_target {
+            self.pending |= self.int_enable & INT_LINE;
+        }
+    }
+
+    fn enter_interrupt(&mut self) -> Result<u64, Stop> {
+        let (bit, vector, name) = if self.pending & INT_VBLANK != 0 {
+            (INT_VBLANK, self.cart.vblank, "vertical blank")
+        } else {
+            (INT_LINE, self.cart.line, "line")
+        };
+        if vector == 0 {
+            return Err(Stop::NoHandler(name));
+        }
+        let [low, high] = self.cpu.pc.to_le_bytes();
+        self.push(&[high, low, self.flags_to_push()])?;
+        self.pending &= !bit;
+        self.cpu.interrupts = false;
+        self.cpu.sleep = Sleep::Awake;
+        self.cpu.pc = vector;
+        Ok(5)
+    }
+}
+
+impl fmt::Display for Cpu {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        for (i, value) in self.r.iter().enumerate() {
+            write!(f, "r{i}=${value:02X} ")?;
+        }
+        let Flags { z, c, n, v } = self.flags;
+        write!(f, "PC=${:04X} SP=${:04X} bank={} flags=", self.pc, self.sp, self.bank)?;
+        for (letter, set) in [('Z', z), ('C', c), ('N', n), ('V', v), ('I', self.interrupts)] {
+            write!(f, "{}", if set { letter } else { '-' })?;
+        }
+        Ok(())
+    }
+}

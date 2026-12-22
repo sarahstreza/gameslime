@@ -473,7 +473,7 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 - An illegal opcode, register number or shift count
 - Dividing by 0, or a signed quotient that does not fit
 - Running code at `$F000` or above, or an address that passes `$FFFF`
-- A `callf` to a missing bank or an address outside `$4000–$7FFF`
+- A `callf` or `retf` to a missing bank, or a `callf` to an address outside `$4000–$7FFF`
 - A push that would go below the stack limit in the cart header, or a pop from an empty stack
 - `wait` with no interrupt able to happen, or an interrupt whose vector is 0
 - `brk`, on purpose

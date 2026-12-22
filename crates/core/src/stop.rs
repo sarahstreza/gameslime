@@ -1,0 +1,102 @@
+//! Why the machine stopped. Anything the specification does not define ends here.
+
+use crate::isa;
+use crate::machine::Cpu;
+use core::fmt;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stop {
+    // CPU
+    Break,
+    IllegalOpcode(u8),
+    IllegalRegister(u8),
+    ShiftTooLarge(u16),
+    DivideByZero,
+    QuotientTooLarge,
+    /// An address calculation passed $FFFF.
+    AddressTooLarge,
+    /// The program counter reached $F000 or above.
+    RanOutsideCode(u16),
+    FarCall {
+        bank: u8,
+        address: u16,
+    },
+    StackFull,
+    StackEmpty,
+    SavedFlags(u8),
+    WaitForever,
+    NoHandler(&'static str),
+    // Memory and registers
+    WriteToRom(u16),
+    Unmapped(u16),
+    ReadOnly(u16),
+    WriteOnly(u16),
+    BadValue {
+        address: u16,
+        value: u8,
+    },
+    /// A register that must be written with one `stw`.
+    NeedsWord(u16),
+    /// A register of a unit this version does not have yet.
+    NotBuilt(u16),
+}
+
+impl From<isa::DecodeError> for Stop {
+    fn from(error: isa::DecodeError) -> Stop {
+        match error {
+            isa::DecodeError::IllegalOpcode(byte) => Stop::IllegalOpcode(byte),
+            isa::DecodeError::IllegalRegister(byte) => Stop::IllegalRegister(byte),
+        }
+    }
+}
+
+/// What the machine was doing when it stopped.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Report {
+    pub reason: Stop,
+    /// The registers before the instruction. An instruction that stops the machine changes nothing.
+    pub cpu: Cpu,
+    /// The bytes at `cpu.pc`, or `None` if they are not in ROM or work RAM.
+    pub instruction: Option<[u8; 4]>,
+}
+
+impl fmt::Display for Stop {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            Stop::Break => write!(f, "`brk` was reached"),
+            Stop::IllegalOpcode(byte) => write!(f, "${byte:02X} is not an opcode"),
+            Stop::IllegalRegister(byte) => write!(f, "${byte:02X} names a register that does not exist"),
+            Stop::ShiftTooLarge(count) => write!(f, "a shift by {count} bits is more than the register holds"),
+            Stop::DivideByZero => write!(f, "divided by 0"),
+            Stop::QuotientTooLarge => write!(f, "the result of dividing -32768 by -1 does not fit"),
+            Stop::AddressTooLarge => write!(f, "the address passes $FFFF"),
+            Stop::RanOutsideCode(address) => write!(f, "tried to run code at ${address:04X}, which cannot hold code"),
+            Stop::FarCall { bank, address } => {
+                write!(f, "far call to bank {bank}, ${address:04X}, which is not in a bank of this cartridge")
+            }
+            Stop::StackFull => write!(f, "the stack reached the game's variables"),
+            Stop::StackEmpty => write!(f, "popped more than was pushed"),
+            Stop::SavedFlags(byte) => write!(f, "`reti` popped ${byte:02X}, which are not flags an interrupt pushed"),
+            Stop::WaitForever => write!(f, "`wait` with no interrupt able to happen; check `ei` and INT_ENABLE"),
+            Stop::NoHandler(name) => write!(f, "the {name} interrupt is on but the cartridge has no handler for it"),
+            Stop::WriteToRom(address) => write!(f, "wrote to ROM at ${address:04X}"),
+            Stop::Unmapped(address) => write!(f, "there is no register at ${address:04X}"),
+            Stop::ReadOnly(address) => write!(f, "wrote to the read-only register ${address:04X}"),
+            Stop::WriteOnly(address) => write!(f, "read the write-only register ${address:04X}"),
+            Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:04X}"),
+            Stop::NeedsWord(address) => write!(f, "the register ${address:04X} must be written with one `stw`"),
+            Stop::NotBuilt(address) => write!(f, "the register ${address:04X} is not built yet"),
+        }
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        writeln!(f, "stopped: {}", self.reason)?;
+        write!(f, "at ${:04X}, bank {}", self.cpu.pc, self.cpu.bank)?;
+        if let Some(Ok(text)) = self.instruction.map(isa::disassemble) {
+            write!(f, ": {text}")?;
+        }
+        write!(f, "\n{}", self.cpu)
+    }
+}
