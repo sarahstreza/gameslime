@@ -1,0 +1,16 @@
+[package]
+name = "slime-cli"
+description = "The `slime` command"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "slime"
+path = "src/main.rs"
+
+[dependencies]
+slime-core = { path = "../core" }
+
+[lints]
+workspace = true

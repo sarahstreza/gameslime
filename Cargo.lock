@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "slime-cli"
+version = "0.1.0"
+dependencies = [
+ "slime-core",
+]
+
+[[package]]
 name = "slime-core"
 version = "0.1.0"
 
