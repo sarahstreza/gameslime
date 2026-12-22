@@ -13,5 +13,14 @@
     "about": "Bounce a little slime into the jelly. Break every block on five levels.",
     "controls": [["◀ ▶", "Move"], ["B", "Hurry"], ["A", "Launch"]],
     "pictureFrame": 260
+  },
+  {
+    "game": "galaxy",
+    "about": "Fly a small ship through a galaxy of slimes. Fight Skimmers, warp between systems, and land to save.",
+    "controls": [
+      ["◀ ▶", "Turn"], ["▲", "Thrust"], ["▼", "Face backward"], ["A", "Laser"], ["B", "Missile"],
+      ["X", "Next target"], ["Y", "Land, or next place"], ["L", "Map"], ["R", "Warp"], ["START", "Pause"]
+    ],
+    "pictureFrame": 134
   }
 ]

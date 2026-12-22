@@ -1,0 +1,9 @@
+; Plays to a good moment for the directory's picture.
+30 port1 +a
+32 port1 -a
+50 port1 +a
+52 port1 -a
+60 port1 +right
+70 port1 -right
+70 port1 +up
+100 port1 +a
