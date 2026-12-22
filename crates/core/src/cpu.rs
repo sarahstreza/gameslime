@@ -3,7 +3,7 @@
 use crate::alu::{self, Flags, Shift};
 use crate::isa::{self, Args};
 use crate::machine::{Machine, Sleep};
-use crate::memory::SPRITES;
+use crate::memory::{RAM_START, SPRITES};
 use crate::stop::Stop;
 
 /// Bits of the flags byte that an interrupt pushes.
@@ -21,25 +21,42 @@ const SHIFTS: [Shift; 5] = [Shift::Shl, Shift::Shr, Shift::Sar, Shift::Rol, Shif
 
 impl Machine {
     /// The four bytes at `PC`. Those past an instruction's end may be anything.
+    #[inline]
     pub(crate) fn instruction_bytes(&self) -> Result<[u8; 4], Stop> {
+        let pc = self.cpu.pc;
+        let offset = usize::from(pc & 0x3FFF);
+        let memory = match pc {
+            0..0x4000 => &self.cart.bank(0)[offset..],
+            0x4000..RAM_START => &self.cart.bank(self.cpu.bank)[offset..],
+            RAM_START..SPRITES => &self.ram[usize::from(pc - RAM_START)..usize::from(SPRITES - RAM_START)],
+            SPRITES.. => return Err(Stop::RanOutsideCode(pc)),
+        };
+        match memory.first_chunk() {
+            Some(bytes) => Ok(*bytes),
+            None => self.bytes_across_a_boundary(),
+        }
+    }
+
+    /// The rare case where fewer than four bytes are left in the current part of memory.
+    #[cold]
+    fn bytes_across_a_boundary(&self) -> Result<[u8; 4], Stop> {
         let mut bytes = [0; 4];
-        for (address, byte) in (u32::from(self.cpu.pc)..).zip(&mut bytes) {
-            if address < u32::from(SPRITES) {
-                *byte = self.peek(address as u16).expect("below the registers");
-            }
+        for (address, byte) in (self.cpu.pc..SPRITES).zip(&mut bytes) {
+            *byte = self.peek(address).expect("below the registers");
         }
         // Only the bytes the instruction really has must be in code memory.
         let size = isa::lookup(bytes[0]).map_or(1, isa::Op::size);
-        let last = u32::from(self.cpu.pc) + u32::from(size) - 1;
-        if last < u32::from(SPRITES) { Ok(bytes) } else { Err(Stop::RanOutsideCode(last as u16)) }
+        let last = self.cpu.pc + u16::from(size) - 1;
+        if last < SPRITES { Ok(bytes) } else { Err(Stop::RanOutsideCode(last)) }
     }
 
     /// Run the instruction at `PC` and return its cost in cycles.
+    #[inline]
     pub(crate) fn execute(&mut self) -> Result<u64, Stop> {
-        let (op, args) = isa::decode(self.instruction_bytes()?)?;
-        self.cpu.pc += u16::from(op.size());
-        self.run(op.code, args)?;
-        Ok(op.cycles().into())
+        let instruction = isa::decode(self.instruction_bytes()?)?;
+        self.cpu.pc += u16::from(instruction.size);
+        self.run(instruction.op.code, instruction.args)?;
+        Ok(instruction.cycles.into())
     }
 
     fn w(&self, pair: u8) -> u16 {
