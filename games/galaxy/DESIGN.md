@@ -13,11 +13,9 @@ Played mostly straight, with a little whimsy. The people are slimes, and nobody 
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | Flight, combat, warping, the galaxy, landing, saving | Built |
-| 2 | Trading, buying ships, upgrades, looting | Next |
-| 3 | Jobs, reputation, hostile patrols, bribes | |
+| 2 | Trading, buying ships, upgrades, looting | Built |
+| 3 | Jobs, reputation, hostile patrols, bribes | Next |
 | 4 | Three quest lines, music, balancing | |
-
-Until stage 2, a port repairs, refuels and reloads for free, and credits only add up.
 
 ## Factions
 
@@ -43,13 +41,21 @@ Independent systems sit between them. The Accord and the Unset are at war. The B
 - **Warping within a system** is free, and refused while an enemy is near.
 - **Fuel refills very slowly by itself**, so nobody can be stranded.
 
+## Money
+
+- **Prices** have a base for each good, a usual level for each system and a daily drift. The usual levels are in [`goods.asm`](goods.asm). A round trip between neighbors should earn a new pilot a few hundred credits, and several times that with each larger hauler. The best routes touch Skimmer space.
+- **A day passes** with each jump between systems. Prices then wander and settle back toward usual. News pushes one price hard, and the port's menu reports it.
+- **The player's own trades** move a price by a step every four tons. Selling back at once never gains anything.
+- **Comparing prices** works only for neighbors that the player has visited, so exploring pays.
+- **The Accord forbids ferment.** Its ports do not trade it. Being caught with it comes in stage 3.
+- **Ships and parts.** Every hull has space for parts, and large hulls are not better at everything. Not every port has a workshop or a shipyard. Parts sell back at half price. A ship trades in for three quarters of its price, and its parts for half.
+- **The dock** charges for fuel, armor and missiles, and does as much as the player can pay for. It patches armor up to half for free, so nobody is stuck with a wreck.
+- **Wrecks** often leave a jar of goods. It is lost after 25 seconds.
+- **Saving** happens at landing, on leaving a shop and at takeoff. When a ship is lost, the player returns to the last place they landed, as they were then. A pilot with one life is erased instead.
+
+Saves from stage 1 still work. `load_pilot` in [`pilot.asm`](pilot.asm) brings old versions up to date.
+
 ## Planned rules
-
-**Trade.** Six goods. Each system has a usual price for each, which drifts daily. The player's own trades push it, and news moves it sharply. A day passes with each warp between systems.
-
-**Ships.** Six to buy, trading speed, cargo, armor and upgrade space. Upgrades share limited space: weapons, shields, engine, cargo pods, fuel tanks and a scanner. Parts sell back at a loss.
-
-**Death.** The player returns to the last place they landed, as they were then. A pilot with one life is erased instead.
 
 **Quests.** Six missions for each major faction. The first two are open to everyone. The third commits the player and closes the rival lines. Each line has an ending, and play continues after it.
 

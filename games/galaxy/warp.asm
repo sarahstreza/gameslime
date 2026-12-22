@@ -217,6 +217,7 @@ arrive_in_system:
         ldw  w0, [pilot + PILOT_DAY]
         addw w0, #1
         stw  [pilot + PILOT_DAY], w0
+        callf pass_day
         ld   r0, [course_next]
         st   [pilot + PILOT_SYSTEM], r0
         callf load_system
@@ -311,7 +312,17 @@ land_or_choose:
         call set_engine
         mov  r0, #SOUND_LAND
         call play_sound
-        call refill
+; The dock patches the worst of the armor for free, so that nobody is stuck with a wreck.
+        ld   r0, [ships + SHIP_MISSILES]
+        st   [pilot + PILOT_MISSILES], r0
+        ld   r0, [ships + SHIP_ARMOR]
+        ld   r1, [own + STAT_ARMOR]
+        shr  r1, #1
+        cmp  r0, r1
+        jgeu @sound_enough
+        mov  r0, r1
+@sound_enough:
+        st   [pilot + PILOT_ARMOR], r0
         call save_pilot
         mov  r0, #MODE_LANDED
         jmp  set_mode

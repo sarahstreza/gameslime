@@ -1,6 +1,7 @@
 ; The galaxy: every system and place, with their names and descriptions.
 ;
-; To add a place, add it to PLACES in scripts/draw-galaxy.mjs too, at the same position.
+; To add a place, add it to PLACES in scripts/draw-galaxy.mjs and to the tables in port.asm too, at
+; the same position. A new system also needs a row in goods.asm.
 
 .far start_atlas:                     ; copy the systems to where every bank can read them
         movw w0, #systems
@@ -114,7 +115,7 @@ places:
 @name_9:     .byte "Blancmange", 0
 @about_9:    .byte "A soft pink world of retired officers. The lawns are level, and noise is by appointment.", 0
 @name_10:    .byte "Skin Yard", 0
-@about_10:   .byte "Accord hulls are laid down here and left to form a skin. Visitors may look, from behind the line.", 0
+@about_10:   .byte "Accord hulls are laid down here and left to form a skin. Buyers may look, from behind the line.", 0
 @name_11:    .byte "Set Point", 0
 @about_11:   .byte "The last Accord post before free space. Every ship is measured. Anything that wobbles is written down.", 0
 @name_12:    .byte "Meniscus", 0

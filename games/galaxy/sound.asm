@@ -18,6 +18,9 @@ SOUND_OK      = 11
 SOUND_LAND    = 12
 SOUND_ALERT   = 13
 SOUND_HEAVY   = 14
+SOUND_JAR     = 15
+SOUND_BUY     = 16
+SOUND_SELL    = 17
 
 ; Channel, wave, pitch, pulse, attack, decay, sustain, release, volume, change in pitch each frame,
 ; and frames until it is released.
@@ -46,6 +49,9 @@ sounds:
         sound 5, WAVE_TRIANGLE, NOTE_C6, 0, 0, 40, 0, 1, 130, -90, 42             ; land
         sound 5, WAVE_PULSE, NOTE_A5, 32, 0, 24, 0, 1, 60, -40, 25                ; alert
         sound 1, WAVE_PULSE, NOTE_G4, 90, 0, 14, 0, 1, 70, -330, 15               ; heavy
+        sound 5, WAVE_TRIANGLE, NOTE_E5, 0, 0, 22, 0, 1, 130, 160, 23             ; jar
+        sound 5, WAVE_PULSE, NOTE_G5, 64, 0, 6, 0, 1, 50, 60, 7                   ; buy
+        sound 5, WAVE_PULSE, NOTE_C6, 64, 0, 8, 0, 1, 50, 90, 9                   ; sell
 
         .var slides, 6 * 4            ; for each channel: change in pitch, frames left, unused
         .var engine_on, 1

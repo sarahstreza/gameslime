@@ -77,6 +77,10 @@ KEY_BACK      = KEY + 21
         .var steer, 1                 ; actions held now
         .var orders, 1                ; actions whose buttons have just gone down
         .var menu, 1
+        .var menu_repeat, 1           ; the same as `menu`, plus arrows that repeat while held
+        .var repeat_timer, 1          ; frames until they do
+REPEAT_DELAY  = 18
+REPEAT_FRAMES = 3
 
 ; Read the pad into `steer`, `orders` and `menu`.
 read_controls:
@@ -92,7 +96,26 @@ read_controls:
         movw w1, #controls + 32
         call find_actions
         st   [menu], r0
+
+; Holding an arrow repeats it, for buying many things.
+        push r0
+        ldw  w0, [PORT1_HELD]
+        movw w1, #controls + 32
+        call find_actions
+        pop  r1
+        and  r0, #MENU_UP | MENU_DOWN | MENU_LEFT | MENU_RIGHT
+        jeq  @released
+        ld   r2, [repeat_timer]
+        sub  r2, #1
+        jne  @wait
+        or   r1, r0
+        mov  r2, #REPEAT_FRAMES
+@wait:  st   [repeat_timer], r2
+        st   [menu_repeat], r1
         ret
+@released:
+        mov  r2, #REPEAT_DELAY
+        jmp  @wait
 
 ; In: w0 = buttons, w1 = 8 entries of `controls`. Out: r0 = a bit for each entry with a button in w0.
 find_actions:

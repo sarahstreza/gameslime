@@ -5,6 +5,7 @@
 TEXT          = $4000                 ; the buffer in video RAM, 128x128
 TEXT_WIDTH    = 128
 LINE_HEIGHT   = 8
+ARROW_RIGHT   = 129                   ; a letter of the font
 
 INK_WHITE     = 0                     ; the order of the font assets
 INK_GRAY      = 1
@@ -86,6 +87,8 @@ start_text:
         ret
 
 clear_text:
+        mov  r0, #NO_ROW
+        st   [chosen_row], r0
         fill_bytes 0, TEXT_WIDTH * 128, to=video(TEXT)
         ret
 
@@ -171,6 +174,89 @@ letter_width:
         addw w0, #glyph_widths
         ld   r0, [w0]
         ret
+
+; Move the cursor. In: r0 = column of pixels, r2 = row of pixels.
+set_cursor:
+        mov  r3, r2                   ; w1 = the row x 128
+        mov  r2, #0
+        shrw w1, #1
+        ext  w0, r0
+        addw w0, w1
+        addw w0, #TEXT
+        stw  [cursor], w0
+        ret
+
+; Print a number that ends at a column. In: w0 = number, r2 = row, r3 = column.
+print_number_right:
+        stw  [digits], w0
+        movw w0, #0
+        stw  [digits + 2], w0
+        movw w0, #digits
+; Continue into print_long_right.
+
+; The same for a 32-bit number. In: w0 = its address.
+print_long_right:
+        pushw w1
+        call write_long
+        popw w1
+; Continue into print_right.
+
+; Print a text that ends at a column. In: w0 = text, r2 = row, r3 = column.
+print_right:
+        pushw w0
+        pushw w1
+        call text_width
+        popw w1
+        sub  r3, r0
+        mov  r0, r3
+        call set_cursor
+        popw w0
+        jmp  print
+
+; Clear a row of text, but for the 10 pixels at its left. In: r2 = row of pixels.
+clear_row:
+        mov  r0, #118
+        push r0
+        mov  r0, #10
+        jmp  clear_part
+
+; Clear the 8 pixels at the left of a row, where lists show which line is chosen. In: r2.
+clear_choice:
+        mov  r0, #8
+        push r0
+        mov  r0, #2
+clear_part:                           ; r0 = first column, r2 = row, and the width on the stack
+        call set_cursor
+        stw  [box_record + COPY_TO], w0
+        pop  r0
+        ext  w0, r0
+        stw  [box_record + COPY_COUNT], w0
+        movw w0, #LINE_HEIGHT
+        stw  [box_record + COPY_ROWS], w0
+        mov  r0, #0
+        st   [box_record + COPY_ID], r0
+        movw w0, #box_record
+        stw  [COPY], w0
+        ret
+
+        .var chosen_row, 1            ; where show_choice last drew, or NO_ROW since the text was cleared
+NO_ROW        = 255
+
+; Point at a line of a list, instead of at another one. In: r0 = its row of pixels.
+show_choice:
+        push r0
+        ld   r2, [chosen_row]
+        cmp  r2, #NO_ROW
+        jeq  @first
+        call clear_choice
+@first: pop  r2
+        st   [chosen_row], r2
+        mov  r0, #4
+        call set_cursor
+        mov  r0, #INK_LIME
+        st   [ink], r0
+        mov  r0, #ARROW_RIGHT
+        jmp  print_char
 
 ; Print a text in the middle of the screen. In: w0 = text, r2 = row of pixels.
 print_middle:
@@ -375,6 +461,13 @@ MESSAGE_FRAMES = 150
 @text:  .byte \text, 0
 @end:
         .endm
+
+; Forget the message, so that it is not shown in flight.
+clear_message:
+        mov  r0, #0
+        st   [message], r0
+        st   [message_timer], r0
+        ret
 
 start_message:
         movw w0, #message

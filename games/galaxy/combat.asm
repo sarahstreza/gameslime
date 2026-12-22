@@ -513,7 +513,10 @@ destroy_ship:
         cmpw w0, #ships
         jne  @gone
         call reward_player
-@gone:  mov  r0, #0
+@gone:  cmpw w2, #ships
+        jeq  @empty
+        call drop_jar
+@empty: mov  r0, #0
         st   [w2+SHIP_HULL], r0
         popw w3
         ret
