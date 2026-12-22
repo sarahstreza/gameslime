@@ -50,7 +50,7 @@ Three more memories are **outside** this address space. Loads and stores cannot 
 | Audio RAM | 64 KB | PCM samples and custom waveforms |
 | Save RAM | 8 KB | Data that outlives the session |
 
-Each has its own addresses, starting at `$0000`, and no fixed layout: the game decides what goes where. The video unit (GPU) and the sound processing unit (SPU) wrap from `$FFFF` to `$0000` when reading.
+Each has its own addresses, starting at `$0000`, and no fixed layout: the game decides what goes where. The video unit is the GPU, and the sound processing unit is the SPU.
 
 ## ROM banks
 
@@ -120,7 +120,7 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 |---|---|---|---|
 | 1 | `tiles` | One 8×8 tile, 64 bytes | None |
 | 2 | `sprites` | One image: 16, 64, 256 or 1,024 bytes | Size (1 byte): 0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32 |
-| 3 | `palette` | One color, 4 bytes: red, green, blue, 0 | None |
+| 3 | `palette` | One color, 4 bytes: red, green, blue, ignored | None |
 | 4 | `tilemap` | One tile entry, 2 bytes | Width (2), height (2), in tiles |
 | 5 | `pcm` | One signed 8-bit sample | Rate in Hz (2), loop point in samples (2), `$FFFF` for no loop |
 | 6 | `data` | One byte | None |
@@ -233,7 +233,7 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 
 ## Video: 128×128, 60 frames per second
 
-- **One byte is one pixel** everywhere: a palette index. A stored 0 is transparent. The palette holds 256 RGB colors, 4 bytes each (red, green, blue, 0), and starts as the xterm 256-color set.
+- **One byte is one pixel** everywhere: a palette index. A stored 0 is transparent. The palette holds 256 RGB colors, 4 bytes each (red, green, blue, and one that is ignored), and starts as the xterm 256-color set.
 - **Backdrop:** palette entry 0 is the color shown wherever no layer or sprite draws. It is black at reset.
 - **Color offset:** layers, tile entries and sprites can add an offset to every nonzero pixel, wrapping at 256, to reuse art in other colors. Transparency is decided before the offset.
 - **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 map of 8×8 tiles that wraps at its edges, 2 KB in size. *Pixels:* a buffer of any size up to 128×128, stored row by row at any video RAM address and transparent outside its edges. A full-screen buffer takes 16 KB, a quarter of video RAM.
@@ -315,8 +315,8 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 | +2 | 2 | `SCROLL_X` | Signed: which column of the layer is at the left of the screen |
 | +4 | 2 | `SCROLL_Y` | Signed: which row of the layer is at the top of the screen |
 | +6 | 2 | `ADDRESS` | Video RAM address of the map or buffer |
-| +8 | 1 | `WIDTH` | Pixel buffers only: 1–128. Other values draw nothing |
-| +9 | 1 | `HEIGHT` | Pixel buffers only: 1–128. Other values draw nothing |
+| +8 | 1 | `WIDTH` | Pixel buffers only: 1–128 |
+| +9 | 1 | `HEIGHT` | Pixel buffers only: 1–128 |
 
 **Controller port**
 
@@ -338,7 +338,7 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 |---|---|---|---|
 | +0 | 1 | `GATE` | Writing 1 starts the note from its attack; writing 0 starts its release |
 | +1 | 1 | `WAVE` | 0 = pulse, 1 = triangle, 2 = saw, 3 = sine, 4 = noise, 5 = custom |
-| +2 | 2 | `PITCH` | High byte: MIDI note. Low byte: 1/256 semitones |
+| +2 | 2 | `PITCH` | High byte: MIDI note, 0–127. Low byte: 1/256 semitones |
 | +4 | 1 | `PULSE` | Pulse width in 1/256ths; 128 is a square wave |
 | +5 | 1 | `ATTACK` | Frames to rise to full level; 0 is instant |
 | +6 | 1 | `DECAY` | Frames to fall to the sustain level |
@@ -364,17 +364,37 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 
 ## When the machine stops
 
-Mistakes stop the machine at once instead of corrupting the game. These are:
+**Anything this specification does not define stops the machine at once**, instead of guessing or corrupting the game. No program can come to depend on an accident.
 
-- An illegal opcode, or running code at `$F000` or above
-- A write to ROM, an unmapped register or a read-only register
-- A read from an unmapped or write-only register
+**CPU**
+- An illegal opcode, register number or shift count
+- Dividing by 0, or a signed quotient that does not fit
+- Running code at `$F000` or above, or an address that passes `$FFFF`
 - A `callf` to a missing bank or an address outside `$4000–$7FFF`
 - A stack that grows past the bottom of work RAM, or a pop from an empty stack
-- An out-of-range copy or an invalid copy record
 - `wait` with no interrupt able to happen, or an interrupt whose vector is 0
-- Starting a PCM channel whose samples run past the end of audio RAM, whose loop point is past its last sample, or whose rate is out of range
 - `brk`, on purpose
+
+**Memory and registers**
+- A write to ROM, an unmapped register or a read-only register
+- A read from an unmapped or write-only register
+- Writing a value the register's table does not list, such as `MODE` 3 or `LINE_TARGET` 200
+
+**Copier**
+- An out-of-range copy or an invalid record
+
+**Video**, checked at the start of each visible line for every layer and sprite that is on
+- A map, buffer or image that runs past the end of video RAM
+- A pixel buffer whose width or height is not 1–128
+- A sprite with `ATTR` bit 7 set
+
+**Sound**
+- Starting a PCM channel whose samples run past the end of audio RAM, whose loop point is past its last sample, or whose rate is out of range
+- A custom wave that runs past the end of audio RAM while its channel is sounding
+
+These are defined, so they do **not** stop it: arithmetic that wraps, reading RAM never written (it is 0), sprites partly or fully off screen, tile maps scrolled past their edge, and color offsets that wrap.
+
+A cartridge with an invalid header, asset directory or control layout does not start, and the report says why.
 
 The report gives the reason, the address and bank, the instruction, the source line, the registers and the last few calls. The web page shows it on screen. The headless runner prints it, still writes every output it was asked for, and exits with an error code.
 
