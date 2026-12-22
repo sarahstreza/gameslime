@@ -24,6 +24,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 - [Hardware](docs/SPEC.md)
 - [CPU instructions](docs/ISA.md)
 - [Assembler](docs/ASM.md)
+- [Slime Maker](docs/MAKER.md), for making games without assembly
 
 ## Make a game
 
@@ -35,6 +36,12 @@ cargo run -p slime-cli -- run games/hop.slime --frames 60 --png hop.png --wav ho
 ```
 
 The first command builds the cartridge. The second plays it without a browser, and saves the last picture and the sound.
+
+Without assembly, start from [`games/meadow.maker`](games/meadow.maker), a small platformer with short scripts. `make` builds it, and `run` plays it as above:
+
+```sh
+cargo run -p slime-cli -- make games/meadow.maker
+```
 
 To put a game on the page, add it to [`games/directory.json`](games/directory.json), with scripted input for its picture in `games/pictures`.
 

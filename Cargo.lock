@@ -103,6 +103,7 @@ dependencies = [
  "png",
  "slime-asm",
  "slime-core",
+ "slime-maker",
 ]
 
 [[package]]
@@ -120,6 +121,14 @@ dependencies = [
 name = "slime-hashes"
 version = "0.1.0"
 dependencies = [
+ "slime-core",
+]
+
+[[package]]
+name = "slime-maker"
+version = "0.1.0"
+dependencies = [
+ "slime-asm",
  "slime-core",
 ]
 

@@ -1,0 +1,468 @@
+slime maker 1
+
+game
+  title Slime Meadow
+  id meadow
+  start Meadow
+  variable coins = 0
+  variable lives = 3
+
+object Player
+  image SlimeStand
+  behavior platformer speed=1.25 jump=3.25 gravity=0.17
+  script
+    on start
+      show_score()
+
+    on update
+      if pressed(A) and on_ground
+        play(Jump)
+      if not on_ground
+        image = SlimeJump
+      else if held(Left) or held(Right)
+        image = SlimeWalk
+      else
+        image = SlimeStand
+
+    # Coins are tiles, so `remove` clears the one that was touched.
+    on touch Coin
+      coins += 1
+      play(Ding)
+      remove(other)
+      show_score()
+
+    on touch Spikes
+      hurt()
+
+    # Landing on a beetle squashes it. Touching it any other way hurts.
+    on touch Beetle
+      if speed_y > 0 and y < other.y
+        spawn(Puff, other.x, other.y)
+        remove(other)
+        speed_y = -2.5
+        play(Squash)
+      else
+        hurt()
+
+    # Falling into a gap leaves the room.
+    on leave
+      hurt()
+
+    to hurt
+      lives -= 1
+      play(Ouch)
+      if lives == 0
+        restart()
+      else
+        go(room)
+
+    to show_score
+      write(0, 0, "COINS ", coins)
+      write(9, 0, "LIVES ", lives)
+
+object Beetle
+  image Beetle
+  behavior patrol speed=0.4
+
+object Puff
+  image Puff
+  script
+    on update
+      if finished
+        remove(self)
+
+
+object Lift
+  image Lift
+  behavior solid
+  variable range = 24
+  script
+    on start
+      top = y - range
+      bottom = y
+      speed_y = -0.5
+
+    on update
+      if y <= top
+        speed_y = 0.5
+      if y >= bottom
+        speed_y = -0.5
+
+object Door
+  image Door
+  depth behind
+  variable leads_to = Meadow
+  script
+    on update
+      if touching(Player) and pressed(Up)
+        play(Ding)
+        go(leads_to)
+
+room Meadow
+  background 117
+  follow Player
+  tiles g=Grass d=Dirt ==Ledge o=Coin f=Flower
+  map
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    ................................................
+    .............oo...........................o.....
+    ............====..o......................===....
+    .......oo........o.o.............oo.............
+    ......====......................====............
+    ................................................
+    ...f..................ff..ggg.f............ff...
+    ggggggggggggggggg...ggggggdddggggggggggggggggggg
+    ddddddddddddddddd...dddddddddddddddddddddddddddd
+    ddddddddddddddddd...dddddddddddddddddddddddddddd
+  place Door 360 88 leads_to=Cave
+  place Player 16 88
+  place Beetle 176 96
+  place Beetle 280 96
+  place Lift 304 88 range=32
+
+room Cave
+  background 17
+  follow Player
+  tiles s=Stone ^=Spikes ==Ledge o=Coin
+  map
+    ssssssssssssssss
+    ssssssssssssssss
+    s..............s
+    s..............s
+    s..............s
+    s..............s
+    s..............s
+    s..............s
+    s........ooo...s
+    s........===...s
+    s..............s
+    s..==..........s
+    s..............s
+    s....^^^.......s
+    ssssssssssssssss
+    ssssssssssssssss
+  place Door 104 96
+  place Player 16 96
+
+tile Grass
+  type solid
+  colors g=76 G=34 d=94 D=58
+  picture
+    gggGgggg
+    GgggggGg
+    gGgGgggG
+    GGgGGgGG
+    dGGdGGdG
+    dddddddd
+    ddDddddd
+    ddddddDd
+
+tile Dirt
+  type solid
+  colors d=94 D=58
+  picture
+    dddddDdd
+    dDdddddd
+    dddddddd
+    ddddddDd
+    dddDdddd
+    dddddddd
+    ddDddddd
+    dddddddD
+
+tile Stone
+  type solid
+  colors s=60 S=59 l=103
+  picture
+    lllllllS
+    lssssssS
+    lssssssS
+    lssssssS
+    lssssssS
+    lssssssS
+    lssssssS
+    SSSSSSSS
+
+
+tile Ledge
+  type platform
+  colors w=180 W=137 d=94
+  picture
+    wwwwwwww
+    WWWWWWWW
+    dddddddd
+    .d....d.
+    ........
+    ........
+    ........
+    ........
+
+tile Coin
+  colors y=220 w=230 o=178
+  picture
+    ........
+    ..yyyy..
+    .ywyyyo.
+    .ywyyyo.
+    .ywyyyo.
+    .yyyyyo.
+    ..oooo..
+    ........
+
+tile Flower
+  colors r=211 y=227 g=28
+  picture
+    ........
+    ..rrr...
+    .rryrr..
+    ..rrr...
+    ...g....
+    ...g.g..
+    ...gg...
+    ...g....
+
+tile Spikes
+  colors w=255 g=145
+  picture
+    ........
+    ........
+    ...w....
+    ...w...w
+    ..wg..wg
+    ..wg..wg
+    .wwggwwg
+    wwwggwwg
+
+image SlimeStand
+  size 16
+  speed 24
+  colors g=77 l=157 d=28 k=16
+  picture
+    ................
+    ................
+    ................
+    .....gggggg.....
+    ...gggggggggg...
+    ..ggllgggggggg..
+    ..gllggggggggg..
+    .ggllggggkggkgg.
+    .ggggggggkggkgg.
+    .ggggggggkggkgg.
+    gggggggggggggggg
+    ggggggggggkkgggg
+    gggggggggggggggg
+    gggggggggggggggg
+    dggggggggggggggd
+    .dddddddddddddd.
+  picture
+    ................
+    ................
+    ................
+    ................
+    .....gggggg.....
+    ...gggggggggg...
+    ..gllggggggggg..
+    .ggllggggggggggg
+    .ggggggggkggkgg.
+    .ggggggggkggkgg.
+    gggggggggkggkggg
+    gggggggggggggggg
+    ggggggggggkkgggg
+    gggggggggggggggg
+    dggggggggggggggd
+    .dddddddddddddd.
+
+image SlimeWalk
+  size 16
+  speed 6
+  colors g=77 l=157 d=28 k=16
+  picture
+    ................
+    ................
+    ................
+    ......gggggg....
+    ....gggggggggg..
+    ...gllgggggggg..
+    ..gllgggggggggg.
+    .ggllgggggkggkg.
+    .gggggggggkggkg.
+    .gggggggggkggkg.
+    gggggggggggggggg
+    gggggggggggkkggg
+    gggggggggggggggg
+    gggggggggggggggg
+    ddggggggggggggd.
+    ..ddddddddddddd.
+  picture
+    ................
+    ................
+    ................
+    ................
+    ................
+    ....gggggggg....
+    ..gggggggggggg..
+    .ggllggggggggggg
+    .gllgggggkggkggg
+    gggggggggkggkggg
+    gggggggggkggkggg
+    gggggggggggggggg
+    ggggggggggkkgggg
+    gggggggggggggggg
+    dggggggggggggggd
+    .dddddddddddddd.
+
+image SlimeJump
+  size 16
+  colors g=77 l=157 d=28 k=16
+  picture
+    ................
+    .....gggggg.....
+    ....gggggggg....
+    ...gllggggggg...
+    ...gllggkggkg...
+    ..ggggggkggkgg..
+    ..ggggggkggkgg..
+    ..gggggggggggg..
+    ..gggggggkkggg..
+    ..gggggggkkggg..
+    ..gggggggggggg..
+    ..gggggggggggg..
+    ...gggggggggg...
+    ...dggggggggd...
+    ....dddddddd....
+    ................
+
+image Beetle
+  size 8
+  speed 10
+  colors r=160 d=88 k=16 w=255
+  picture
+    ........
+    ........
+    ..rrrr..
+    .rrkrrk.
+    rrrrrrkw
+    rrkrrrkk
+    dddddddd
+    .k.k..k.
+  picture
+    ........
+    ........
+    ..rrrr..
+    .rrkrrk.
+    rrrrrrkw
+    rrkrrrkk
+    dddddddd
+    ..k..k.k
+
+image Puff
+  size 8
+  speed 4
+  colors w=255 g=250
+  picture
+    ........
+    ........
+    ..w..w..
+    ...ww...
+    ...ww...
+    ..w..w..
+    ........
+    ........
+  picture
+    ........
+    .w....w.
+    ..w..w..
+    ........
+    ........
+    ..w..w..
+    .w....w.
+    ........
+  picture
+    g......g
+    ........
+    ........
+    ........
+    ........
+    ........
+    ........
+    g......g
+
+image Lift
+  size 16
+  colors w=180 W=137 d=94 c=244
+  picture
+    wwwwwwwwwwwwwwww
+    WWWWWWWWWWWWWWWW
+    dddddddddddddddd
+    .c............c.
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+    ................
+
+image Door
+  size 16
+  colors w=137 d=94 y=220 k=16
+  picture
+    ....wwwwwwww....
+    ..wwddddddddww..
+    ..wddddddddddw..
+    .wddddkkkkddddw.
+    .wdddkkkkkkdddw.
+    .wdddkkkkkkdddw.
+    .wdddkkkkkkdddw.
+    .wdddkkkkkkdddw.
+    .wdddddddddddyw.
+    .wddddddddddyyw.
+    .wddddddddddddw.
+    .wddddddddddddw.
+    .wddddddddddddw.
+    .wddddddddddddw.
+    .wddddddddddddw.
+    .wddddddddddddw.
+
+sound Jump
+  wave pulse
+  pulse 64
+  note C4
+  slide 0.5
+  decay 24
+  length 24
+  volume 120
+
+sound Ding
+  wave triangle
+  note B5
+  slide 0
+  decay 18
+  length 18
+  volume 200
+
+sound Squash
+  wave noise
+  note C6
+  slide -1.5
+  decay 12
+  length 12
+  volume 160
+
+sound Ouch
+  wave saw
+  note G4
+  slide -0.75
+  decay 30
+  length 30
+  volume 140
