@@ -56,6 +56,7 @@ struct Room {
     top: usize,
     width: usize,
     height: usize,
+    area: String,
     /// The rest of its `room` line.
     items: Vec<String>,
     rows: Vec<Vec<char>>,
@@ -75,6 +76,7 @@ fn rooms() -> BTreeMap<String, Room> {
             top: number(1),
             width: number(2),
             height: number(3),
+            area: fields[4].to_string(),
             items: fields[6..].iter().filter_map(|field| Some(field.split_once("item_")?.1[2..].into())).collect(),
             rows: rows.map(|row| row.chars().collect()).collect(),
         };
@@ -115,6 +117,34 @@ fn every_opening_leads_to_another() {
                 continue;
             }
             assert!(other.is_some_and(|other| open(other.1)), "{name} opens at {x}, {y} onto {other:?}");
+        }
+    }
+}
+
+/// A plain jump rises a little over 3 blocks, and the drain is explored before anything better is
+/// found. So each of its ledges needs a step within 3 blocks below it, unless it holds a hidden item.
+#[test]
+fn the_drain_can_be_climbed_with_plain_jumps() {
+    for (name, room) in rooms().into_iter().filter(|(_, room)| room.area == "DRAIN") {
+        // Each ledge is a row and its first and last column.
+        let mut ledges: Vec<(usize, usize, usize)> = Vec::new();
+        for y in 1..room.rows.len() {
+            for x in 0..room.width * 16 {
+                let stands = "#=b".contains(room.rows[y][x]) && !"#b".contains(room.rows[y - 1][x]);
+                match ledges.last_mut() {
+                    Some(last) if stands && *last == (y, last.1, x.wrapping_sub(1)) => last.2 = x,
+                    _ if stands => ledges.push((y, x, x)),
+                    _ => {}
+                }
+            }
+        }
+        for &(y, first, last) in &ledges {
+            let holds_item = room.rows[y - 1][first..=last].iter().any(|block| "12".contains(*block));
+            let lowest = room.rows.len() - 2;
+            let step = ledges
+                .iter()
+                .any(|&(y2, first2, last2)| y2 > y && y2 <= y + 3 && first2 <= last + 6 && last2 + 6 >= first);
+            assert!(step || holds_item || y >= lowest, "{name}: nothing is under the ledge at {first}, {y}");
         }
     }
 }

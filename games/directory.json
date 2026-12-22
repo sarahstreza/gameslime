@@ -30,6 +30,6 @@
       ["◀ ▶", "Move"], ["A", "Jump"], ["B", "Spit"], ["▲ ▼", "Aim"], ["▼", "Squish"], ["X", "Bombs"],
       ["START", "Map"], ["SELECT", "Music"]
     ],
-    "pictureFrame": 3800
+    "pictureFrame": 3700
   }
 ]
