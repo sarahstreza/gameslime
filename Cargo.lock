@@ -124,6 +124,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "slime-maker"
+version = "0.1.0"
+dependencies = [
+ "slime-asm",
+ "slime-core",
+]
+
+[[package]]
 name = "slime-web"
 version = "0.1.0"
 dependencies = [
