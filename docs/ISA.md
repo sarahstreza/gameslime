@@ -1,6 +1,6 @@
 # gameslime CPU reference
 
-Status: **draft for review**. Nothing here is built yet. Once the CPU exists, this page's tables will be generated from the same Rust instruction table that drives the CPU, the assembler and the tests.
+Status: **approved**. The CPU is being built. This page's tables will be generated from the same Rust instruction table that drives the CPU, the assembler and the tests.
 
 This page covers every instruction: 95 opcodes. Memory, video, sound and controllers are in [SPEC.md](SPEC.md).
 
@@ -201,10 +201,10 @@ Flags describe the 16-bit result. The shift count is 0–15. A larger count stop
 | `$A0` | `jmp addr` | `lo` `hi` | 3 | – | Go to addr | `jmp $0123` | `A0 23 01` |
 | `$A1` | `jmp wP` | `0P` | 2 | – | Go to the address in wP | `jmp w1` | `A1 01` |
 | `$A2` | `call addr` | `lo` `hi` | 5 | – | Push the return address, go to addr | `call $0123` | `A2 23 01` |
-| `$A3` | `call wP` | `0P` | 4 | – | Push the return address, go to the address in wP | `call w1` | `A3 01` |
+| `$A3` | `call wP` | `0P` | 4 | – | Push the return address, go to the address in wP | `call w2` | `A3 02` |
 | `$A4` | `ret` | – | 3 | – | Pop the return address and go there | `ret` | `A4` |
 | `$A5` | `callf addr` | `bank` `lo` `hi` | 7 | – | Push the return address, push the bank, show the new bank, go to addr | `callf 2:$4123` | `A5 02 23 41` |
-| `$A6` | `callf rB, wP` | `BP` | 5 | – | The same, with the bank in rB and the address in wP | `callf r2, w0` | `A6 20` |
+| `$A6` | `callf rB, wP` | `BP` | 5 | – | The same, with the bank in rB and the address in wP | `callf r6, w2` | `A6 62` |
 | `$A7` | `retf` | – | 4 | – | Pop the bank and show it, pop the return address and go there | `retf` | `A7` |
 | `$A8` | `reti` | – | 4 | All restored | Pop the flags, pop the return address and go there | `reti` | `A8` |
 
@@ -265,48 +265,125 @@ In the CPU itself, on top of the [full list](SPEC.md#when-the-machine-stops):
 - `popw`, `pop` or a return with too little on the stack, or a push that would reach the game's variables
 - `reti` when the pushed flags have bit 7 set, or bit 6 without bit 5
 
-## Common patterns
+## Calling convention
 
-**Read a table entry:** `r2 = table[r3]`
+Every routine follows these rules, so any routine can be called without reading its code.
+
+- **Arguments** go in `w0`, then `w1`. Byte arguments go in `r0`, `r1`, `r2`, `r3`, in that order.
+- **Results** come back the same way.
+- **A routine may change `w0`, `w1` and the flags.** Assume they are lost after any `call` or `callf`, apart from results.
+- **A routine preserves `w2` and `w3`.** If it uses them, it pushes them first and pops them before returning.
+- For more arguments, pass a pointer to them in work RAM.
+- For `call wP` and `callf rB, wP`, put the target in `w2` or `w3` and the bank in the other pair, leaving `w0` and `w1` for arguments.
+- **Interrupt handlers preserve every register they use**, `w0` and `w1` included. The built-in copy macros change nothing.
+- Start each routine with a comment that names its arguments and results.
 
 ```asm
-        ext  w0, r3
-        addw w0, #table
-        ld   r2, [w0]
+; Distance between two positions.
+; In: r0 = first, r1 = second. Out: r0 = distance.
+distance:
+        sub  r0, r1
+        jgeu @positive
+        neg  r0
+@positive:
+        ret
+
+; Total distance from one position to two others.
+; In: r0 = position, r2 = first target, r3 = second target. Out: r0 = total.
+total_distance:
+        pushw w2                      ; preserved, so save them before use
+        pushw w3
+        mov  r4, r0                   ; keep the position across the call
+        mov  r5, r3                   ; and the second target
+        mov  r1, r2
+        call distance
+        mov  r6, r0
+        mov  r0, r4
+        mov  r1, r5
+        call distance
+        add  r0, r6
+        popw w3
+        popw w2
+        ret
 ```
 
-**Repeat 10 times**
+## Common patterns
+
+The tables, routines and variables that an example uses are part of it, so each one assembles on its own.
+
+**Read a table entry**
 
 ```asm
-        mov  r0, #10
-again:  call draw_brick               ; must leave r0 alone
-        sub  r0, #1
-        jne  again
+; In: r0 = level. Out: r0 = its speed.
+level_speed:
+        ext  w0, r0
+        addw w0, #speeds
+        ld   r0, [w0]
+        ret
+speeds: .byte 1, 2, 3, 5
+```
+
+**Repeat 10 times:** count in `w2` or `w3`, which calls leave alone
+
+```asm
+draw_row:
+        pushw w2
+        mov  r4, #0
+@next:  mov  r0, r4                   ; column to draw
+        call draw_brick
+        add  r4, #1
+        cmp  r4, #10
+        jne  @next
+        popw w2
+        ret
+
+; In: r0 = column.
+draw_brick:
+        ret
 ```
 
 **Move by a fraction of a pixel:** keep the position in 1/256ths of a pixel
 
 ```asm
+        .var ball_x, 2
+        .var ball_speed_x, 2          ; may be negative
+
+move_ball:
         ldw  w0, [ball_x]
-        ldw  w1, [ball_speed_x]       ; may be negative
+        ldw  w1, [ball_speed_x]
         addw w0, w1
         stw  [ball_x], w0
         st   [SPRITE0_X], r1          ; r1 is the whole-pixel part
+        ret
 ```
 
-**Go to one of several routines:** `handlers` is a table of 2-byte addresses
+**Go to one of several routines**
 
 ```asm
-        ext  w0, r3
-        shlw w0, #1
-        addw w0, #handlers
+; In: r0 = state, 0-2.
+run_state:
+        ext  w0, r0
+        shlw w0, #1                   ; addresses are 2 bytes each
+        addw w0, #states
         ldw  w0, [w0]
-        jmp  w0
+        jmp  w0                       ; the chosen routine returns to our caller
+states: .word title_screen, playing, game_over
+
+title_screen:
+        ret
+playing:
+        ret
+game_over:
+        ret
 ```
 
-**Divide a signed byte:** `r0 = r2 ÷ r3`
+**Divide a signed byte**
 
 ```asm
-        exts w0, r2
-        divs w0, w0, r3               ; r0 is the low byte of the quotient
+; In: r0 = number, r1 = divisor. Out: r0 = quotient.
+divide_signed:
+        mov  r2, r1                   ; exts is about to overwrite r1
+        exts w0, r0
+        divs w0, w0, r2
+        ret
 ```
