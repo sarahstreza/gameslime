@@ -279,8 +279,14 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 | High, as in `PORT1_HELD_HI` | L | R | Start | Select | 0 | 0 | 0 | 0 |
 
 - The low byte is tested with `PAD_UP` to `PAD_Y`, and the high byte with `PAD_HI_L`, `PAD_HI_R`, `PAD_HI_START` and `PAD_HI_SELECT`.
-- **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block. The layout's exact format is still to be settled.
+- **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block. The layout's exact format will be settled after the first game.
 - Touch drives port 1. Bluetooth gamepads can take any port.
+
+## Phone page
+
+- Portrait: the screen on top, as large as fits, with the touch controls below it. A landscape layout can come later.
+- The game starts from a Play button, because phone browsers only allow sound after a tap.
+- The console always runs at 60 frames per second, whatever the phone's own refresh rate.
 
 ## Registers
 
@@ -469,3 +475,8 @@ try_left:
 move:   st   [SPRITE0_X], r1
         jmp  loop
 ```
+
+## Plan
+
+1. **First game:** a slime-themed Breakout, played with the standard pad. It comes with the CPU, the assembler and a test for every opcode.
+2. **Custom controls:** settle the layout format after that. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.
