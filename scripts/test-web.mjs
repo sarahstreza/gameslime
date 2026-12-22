@@ -18,6 +18,7 @@ const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
+const { readSetting, writeSetting } = await module("settings.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
 const file = (name) => readFileSync(new URL(name, build));
@@ -138,8 +139,12 @@ test("the diamond holds the nearest button, or two between neighbors", () => {
   assert.equal(diamondButtons(-0.45, -0.45), x | y);
 });
 
+/** Something like the browser's gamepads, with these numbered buttons pressed. */
+const pad = (pressed, axes) => ({
+  connected: true, buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) })), axes,
+});
+
 test("gamepads map by position, with the stick as a cross", () => {
-  const pad = (pressed, axes) => ({ buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) })), axes });
   assert.equal(gamepadButtons(pad([], [0, 0])), 0);
   assert.equal(gamepadButtons(pad([0, 1, 9, 16], [])), BUTTONS.b | BUTTONS.a | BUTTONS.start);
   assert.equal(gamepadButtons(pad([12, 13, 14, 15], [])), BUTTONS.up | BUTTONS.down | BUTTONS.left | BUTTONS.right);
@@ -278,6 +283,21 @@ test("a save comes back in the next session", async (t) => {
     assert.equal(game.takeSave(), undefined, "nothing new to keep");
   }
   assert.equal(readSave("other", storage), undefined);
+});
+
+test("a setting is off until it is changed, and is kept", (t) => {
+  const storage = memory();
+  assert.equal(readSetting("a", storage), false);
+  writeSetting("a", true, storage);
+  assert.deepEqual([readSetting("a", storage), readSetting("b", storage)], [true, false]);
+  writeSetting("a", false, storage);
+  assert.equal(readSetting("a", storage), false);
+  t.mock.method(console, "warn", () => {});
+  const refuse = () => {
+    throw new Error("denied");
+  };
+  writeSetting("a", true, refuse);
+  assert.equal(readSetting("a", refuse), false);
 });
 
 test("a browser that cannot keep saves still plays", (t) => {

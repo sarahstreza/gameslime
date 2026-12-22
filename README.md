@@ -6,6 +6,8 @@ A fantasy console that runs in a phone browser, with touch controls. It is writt
 
 > **This entire repository is AI-generated:** the code, tests, documentation, games and art.
 
+In a game, **Hide controls** removes the touch controls and **Full screen** gives the game the whole display.
+
 Game Slime is also designed for AI to write games for. The whole console is specified down to the cycle, mistakes stop it with a report instead of passing silently, and every assembler error suggests a fix.
 
 ## The console

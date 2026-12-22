@@ -2,6 +2,7 @@ import { Console, FrameClock, SCREEN } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
 import { Pad } from "./pad.js";
 import { gameId, readSave, writeSave } from "./saves.js";
+import { readSetting, writeSetting } from "./settings.js";
 import { Speaker } from "./speaker.js";
 
 const element = (id) => document.getElementById(id);
@@ -94,6 +95,32 @@ const open = async ({ cartridge: file }, signal) => {
   }
 };
 
+/** Call `change` with a setting now, and with its opposite each time its button is pressed. */
+const setting = (name, button, change) => {
+  let on = readSetting(name, storage);
+  change(on);
+  button.addEventListener("click", () => {
+    on = !on;
+    change(on);
+    writeSetting(name, on, storage);
+  });
+};
+setting("hide-pad", element("pad-toggle"), (hidden) => {
+  element("pad").hidden = hidden;
+  show("pad-toggle", hidden ? "Show controls" : "Hide controls");
+});
+
+// Safari on iPhones has no full screen for pages.
+const full = element("full");
+full.hidden = !document.fullscreenEnabled;
+full.addEventListener("click", () => {
+  const change = document.fullscreenElement
+    ? document.exitFullscreen()
+    : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  change.catch((error) => console.warn("Could not change to or from full screen:", error));
+});
+document.addEventListener("fullscreenchange", () => show("full", document.fullscreenElement ? "Exit full screen" : "Full screen"));
+
 try {
   const games = JSON.parse(new TextDecoder().decode(await load("games.json")));
   showGames(element("games"), games, address);
@@ -116,13 +143,17 @@ try {
     listIsBehind = game !== undefined && !element("directory").hidden;
     element("directory").hidden = game !== undefined;
     element("player").hidden = game === undefined;
+    document.body.classList.toggle("playing", game !== undefined);
     document.title = game ? `${game.title} · Game Slime` : "Game Slime";
     if (game) open(game, leave.signal);
   };
-  element("back").addEventListener("click", (event) => {
-    event.preventDefault();
+  const leaveGame = () => {
     if (listIsBehind) history.back();
     else location.replace("#");
+  };
+  element("back").addEventListener("click", (event) => {
+    event.preventDefault();
+    leaveGame();
   });
   addEventListener("hashchange", route);
   route();
