@@ -131,6 +131,80 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 - Built-in macros cover the common copies. Games can define their own with `.macro` and `.endm`.
 - Using an asset of the wrong type in a macro, or more elements than it has, is an assembler error with a suggested fix.
 
+## Copier
+
+The copier is the only path to assets, video RAM and audio RAM. A copy is described by a 20-byte record in ROM or work RAM. Writing the record's address to the `COPY` register starts it.
+
+```asm
+        movw w0, #my_record
+        stw  [COPY], w0               ; the copy is finished when the next instruction runs
+```
+
+`COPY` must be written with one `stw`. An interrupt can never land in the middle of an instruction, so it can never see or disturb a half-started copy. A one-byte write to `COPY` stops the machine.
+
+### Record
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 1 | `COPY_SOURCE` | Source memory, from the table below |
+| +1 | 1 | `COPY_DEST` | Destination memory, from the table below |
+| +2 | 1 | `COPY_MODE` | Bit 0: rectangle. Bit 1: skip color 0. Other bits 0 |
+| +3 | 1 | | Reserved, 0 |
+| +4 | 2 | `COPY_ID` | Asset ID, or the fill value. Ignored for other sources |
+| +6 | 4 | `COPY_FIRST` | First element for an asset, first address for other memories. Ignored for fills |
+| +10 | 2 | `COPY_COUNT` | Linear: number of elements. Rectangle: bytes per row |
+| +12 | 2 | `COPY_TO` | First destination address |
+| +14 | 2 | `COPY_ROWS` | Rectangle: number of rows |
+| +16 | 2 | `COPY_FROM_STRIDE` | Rectangle: bytes from one source row to the next. Ignored for fills |
+| +18 | 2 | `COPY_TO_STRIDE` | Rectangle: bytes from one destination row to the next |
+
+| Code | Memory | Source | Destination | Addresses | One element |
+|---|---|---|---|---|---|
+| 1 | Asset | Yes | No | By element | By asset type |
+| 2 | Work RAM, sprite table, palette | Yes | Yes | `$8000–$FBFF` | 1 byte |
+| 3 | Video RAM | Yes | Yes | `$0000–$FFFF` | 1 byte |
+| 4 | Audio RAM | Yes | Yes | `$0000–$FFFF` | 1 byte |
+| 6 | Fill with a byte | Yes | No | None | 1 byte: the low byte of `COPY_ID` |
+| 7 | Fill with a 2-byte value | Yes | No | None | 2 bytes: all of `COPY_ID`, for tile entries |
+
+Code 0 is invalid, so an empty record is caught.
+
+### Rules
+
+- **Linear** copies ignore the row and stride fields.
+- **Rectangle** copies count bytes, so they work on any asset. The source still starts at element `COPY_FIRST`. A 2-byte fill needs an even row length and restarts its pattern on each row.
+- **Skip color 0** leaves the destination alone wherever the source byte is 0. It cannot be combined with a fill.
+- **Overlap** is safe: the result is as if the whole source were read before anything was written.
+- **Cost:** the CPU halts for 1 cycle per byte read or written. That includes the 20-byte record, the 16-byte directory entry for an asset, and nothing for the write of a skipped pixel.
+- Video and sound keep running. The whole result is in place from the moment the copy starts; the halt is its price. Interrupts wait until the copy ends, then run as usual.
+- **Range:** every source and destination byte is checked before anything is written. The machine stops with a report if any byte is outside its asset or memory, the asset ID does not exist, a code or mode is invalid, or a rectangle has 0 rows. A count of 0 is allowed and copies nothing.
+
+### Macros
+
+Each macro builds a record in the current bank at assembly time and starts it. Registers and flags are unchanged. Leaving out `first` and `count` copies the whole asset.
+
+| Macro | Purpose |
+|---|---|
+| `copy_tiles name, first=, count=, to=tile(n)` | Tiles to video RAM |
+| `copy_sprites name, first=, count=, to=video(a)` | Sprite images to video RAM |
+| `copy_palette name, first=, count=, to=color(n)` | Colors to the palette |
+| `copy_map name, x=, y=, width=, height=, to=video(a), col=, row=` | Part of a tilemap into a 32×32 layer map |
+| `copy_pcm name, first=, count=, to=audio(a)` | Samples to audio RAM |
+| `copy_data name, first=, count=, to=` | Raw bytes to any destination |
+| `draw_image name, first=, to=video(a), stride=` | One sprite image into a pixel buffer, skipping color 0 |
+| `fill_bytes value, count=, to=` / `fill_words value, count=, to=` | Fills |
+
+`to=` names both the memory and the place: `ram(address)`, `video(address)`, `audio(address)`, `tile(n)` for video RAM address n × 64, or `color(n)` for palette entry n. For values known only while the game runs, build the record in work RAM using the field names above.
+
+**Example.** 25 tiles, starting at tile 8 of `cave_tiles` (asset 1), to tile slot 0:
+
+```asm
+        copy_tiles cave_tiles, first=8, count=25, to=tile(0)
+; record: 01 03 00 00  01 00  08 00 00 00  19 00  00 00  00 00  00 00  00 00
+```
+
+It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of the frame's 160 lines. Copying a full 16 KB screen costs about 32,800 cycles, 20% of a frame.
+
 ## Video: 128×128, 60 frames per second
 
 - **One byte is one pixel** everywhere: a palette index, with 0 transparent. The palette holds 256 RGB colors, 4 bytes each, and starts as the xterm 256-color set.
