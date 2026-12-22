@@ -384,7 +384,7 @@ A stage of 0 frames is skipped. A stage's length is read when the stage starts; 
 
 - Portrait: the screen on top, as large as fits, with the touch controls below it. A landscape layout can come later.
 - The game starts from a Play button, because phone browsers only allow sound after a tap.
-- The console always runs at 60 frames per second, whatever the phone's own refresh rate.
+- The console runs at 60 frames per second, whatever the phone's own refresh rate. If the time since the last refresh is within a tenth of a frame of 1, 2, 3 or 4 frames, the page runs exactly that many, so motion is even. A display that is not quite 60 Hz then sets the exact speed.
 - The page resamples the sound by up to 1% to match the speaker's clock, and never changes the game's speed for it. The core's samples and the headless runner's WAV are exact.
 
 ## Registers

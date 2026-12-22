@@ -250,14 +250,63 @@ test("a browser that cannot keep saves still plays", (t) => {
   assert.equal(readSave("a", () => ({ getItem: () => btoa("short") })), undefined);
 });
 
-test("the clock runs 60 frames per second on any display", () => {
-  for (const refresh of [30, 60, 90, 120]) {
-    const clock = new FrameClock();
-    let frames = 0;
-    for (let i = 0; i <= refresh * 10; i++) frames += clock.tick((i * 1000) / refresh);
-    assert.ok(Math.abs(frames - 600) <= 1, `${frames} frames at ${refresh} Hz`);
+/**
+ * Run the clock, the resampler and the sound queue together, as the page does, for `seconds`.
+ * `round` rounds the times the browser reports, in milliseconds, with 0 for exact times.
+ * Returns the frames each tick ran, and the left side of what the speaker played.
+ */
+const simulate = ({ refresh, round, rate, seconds }) => {
+  const [clock, resampler, queue] = [new FrameClock(), new Resampler(), new SampleQueue()];
+  const [frames, heard] = [[], []];
+  let [waiting, made] = [TARGET, 0];
+  for (let tick = 0; tick < refresh * seconds; tick++) {
+    const time = (tick * 1000) / refresh;
+    // The speaker takes 128 samples at a time, at its own rate.
+    while (((heard.length + 128) * 1000) / rate <= time) heard.push(...pull(queue, 128)[0]);
+    const now = 1234.567 + time;
+    const due = clock.tick(round ? Math.round(now / round) * round : now);
+    for (let i = 0; i < due; i++) {
+      queue.push(resampler.resample(tone(made, 800), waiting));
+      made += 800;
+      waiting = queue.size;
+    }
+    frames.push(due);
   }
+  return { frames, heard };
+};
+
+for (const round of [0, 0.1, 1]) {
+  const times = round ? `times rounded to ${round} ms` : "exact times";
+  for (const rate of [47_980, 48_000, 48_010]) {
+    test(`60 Hz runs one frame per tick and never drops sound: ${times}, speaker at ${rate} Hz`, () => {
+      const { frames, heard } = simulate({ refresh: 60, round, rate, seconds: 30 });
+      assert.deepEqual([...new Set(frames.slice(1))], [1]);
+      // Silence, lost samples or a seam would all break the tone.
+      const steady = heard.slice(rate);
+      assert.ok(steepest(steady) <= TONE_STEP * 1.01, `a jump of ${steepest(steady)}`);
+      const crossings = steady.filter((value, i) => i > 0 && value >= 0 && steady[i - 1] < 0).length;
+      assert.ok(Math.abs(crossings - (440 * steady.length) / 48_000) < 5, `${crossings} waves`);
+    });
+  }
+
+  test(`30, 90 and 120 Hz run frames evenly: ${times}`, () => {
+    for (const [refresh, gaps] of [[30, [0, 1]], [90, [1, 2]], [120, [2]]]) {
+      const { frames, heard } = simulate({ refresh, round, rate: 48_000, seconds: 30 });
+      const total = frames.reduce((sum, count) => sum + count);
+      assert.ok(Math.abs(total - 1800) <= 2, `${total} frames at ${refresh} Hz`);
+      // How many ticks after the last frame each one runs.
+      const ticks = frames.flatMap((count, tick) => Array(count).fill(tick));
+      const seen = new Set(ticks.slice(1).map((tick, i) => tick - ticks[i]));
+      assert.deepEqual([...seen].sort(), gaps, `ticks between frames at ${refresh} Hz`);
+      assert.ok(steepest(heard.slice(48_000)) <= TONE_STEP * 1.01, `sound at ${refresh} Hz`);
+    }
+  });
+}
+
+test("a missed tick is made up, and a long pause is not", () => {
   const clock = new FrameClock();
-  clock.tick(0);
-  assert.equal(clock.tick(60_000), 1, "a long pause does not cause a rush to catch up");
+  const ticks = [0, 1, 3, 6, 10, 11].map((frame) => clock.tick((frame * 1000) / 60));
+  assert.deepEqual(ticks, [0, 1, 2, 3, 4, 1]);
+  assert.equal(clock.tick(60_000), 1);
+  assert.equal(clock.tick(60_000 + 1000 / 60), 1);
 });

@@ -69,16 +69,38 @@ export class Console {
   }
 }
 
+/** How far from a whole number of frames a tick can be and still count as one. */
+const NEARLY = 0.1;
+/** The most frames to run in one tick. */
+const MOST_FRAMES = 4;
+
+/**
+ * Where the count of time starts, in frames. A 90 Hz display adds thirds of a frame and a 120 Hz
+ * one adds halves. From here both stay a sixth of a frame or more from a whole one, so rounded
+ * times cannot tip a frame into the wrong tick. Starting at 0 or 1/2 would fail at 120 Hz.
+ */
+const START = 5 / 6;
+
 /** Counts how many frames are due, whatever the display's own refresh rate. */
 export class FrameClock {
-  #due = 0;
+  /** Time not yet played, in frames. */
+  #due = START;
   #last;
 
-  /** Frames to run now, given the time in milliseconds. After a long pause it skips ahead. */
+  /**
+   * Frames to run now, given the time in milliseconds.
+   *
+   * If a whole number of frames has passed, give or take a little, it runs exactly that many, so
+   * a 60 Hz display shows one frame per tick even if its clock is slightly off or its times are
+   * rounded. Otherwise it adds up the time. After a long pause it skips ahead.
+   */
   tick(now) {
-    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND) / 1000;
+    const passed = ((now - (this.#last ?? now)) * FRAMES_PER_SECOND) / 1000;
     this.#last = now;
-    if (this.#due > 4) this.#due = 1;
+    const whole = Math.round(passed);
+    if (whole >= 1 && whole <= MOST_FRAMES && Math.abs(passed - whole) <= NEARLY) return whole;
+    this.#due += passed;
+    if (this.#due > MOST_FRAMES) this.#due = 1 + START;
     const frames = Math.floor(this.#due);
     this.#due -= frames;
     return frames;
