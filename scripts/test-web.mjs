@@ -14,6 +14,7 @@ const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
 const { Console, FrameClock } = await module("console.js");
 const { SampleQueue, TARGET } = await module("queue.js");
+const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
@@ -150,15 +151,52 @@ test("the sound queue drops the oldest when too much waits", () => {
   assert.equal(pull(queue, 1)[0][0], 2 * TARGET + 1);
 });
 
-test("the clock can run slightly fast or slow", () => {
-  const frames = (speed) => {
-    const clock = new FrameClock();
-    let total = 0;
-    for (let i = 0; i <= 6000; i++) total += clock.tick((i * 1000) / 60, speed);
-    return total;
-  };
-  assert.ok(Math.abs(frames(1.01) - 6060) <= 1);
-  assert.ok(Math.abs(frames(0.99) - 5940) <= 1);
+/** A frame of a steady tone, as pairs, starting at sample `first`. The right side is its negative. */
+const tone = (first, size) =>
+  Int16Array.from({ length: size * 2 }, (_, i) => {
+    const value = Math.round(10_000 * Math.sin(((first + (i >> 1)) * 2 * Math.PI * 440) / 48_000));
+    return i % 2 ? -value : value;
+  });
+/** The most that tone changes from one sample to the next, with a little room for rounding. */
+const TONE_STEP = 585;
+const steepest = (samples) => samples.reduce((most, value, i) => (i ? Math.max(most, Math.abs(value - samples[i - 1])) : 0), 0);
+
+test("the resampler changes nothing when the right amount of sound waits", () => {
+  const resampler = new Resampler();
+  const output = [0, 1, 2].flatMap((frame) => [...resampler.resample(tone(frame * 800, 800), TARGET)]);
+  assert.deepEqual(output, [0, 0, 0, 0, ...tone(0, 2398)], "only 2 samples late");
+});
+
+test("the resampler makes up to 1% more or less, with no seams between frames", () => {
+  for (const [waiting, expected] of [[0, 1.01], [TARGET / 2, 1.005], [TARGET, 1], [1.5 * TARGET, 0.995], [3 * TARGET, 0.99]]) {
+    const resampler = new Resampler();
+    const left = [];
+    for (let frame = 0; frame < 100; frame++) {
+      const pairs = resampler.resample(tone(frame * 800, 800), waiting);
+      for (let i = 0; i < pairs.length; i += 2) {
+        left.push(pairs[i]);
+        assert.ok(Math.abs(pairs[i] + pairs[i + 1]) <= 1, "both sides are treated alike");
+      }
+    }
+    assert.ok(Math.abs(left.length - 80_000 * expected) <= 2, `${left.length} samples with ${waiting} waiting`);
+    assert.ok(steepest(left) <= TONE_STEP * 1.01, `a jump of ${steepest(left)} with ${waiting} waiting`);
+    // Every sample lies on the same tone, played slightly slower or faster.
+    const furthest = left.reduce((most, value, i) => {
+      const at = Math.max(0, i / expected - 2);
+      return Math.max(most, Math.abs(value - 10_000 * Math.sin((at * 2 * Math.PI * 440) / 48_000)));
+    }, 0);
+    assert.ok(furthest < 25, `${furthest} off the tone with ${waiting} waiting`);
+  }
+});
+
+test("the resampler stays in range at the loudest", () => {
+  const resampler = new Resampler();
+  const square = Int16Array.from({ length: 1600 }, (_, i) => ((i >> 1) % 20 < 10 ? 32767 : -32768));
+  // An overshoot that wrapped around would flip sign in the middle of a flat stretch.
+  // The first few samples are still the silence before it.
+  const output = resampler.resample(square, 0).filter((_, i) => i % 2 === 0).slice(4);
+  const flips = output.reduce((flips, value, i) => flips + (i > 0 && value < 0 !== output[i - 1] < 0), 0);
+  assert.equal(flips, 79, "between 80 half-waves");
 });
 
 test("a bad cartridge says what is wrong", async () => {

@@ -75,8 +75,8 @@ export class FrameClock {
   #last;
 
   /** Frames to run now, given the time in milliseconds. After a long pause it skips ahead. */
-  tick(now, speed = 1) {
-    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND * speed) / 1000;
+  tick(now) {
+    this.#due += ((now - (this.#last ?? now)) * FRAMES_PER_SECOND) / 1000;
     this.#last = now;
     if (this.#due > 4) this.#due = 1;
     const frames = Math.floor(this.#due);

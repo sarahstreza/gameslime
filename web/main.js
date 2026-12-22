@@ -40,7 +40,7 @@ const play = (game, id, speaker) => {
   const update = (now) => {
     let error;
     try {
-      for (let due = clock.tick(now, speaker?.speed); due > 0; due--) {
+      for (let due = clock.tick(now); due > 0; due--) {
         game.setPad(pad.held);
         game.runFrame();
         speaker?.play(game.samples);
