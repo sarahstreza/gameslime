@@ -132,6 +132,11 @@ impl Program<'_> {
             }
         }
         map.labels.sort();
+        for (index, variable) in self.variables.iter().enumerate() {
+            if let (Some(address), Ok(size)) = (variable.address, self.variable_size(index)) {
+                map.variables.push((address, size as u16, variable.name.clone()));
+            }
+        }
         let directory = self.write_assets(&mut rom);
         self.write_header(&mut rom, directory);
         (rom, map)

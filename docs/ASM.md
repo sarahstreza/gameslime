@@ -11,7 +11,7 @@ An example with a `.reset` line is a complete program. The others are fragments:
 `slime asm game.asm` writes two files next to the source:
 
 - `game.slime`, the cartridge.
-- `game.map`, which links addresses to labels and source lines. The runner uses it to name the line in a stop report.
+- `game.map`, which links addresses to labels, variables and source lines. The runner uses it to name the line in a stop report.
 
 If there is any error, neither file is written. There are no warnings: anything worth mentioning is an error.
 
@@ -20,6 +20,7 @@ The map is text. After its first line, `Game Slime map 1`, each line is one of t
 | Line | Meaning |
 |---|---|
 | `label <bank> <address> <name>` | Where a label is. A local label follows its global one, as in `print@loop` |
+| `var 0 <address> <size> <name>` | Where a variable is, and its size in bytes |
 | `line <bank> <address> <size> <file>:<line>` | Which source line wrote these bytes |
 
 ## Source text
