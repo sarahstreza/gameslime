@@ -1,0 +1,216 @@
+//! The same cartridges must behave identically in every build of the core.
+//!
+//! Each case runs something fixed and hashes the result. The native program
+//! prints the hashes, and `scripts/compare-wasm.mjs` checks that the WASM build
+//! gives the same ones. Cases for frames and sound join when those exist.
+
+use slime_core::isa::{self, Half, Op, Tail};
+use slime_core::machine::Sleep;
+use slime_core::{Cart, Machine, Report};
+
+pub type Case = (&'static str, fn() -> u64);
+
+pub const CASES: &[Case] = &[("every opcode", every_opcode), ("random walk", random_walk), ("interrupts", interrupts)];
+
+/// The number of cases, for the WASM host.
+#[unsafe(no_mangle)]
+pub extern "C" fn case_count() -> u32 {
+    CASES.len() as u32
+}
+
+/// The hash of one case, for the WASM host.
+#[unsafe(no_mangle)]
+pub extern "C" fn case_hash(index: u32) -> u64 {
+    CASES[index as usize].1()
+}
+
+/// 64-bit FNV-1a.
+struct Hash(u64);
+
+impl Hash {
+    fn new() -> Hash {
+        Hash(0xCBF2_9CE4_8422_2325)
+    }
+
+    fn bytes(&mut self, bytes: impl IntoIterator<Item = u8>) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3);
+        }
+    }
+
+    /// Everything about a machine that a program could see.
+    fn machine(&mut self, m: &Machine) {
+        self.bytes(m.cpu.to_string().bytes());
+        self.bytes(m.cycles().to_le_bytes());
+        self.bytes(m.log().iter().copied());
+        self.bytes((0x8000..0xFC00).filter_map(|address| m.peek(address)));
+    }
+
+    fn result(&mut self, result: Result<(), Report>) {
+        if let Err(report) = result {
+            self.bytes(report.to_string().bytes());
+        }
+    }
+}
+
+/// A generator for test data, separate from the console's own.
+struct Data(u64);
+
+impl Data {
+    fn byte(&mut self) -> u8 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 32) as u8
+    }
+
+    fn below(&mut self, limit: usize) -> usize {
+        usize::from(u16::from_le_bytes([self.byte(), self.byte()])) % limit
+    }
+
+    /// A correctly encoded instruction. Addresses point into work RAM half of the time.
+    fn instruction(&mut self, op: &Op, out: &mut Vec<u8>) {
+        out.push(op.code);
+        if let Some((hi, lo)) = op.form.regs {
+            let mut half = |half| match half {
+                Half::Zero => 0,
+                Half::R(_) => self.byte() & 7,
+                Half::W(_) => self.byte() & 3,
+            };
+            let (hi, lo) = (half(hi), half(lo));
+            out.push(hi << 4 | lo);
+        }
+        let shift = op.name.starts_with("sh") || op.name.starts_with("sar") || op.name.starts_with("ro");
+        match op.form.tail {
+            Tail::None => {}
+            Tail::Byte if shift => out.push(self.byte() & 7),
+            Tail::Byte => out.push(self.byte()),
+            Tail::Reg => out.push(self.byte() & 7),
+            Tail::BankWord => out.extend([self.byte() & 1, self.byte(), 0x40 | self.byte() & 0x3F]),
+            Tail::Word => {
+                let high = self.byte();
+                out.extend([self.byte(), if high & 1 == 0 { 0x80 | high >> 2 } else { high }]);
+            }
+        }
+    }
+}
+
+const START: usize = 0x40;
+
+/// A two-bank cartridge with `code` after the header, and handlers at $3000 and $3800.
+fn boot(code: &[u8], vblank: &[u8], line: &[u8]) -> Machine {
+    let mut rom = vec![0; 0x8000];
+    rom[0x00..0x08].copy_from_slice(&[START as u8, 0, 0x00, 0x30, 0x00, 0x38, 0x00, 0xE0]);
+    rom[0x08..0x0E].copy_from_slice(b"SLIM\x01\x01");
+    rom[0x18..0x1C].copy_from_slice(b"hash");
+    rom[0x20..0x24].copy_from_slice(b"Hash");
+    for (at, bytes) in [(START, code), (0x3000, vblank), (0x3800, line)] {
+        rom[at..at + bytes.len()].copy_from_slice(bytes);
+    }
+    Machine::new(Cart::load(rom).expect("a valid cartridge"))
+}
+
+/// Every opcode with 64 sets of random operands, registers and memory.
+fn every_opcode() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(1));
+    for op in isa::ops() {
+        for _ in 0..64 {
+            let mut code = Vec::new();
+            data.instruction(op, &mut code);
+            let mut m = boot(&code, &[], &[]);
+            m.cpu.r = [(); 8].map(|()| data.byte());
+            m.cpu.sp = 0xEF00;
+            for address in 0xEF00..0xF000 {
+                m.poke(address, data.byte());
+            }
+            let result = m.step();
+            hash.result(result);
+            hash.machine(&m);
+        }
+    }
+    hash.0
+}
+
+/// 20,000 random instructions on one machine, so results feed into later ones.
+/// When one stops the machine, the run goes on from just before it.
+fn random_walk() -> u64 {
+    const CODE: u16 = 0xEF00;
+    let (mut hash, mut data) = (Hash::new(), Data(2));
+    let ops: Vec<_> = isa::ops().collect();
+    let mut m = boot(&[], &[], &[]);
+    let mut finished = 0;
+    for _ in 0..20_000 {
+        let mut code = Vec::new();
+        let op = ops[data.below(ops.len())];
+        data.instruction(op, &mut code);
+        for (address, byte) in (CODE..).zip(code) {
+            m.poke(address, byte);
+        }
+        m.cpu.pc = CODE;
+        let before = m.clone();
+        match m.step() {
+            Ok(()) => finished += 1,
+            stopped => {
+                hash.result(stopped);
+                m = before;
+            }
+        }
+        m.cpu.sleep = Sleep::Awake;
+        hash.bytes(m.cpu.to_string().bytes());
+    }
+    assert!(finished > 10_000, "most instructions should finish, but only {finished} did");
+    hash.machine(&m);
+    hash.0
+}
+
+/// Both interrupts for 30 frames, with the handlers and main loop all changing memory.
+#[rustfmt::skip]
+fn interrupts() -> u64 {
+    let main = [
+        0x11, 0, 63,            // mov r0, #63
+        0x15, 0, 0x41, 0xFC,    // st [LINE_TARGET], r0
+        0x11, 0, 3,             // mov r0, #INT_VBLANK | INT_LINE
+        0x15, 0, 0x80, 0xFC,    // st [INT_ENABLE], r0
+        0x21, 3, 0x00, 0x80,    // movw w3, #$8000
+        0x03,                   // ei
+        0x06,                   // vsync                    ($0053)
+        0x12, 0, 0x84, 0xFC,    // ld r0, [RANDOM]
+        0x16, 0x30,             // st [w3], r0
+        0x80, 3, 1, 0,          // addw w3, #1
+        0xA0, 0x53, 0x00,       // jmp to the vsync
+    ];
+    let vblank = [
+        0x28, 0,                // pushw w0
+        0x22, 0, 0x42, 0xFC,    // ldw w0, [FRAME]
+        0x25, 0, 0x00, 0x90,    // stw [$9000], w0
+        0x29, 0,                // popw w0
+        0xA8,                   // reti
+    ];
+    let line = [
+        0x18, 0,                // push r0
+        0x12, 0, 0x40, 0xFC,    // ld r0, [LINE]
+        0x15, 0, 0x41, 0xFC,    // st [LINE_TARGET], r0
+        0x15, 0, 0x88, 0xFC,    // st [LOG], r0
+        0x19, 0,                // pop r0
+        0xA8,                   // reti
+    ];
+    let mut m = boot(&main, &vblank, &line);
+    let mut hash = Hash::new();
+    for _ in 0..30 {
+        m.run_frames(1).expect("this program never stops");
+        hash.machine(&m);
+    }
+    hash.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes_repeat() {
+        for (name, case) in CASES {
+            assert_eq!(case(), case(), "{name}");
+        }
+    }
+}

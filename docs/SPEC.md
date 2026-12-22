@@ -522,6 +522,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   game.asm:12: error: unknown register `r9` in `add r9, #1`
     fix: use r0-r7
   ```
+- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. Until video and sound exist, it compares registers, memory and timing.
 - **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
 ## A complete program
