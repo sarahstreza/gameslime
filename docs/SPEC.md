@@ -20,7 +20,7 @@ Status: **second draft, for review**. Nothing here is built yet.
 
 | Range | Size | Contents |
 |---|---|---|
-| `$0000–$3FFF` | 16 KB | Cartridge ROM bank 0, always visible; interrupt vectors at `$0000` |
+| `$0000–$3FFF` | 16 KB | Cartridge ROM bank 0, always visible; interrupt vectors and cart header at `$0000` |
 | `$4000–$7FFF` | 16 KB | Cartridge ROM window: any of 256 banks (4 MB maximum), chosen by `callf` |
 | `$8000–$BFFF` | 16 KB | Video RAM window, any of 4 banks (64 KB total) |
 | `$C000–$EFFF` | 12 KB | Work RAM; stack grows down from the top |
@@ -34,7 +34,7 @@ The **copier** moves or fills blocks between ROM, work RAM and video RAM without
 
 - The cartridge ROM is one linear block of up to 4 MB. Bank N is the 16 KB at ROM offset N × `$4000`.
 - Bank 0 is always at `$0000–$3FFF`. The window at `$4000–$7FFF` shows any bank, and shows bank 0 at reset.
-- Banks hold code and the small tables that code reads.
+- Banks hold code and the small tables that code reads. Bulk data goes in [assets](#cartridge-assets).
 
 **Far calls are the only way to change the bank.** There is no bank register to write; `ROM_BANK` is read-only.
 
@@ -57,6 +57,73 @@ The **copier** moves or fills blocks between ROM, work RAM and video RAM without
     fix: move enemy_table to bank 2 or bank 0, or make it an asset
   ```
 - Interrupt handlers must be in bank 0. They may use `callf`; its `retf` puts the interrupted code's bank back.
+
+## Cartridge header
+
+The first 64 bytes of bank 0. The assembler writes them. Multi-byte values are little-endian, and "ROM offset" means a position in the linear 4 MB.
+
+| Address | Size | Field |
+|---|---|---|
+| `$0000` | 2 | Reset vector |
+| `$0002` | 2 | Vertical blank vector, 0 if unused |
+| `$0004` | 2 | Line vector, 0 if unused |
+| `$0006` | 2 | Reserved, 0 |
+| `$0008` | 4 | `SLIM` in ASCII |
+| `$000C` | 1 | Format version, 1 |
+| `$000D` | 1 | Number of the last bank, 0–255 |
+| `$000E` | 2 | Number of assets |
+| `$0010` | 4 | ROM offset of the asset directory |
+| `$0014` | 4 | ROM offset of the control layout, 0 for the standard pad |
+| `$0018` | 8 | Game ID in ASCII, zero-padded |
+| `$0020` | 32 | Title in UTF-8, zero-padded |
+
+## Cartridge assets
+
+Bulk data lives in typed assets. They share the ROM with code, sit after the last code bank and may cross bank boundaries. Code never reads them directly; the copier does.
+
+**Directory.** One 16-byte entry per asset, in ID order. IDs run from 1 with no gaps, so the entry for an ID is at directory + (ID − 1) × 16. ID 0 is never valid.
+
+| Offset | Size | Field |
+|---|---|---|
+| +0 | 1 | Type |
+| +1 | 1 | Reserved, 0 |
+| +2 | 2 | ID |
+| +4 | 4 | ROM offset |
+| +8 | 4 | Length in bytes |
+| +12 | 4 | Type-specific information; unused bytes are 0 |
+
+**Types.** Copies count in elements, not bytes. An asset's length is always a whole number of elements.
+
+| Type | Name | One element | Information at +12 |
+|---|---|---|---|
+| 1 | `tiles` | One 8×8 tile, 64 bytes | None |
+| 2 | `sprites` | One image: 16, 64, 256 or 1,024 bytes | Size (1 byte): 0 = 4×4, 1 = 8×8, 2 = 16×16, 3 = 32×32 |
+| 3 | `palette` | One color, 4 bytes: red, green, blue, 0 | None |
+| 4 | `tilemap` | One tile entry, 2 bytes | Width (2), height (2), in tiles |
+| 5 | `pcm` | One signed 8-bit sample | Rate in Hz (2), loop point in samples (2), `$FFFF` for no loop |
+| 6 | `data` | One byte | None |
+
+**In the assembler.** An asset gets a name, and the name stands for its ID. IDs follow source order. Contents come from text art, data directives or a file (PNG for art, WAV for sound, anything for `data`). An asset with `file=` is one line; any other runs to `.endasset`.
+
+```asm
+        .asset cave_tiles, tiles, file="cave.png"
+        .asset jump_sound, pcm, file="jump.wav", loop=none
+        .asset slime_image, sprites, size=8
+        .art   ".=0 g=46 k=16"        ; character = palette index
+        "..gggg.."
+        ".gggggg."
+        "gggggggg"
+        "ggkggkgg"
+        "ggkggkgg"
+        "gggggggg"
+        "gggkkggg"
+        "gggggggg"
+        .endasset
+```
+
+- `count(name)`, `rate(name)`, `loop(name)`, `width(name)` and `height(name)` give directory values as constants, so code never has to search the directory.
+- Built-in macros cover the common copies. Games can define their own with `.macro` and `.endm`.
+- Using an asset of the wrong type in a macro, or more elements than it has, is an assembler error with a suggested fix.
 
 ## Video: 128×128, 60 frames per second
 
@@ -81,7 +148,7 @@ The **copier** moves or fills blocks between ROM, work RAM and video RAM without
 
 ## Cartridge and tools
 
-- **Cartridge:** one `.slime` file holds the header, title, control layout and ROM. One `.asm` source builds it; art can be drawn as text in the source.
+- **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
 - **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and random seed give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
 - **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG screenshot, a WAV of the sound and a memory dump. `game.input` holds lines such as `60 port1 +right`.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
