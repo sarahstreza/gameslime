@@ -1,4 +1,4 @@
-# gameslime CPU reference
+# Game Slime CPU reference
 
 Status: **built**. This page's tables are generated from the Rust instruction table that also drives the CPU, the assembler and the tests.
 

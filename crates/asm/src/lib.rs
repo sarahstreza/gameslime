@@ -1,4 +1,4 @@
-//! The gameslime assembler. `docs/ASM.md` defines the language.
+//! The Game Slime assembler. `docs/ASM.md` defines the language.
 //!
 //! Work happens in this order, one module each:
 //!

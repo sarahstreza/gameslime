@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-const FIRST_LINE: &str = "gameslime map 1";
+const FIRST_LINE: &str = "Game Slime map 1";
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Map {

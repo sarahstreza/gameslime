@@ -1,4 +1,4 @@
-//! The gameslime console.
+//! The Game Slime console.
 //!
 //! This crate has no access to a clock, files, threads or a browser, and uses
 //! only integer math, so the same cartridge and inputs give the same result on

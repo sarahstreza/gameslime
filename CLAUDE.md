@@ -1,6 +1,8 @@
-# gameslime
+# Game Slime
 
 A fantasy console in Rust, compiled to WASM for phone browsers. It is built for AI to write: both the games and this codebase.
+
+The name is "Game Slime" in prose and on screen. `gameslime` is only the repository's name, and `slime` is the command.
 
 ## Where the truth is
 
