@@ -1,0 +1,9 @@
+[package]
+name = "slime-core"
+description = "The gameslime console: deterministic, integer-only, no platform access"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
