@@ -14,6 +14,7 @@ A fantasy console in Rust, compiled to WASM for phone browsers. It is built for 
 - Anything the spec does not define stops the machine with a report. An instruction that stops it changes nothing.
 - Every opcode has a test, with expected results written by hand.
 - Commits are small, pass every check on their own, and explain why.
+- Each piece of work gets a branch and a pull request, merged with a merge commit once CI passes.
 
 ## Checks
 
@@ -22,6 +23,7 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 node scripts/compare-wasm.mjs   # native and WASM builds give the same results
+scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 ```
 
 ## Layout
@@ -29,6 +31,9 @@ node scripts/compare-wasm.mjs   # native and WASM builds give the same results
 | Path | Contents |
 |---|---|
 | `crates/core` | The console |
+| `crates/cli` | The `slime` command, for playing cartridges without a browser |
+| `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in `docs/ISA.md` |
 | `crates/hashes` | Fixed cartridges for comparing builds |
-| `web` | The page that GitHub Pages serves |
+| `games` | Cartridges and their source |
+| `web` | The page. `scripts/build-web.sh` puts it and the WASM in `target/site`, which GitHub Pages serves |
