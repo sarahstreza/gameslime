@@ -251,6 +251,7 @@ Each goes to `addr` if its condition holds, and otherwise continues. The cost is
 
 - `push` lowers `SP` by 1 and then stores. `pop` loads and then raises it.
 - `callf` pushes the return address and then the bank. An interrupt pushes `PC` and then the flags.
+- If an interrupt arrives during a `vsync` sleep, the pushed flags also carry bit 5, set to show the sleep, and bit 6, the lowest bit of the number of vertical blanks so far. `reti` uses them to resume the sleep, or to end it if a vertical blank began during the handler. They are 0 at all other times.
 
 ### What stops the machine
 
@@ -262,7 +263,7 @@ In the CPU itself, on top of the [full list](SPEC.md#when-the-machine-stops):
 - Dividing by 0, or a signed quotient that does not fit
 - An address that passes `$FFFF`, such as `[w0+5]` when `w0` is `$FFFE`
 - `popw`, `pop` or a return with too little on the stack, or a push that would reach the game's variables
-- `reti` when the pushed flags have a bit set above bit 4
+- `reti` when the pushed flags have bit 7 set, or bit 6 without bit 5
 
 ## Common patterns
 
