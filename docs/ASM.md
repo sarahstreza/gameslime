@@ -1,4 +1,4 @@
-# gameslime assembler reference
+# Game Slime assembler reference
 
 Status: **built**. A test assembles every `asm` example in `docs/`, and checks the lists of names on this page.
 
@@ -15,7 +15,7 @@ An example with a `.reset` line is a complete program. The others are fragments:
 
 If there is any error, neither file is written. There are no warnings: anything worth mentioning is an error.
 
-The map is text. After its first line, `gameslime map 1`, each line is one of these:
+The map is text. After its first line, `Game Slime map 1`, each line is one of these:
 
 | Line | Meaning |
 |---|---|

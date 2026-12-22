@@ -4,6 +4,7 @@ description = "Writes the generated tables in docs/ISA.md from the instruction t
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 slime-core = { path = "../core" }

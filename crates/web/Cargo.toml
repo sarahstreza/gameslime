@@ -4,6 +4,7 @@ description = "The console as a WASM module for the web page"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 crate-type = ["cdylib"]

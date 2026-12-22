@@ -175,7 +175,7 @@ impl fmt::Display for CartError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             CartError::Size(size) => write!(f, "the ROM is {size} bytes, not 1 to 256 whole banks of 16,384"),
-            CartError::Magic => write!(f, "this is not a gameslime cartridge: `SLIM` is missing at $0008"),
+            CartError::Magic => write!(f, "this is not a Game Slime cartridge: `SLIM` is missing at $0008"),
             CartError::Version(v) => write!(f, "cartridge format {v} is not supported; expected {VERSION}"),
             CartError::BankCount { header, actual } => {
                 write!(f, "the header says {header} banks but the ROM has {actual}")

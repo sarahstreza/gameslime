@@ -1,4 +1,4 @@
-# gameslime hardware spec
+# Game Slime hardware spec
 
 Status: **reviewed**. The CPU, the assembler, the copier, video, sound and standard pads are built. Custom controls are not.
 

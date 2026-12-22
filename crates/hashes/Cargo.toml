@@ -4,6 +4,7 @@ description = "Runs fixed cartridges and hashes the results, to compare native a
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]
