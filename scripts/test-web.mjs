@@ -18,6 +18,7 @@ const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
+const { Commands, Gamepads } = await module("gamepads.js");
 const { readSetting, writeSetting } = await module("settings.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
@@ -150,6 +151,66 @@ test("gamepads map by position, with the stick as a cross", () => {
   assert.equal(gamepadButtons(pad([12, 13, 14, 15], [])), BUTTONS.up | BUTTONS.down | BUTTONS.left | BUTTONS.right);
   assert.equal(gamepadButtons(pad([], [-0.9, 0.9])), BUTTONS.left | BUTTONS.down);
   assert.equal(gamepadButtons(pad([], [0.2, -0.2])), 0, "a stick near its center");
+});
+
+test("a gamepad can trade A with B and X with Y, and nothing else", () => {
+  const { up, l, r, start, a, b, x, y } = BUTTONS;
+  for (const [index, button] of [[0, a], [1, b], [2, x], [3, y], [4, l], [5, r], [9, start], [12, up]]) {
+    assert.equal(gamepadButtons(pad([index], []), true), button);
+  }
+  assert.equal(gamepadButtons(pad([0, 3, 4], []), true), a | y | l);
+});
+
+test("all gamepads count as one, and empty places do not", () => {
+  let list = [null, null];
+  const gamepads = new Gamepads(() => list);
+  assert.deepEqual([gamepads.connected, gamepads.held, gamepads.leaving], [false, 0, false]);
+  list = [null, pad([0], []), { ...pad([9], []), connected: false }, pad([12], [])];
+  assert.deepEqual([gamepads.connected, gamepads.held], [true, BUTTONS.b | BUTTONS.up]);
+  gamepads.swapped = true;
+  assert.equal(gamepads.held, BUTTONS.a | BUTTONS.up);
+  list = [pad([6], []), pad([7], [])];
+  assert.equal(gamepads.leaving, false, "L2 and R2 on different gamepads");
+  list = [pad([6, 7], [])];
+  assert.deepEqual([gamepads.leaving, gamepads.held], [true, 0], "games do not see them");
+  list = [{ connected: true, buttons: [], axes: [] }];
+  assert.deepEqual([gamepads.held, gamepads.leaving], [0, false], "a gamepad with nothing on it");
+});
+
+test("a gamepad works the page once per press", () => {
+  let pressed = [];
+  const commands = new Commands(new Gamepads(() => [pad(pressed, [])]));
+  const tick = (now, ...buttons) => {
+    pressed = buttons;
+    return commands.tick(now);
+  };
+  const nothing = { down: false, move: 0, choose: false, leave: false };
+  assert.deepEqual(tick(0), nothing);
+  assert.deepEqual(tick(16, 13), { ...nothing, down: true, move: 1 });
+  assert.deepEqual(tick(32, 13), nothing, "still held");
+  assert.deepEqual(tick(48, 12), { ...nothing, down: true, move: -1 });
+  for (const button of [0, 1, 9]) {
+    tick(64);
+    assert.deepEqual(tick(80, button), { ...nothing, down: true, choose: true });
+  }
+});
+
+test("holding L2 and R2 for half a second leaves, once", () => {
+  let pressed = [];
+  const commands = new Commands(new Gamepads(() => [pad(pressed, [])]));
+  const leaves = (now, ...buttons) => {
+    pressed = buttons;
+    return commands.tick(now).leave;
+  };
+  assert.equal(leaves(1000, 6, 7), false);
+  assert.equal(leaves(1499, 6, 7), false);
+  assert.equal(leaves(1500, 7), false, "let go too soon");
+  assert.equal(leaves(1600, 6, 7), false);
+  assert.equal(leaves(2100, 6, 7), true);
+  assert.equal(leaves(9000, 6, 7), false, "held on");
+  assert.equal(leaves(9100), false);
+  assert.equal(leaves(9200, 6, 7), false);
+  assert.equal(leaves(9700, 6, 7), true);
 });
 
 test("a jump makes a sound", async () => {

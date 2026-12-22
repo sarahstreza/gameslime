@@ -18,13 +18,14 @@
   #directory { flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
   #directory > * { width: min(100% - 32px, 480px); margin: 0 auto; }
   #directory h1 { padding: 24px 0 16px; }
+  #gamepad-help { padding: 0 0 16px; font-size: 13px; }
   #games { padding: 0 0 16px; display: grid; gap: 16px; list-style: none; }
   .game {
     display: grid; grid-template-columns: 128px 1fr; gap: 12px 14px; align-items: center; box-sizing: border-box; padding: 14px;
     background: #1c2d23; border: 2px solid #3d5c48; border-radius: 16px; color: inherit; text-align: left; text-decoration: none;
     touch-action: manipulation;
   }
-  .game:hover, .game:focus-visible { border-color: #5fd068; outline: none; }
+  .game:hover, .game:focus { border-color: #5fd068; outline: none; }
   .game:active { background: #24382c; }
   .game img { width: 128px; height: 128px; border-radius: 6px; image-rendering: pixelated; background: #000; }
   .game h2 { margin: 0 0 4px; color: #5fd068; font-size: 18px; line-height: 1.2; }
@@ -40,6 +41,7 @@
     font: inherit; font-size: 12px; text-decoration: none; touch-action: manipulation;
   }
   #bar > :focus-visible { outline: 2px solid #5fd068; outline-offset: -2px; }
+  #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
   body:not(.playing) :is(#back, #pad-toggle) { display: none; }
   :fullscreen .playing small { display: none; }
@@ -100,11 +102,13 @@
 <body>
   <nav id="bar">
     <a id="back" href="#">◀ Games</a>
+    <button id="swap" aria-pressed="false" hidden>Swap A/B, X/Y</button>
     <button id="pad-toggle">Hide controls</button>
     <button id="full" hidden>Full screen</button>
   </nav>
   <div id="directory" hidden>
     <h1>Game Slime</h1>
+    <p id="gamepad-help" hidden>Controller: ▲ ▼ to choose, A to play. Hold L2 and R2 to come back here.</p>
     <ul id="games"></ul>
   </div>
   <div id="player" hidden>

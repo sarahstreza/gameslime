@@ -21,8 +21,13 @@ export class Speaker {
     node.connect(context.destination);
     document.addEventListener("visibilitychange", () => (document.hidden ? context.suspend() : context.resume()));
     // A phone call or another app can pause the sound. The next touch brings it back.
-    addEventListener("pointerdown", () => context.state !== "running" && context.resume());
+    addEventListener("pointerdown", () => speaker.wake());
     return speaker;
+  }
+
+  /** Start the sound again if it is paused, as far as the browser allows. */
+  wake() {
+    if (this.#context.state !== "running" && !document.hidden) this.#context.resume();
   }
 
   /**
