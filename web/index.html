@@ -14,6 +14,27 @@
     background: #14201a; color: #d8f5c8;
     font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center;
   }
+  h1 { margin: 0; color: #5fd068; font-size: 28px; line-height: 1.2; }
+  #directory { flex: 1; min-height: 0; width: 100%; overflow-y: auto; }
+  #directory > * { width: min(100% - 32px, 480px); margin: 0 auto; }
+  #directory h1 { padding: 24px 0 16px; }
+  #games { padding: 0 0 16px; display: grid; gap: 16px; list-style: none; }
+  .game {
+    display: grid; grid-template-columns: 128px 1fr; gap: 12px 14px; align-items: center; box-sizing: border-box; padding: 14px;
+    background: #1c2d23; border: 2px solid #3d5c48; border-radius: 16px; color: inherit; text-align: left; text-decoration: none;
+    touch-action: manipulation;
+  }
+  .game:hover, .game:focus-visible { border-color: #5fd068; outline: none; }
+  .game:active { background: #24382c; }
+  .game img { width: 128px; height: 128px; border-radius: 6px; image-rendering: pixelated; background: #000; }
+  .game h2 { margin: 0 0 4px; color: #5fd068; font-size: 18px; line-height: 1.2; }
+  .game p { margin: 0; font-size: 13px; }
+  .controls { grid-column: 1 / -1; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; font-size: 12px; }
+  kbd { padding: 1px 6px; background: #24382c; border: 1px solid #3d5c48; border-radius: 6px; color: #a9cf9b; font: inherit; }
+
+  #player { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+  #back { align-self: flex-start; padding: 4px 16px; color: #a9cf9b; font-size: 14px; text-decoration: none; touch-action: manipulation; }
+
   /* The screen takes the space the pad leaves. main.js enlarges it by a whole number of device pixels. */
   main { flex: 1; min-height: 128px; width: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; overflow: hidden; }
   canvas { width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
@@ -31,7 +52,7 @@
   }
   #play:disabled { opacity: 0.5; }
   [hidden] { display: none !important; }
-  #error { color: #ffb3a0; border-color: #ff7a5c; }
+  #error, #failure { color: #ffb3a0; border-color: #ff7a5c; }
   small { color: #8fb383; font-size: 12px; }
 
   #pad {
@@ -59,32 +80,40 @@
 </style>
 </head>
 <body>
-  <main>
-    <div class="stage">
-      <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
-      <button id="play" disabled>Play</button>
-    </div>
-    <pre id="log"></pre>
-    <pre id="error" role="alert"></pre>
-  </main>
-  <div id="pad">
-    <div class="key shoulder" data-control="l">L</div>
-    <div class="key shoulder" data-control="r">R</div>
-    <div class="cluster" data-control="cross">
-      <div class="key top" data-button="up">▲</div>
-      <div class="key west" data-button="left">◀</div>
-      <div class="key east" data-button="right">▶</div>
-      <div class="key bottom" data-button="down">▼</div>
-    </div>
-    <div class="cluster" data-control="diamond">
-      <div class="key top" data-button="x">X</div>
-      <div class="key west" data-button="y">Y</div>
-      <div class="key east" data-button="a">A</div>
-      <div class="key bottom" data-button="b">B</div>
-    </div>
-    <div class="key small" data-control="select">SELECT</div>
-    <div class="key small" data-control="start">START</div>
+  <div id="directory" hidden>
+    <h1>Game Slime</h1>
+    <ul id="games"></ul>
   </div>
+  <div id="player" hidden>
+    <a id="back" href="#">◀ Games</a>
+    <main>
+      <div class="stage">
+        <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
+        <button id="play" disabled>Play</button>
+      </div>
+      <pre id="log"></pre>
+      <pre id="error" role="alert"></pre>
+    </main>
+    <div id="pad">
+      <div class="key shoulder" data-control="l">L</div>
+      <div class="key shoulder" data-control="r">R</div>
+      <div class="cluster" data-control="cross">
+        <div class="key top" data-button="up">▲</div>
+        <div class="key west" data-button="left">◀</div>
+        <div class="key east" data-button="right">▶</div>
+        <div class="key bottom" data-button="down">▼</div>
+      </div>
+      <div class="cluster" data-control="diamond">
+        <div class="key top" data-button="x">X</div>
+        <div class="key west" data-button="y">Y</div>
+        <div class="key east" data-button="a">A</div>
+        <div class="key bottom" data-button="b">B</div>
+      </div>
+      <div class="key small" data-control="select">SELECT</div>
+      <div class="key small" data-control="start">START</div>
+    </div>
+  </div>
+  <pre id="failure" role="alert"></pre>
   <!-- scripts/build-web.sh replaces "dev" with the commit. -->
   <small>Game Slime · build <span id="build">dev</span></small>
   <script type="module" src="main.js"></script>

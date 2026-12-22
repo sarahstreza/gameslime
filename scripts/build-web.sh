@@ -18,6 +18,7 @@ for game in games/*.asm; do
   mv "${game%.asm}.slime" "$files/"
   rm "${game%.asm}.map"
 done
+node scripts/make-directory.mjs "$files"
 
 mv "$files/index.html" target/site/
 sed -i "s|src=\"main.js\"|src=\"$commit/main.js\"|; s|<span id=\"build\">dev</span>|<span id=\"build\">$commit</span>|" target/site/index.html

@@ -53,13 +53,17 @@ export function gamepadButtons(gamepad) {
   return held;
 }
 
-/** Follows the pad drawn in `element`, whose controls have `data-control` attributes. */
+/**
+ * Follows the pad drawn in `element`, whose controls have `data-control` attributes, until
+ * `signal` aborts. Until then it takes the keys it uses, so the page cannot scroll with them.
+ */
 export class Pad {
   #touches = new Map();
   #keys = new Map();
   #controls;
 
-  constructor(element) {
+  constructor(element, signal) {
+    const listen = (target, name, listener) => target.addEventListener(name, listener, { signal });
     this.#controls = [...element.querySelectorAll("[data-control]")];
     const move = (event) => {
       event.preventDefault();
@@ -70,32 +74,34 @@ export class Pad {
       this.#touches.delete(event.pointerId);
       this.#show();
     };
-    element.addEventListener("pointerdown", (event) => {
+    listen(element, "pointerdown", (event) => {
       // Keep following the finger wherever it goes, so it can slide between buttons.
       element.setPointerCapture(event.pointerId);
       move(event);
     });
-    element.addEventListener("pointermove", (event) => {
+    listen(element, "pointermove", (event) => {
       if (this.#touches.has(event.pointerId)) move(event);
     });
-    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) element.addEventListener(name, end);
-    element.addEventListener("contextmenu", (event) => event.preventDefault());
-    addEventListener("keydown", (event) => {
+    for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) listen(element, name, end);
+    listen(element, "contextmenu", (event) => event.preventDefault());
+    listen(window, "keydown", (event) => {
       if (!(event.code in KEYS) || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       this.#keys.set(event.code, KEYS[event.code]);
       this.#show();
     });
-    addEventListener("keyup", (event) => {
+    listen(window, "keyup", (event) => {
       this.#keys.delete(event.code);
       this.#show();
     });
-    // Nothing says when a key or finger lifts while the page is in the background.
-    addEventListener("blur", () => {
+    const release = () => {
       this.#keys.clear();
       this.#touches.clear();
       this.#show();
-    });
+    };
+    // Nothing says when a key or finger lifts while the page is in the background.
+    listen(window, "blur", release);
+    signal.addEventListener("abort", release);
   }
 
   /** Every button held now, as a sum of `BUTTONS`. */

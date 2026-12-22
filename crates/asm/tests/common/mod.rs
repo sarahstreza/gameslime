@@ -25,6 +25,15 @@ pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
     Ok(output)
 }
 
+/// Assemble a game from the `games` folder, with the files it includes.
+pub fn game(name: &str) -> Cart {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games");
+    let read = |path: &str| std::fs::read(path).map_err(|error| error.to_string());
+    let output = assemble(&format!("{folder}/{name}.asm"), &read)
+        .unwrap_or_else(|errors| panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")));
+    Cart::load(output.rom).unwrap()
+}
+
 pub fn fragment_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
     build_with(&format!("{PROLOGUE}{source}"), files)
 }

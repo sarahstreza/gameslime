@@ -13,6 +13,7 @@ const page = readFileSync(new URL("index.html", site), "utf8");
 const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
 const { Console, FrameClock } = await module("console.js");
+const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
@@ -27,7 +28,7 @@ test("only index.html has the same address in every build", () => {
   const commit = page.match(/<span id="build">(\w+)<\/span>/)[1];
   assert.deepEqual(readdirSync(site).sort(), [commit, "index.html"].sort());
   const addresses = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map(([, address]) => address);
-  assert.deepEqual(addresses, ["data:,", `${commit}/main.js`]);
+  assert.deepEqual(addresses, ["data:,", "#", `${commit}/main.js`]);
 });
 
 test("hello world runs", async () => {
@@ -37,10 +38,29 @@ test("hello world runs", async () => {
   assert.equal(game.log, "Hello, world!");
 });
 
-test("the page's own game starts", async () => {
-  const name = file("main.js").toString().match(/load\("(\w+\.slime)"\)/)[1];
-  const game = await Console.start(wasm, file(name));
-  for (let frame = 0; frame < 60; frame++) game.runFrame();
+const games = JSON.parse(file("games.json"));
+
+test("every game in the directory starts, and has what its entry shows", async () => {
+  assert.ok(games.length >= 2);
+  for (const { name, title, about, controls, cartridge, picture } of games) {
+    assert.match(name, /^[a-z0-9-]+$/, "a name goes in the page's address as it is");
+    assert.ok(file(cartridge).includes(Buffer.from(`${title}\0`)), `${title} is the cartridge's own title`);
+    assert.ok(about && controls.every(([keys, action]) => keys && action));
+    const png = file(picture);
+    assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", 128, 128]);
+    const game = await Console.start(wasm, file(cartridge));
+    for (let frame = 0; frame < 60; frame++) game.runFrame();
+  }
+});
+
+test("each game has its own address, and any other address shows the list", () => {
+  for (const game of games) assert.equal(gameAt(`#${game.name}`, games), game);
+  for (const hash of ["", "#", "#hello", "#%"]) assert.equal(gameAt(hash, games), undefined);
+});
+
+test("games keep their saves apart", () => {
+  const ids = games.map(({ cartridge }) => gameId(new Uint8Array(file(cartridge)).buffer));
+  assert.equal(new Set(ids).size, games.length);
 });
 
 test("hop draws its scene", async () => {

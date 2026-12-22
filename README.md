@@ -25,7 +25,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 ## Make a game
 
-You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from, and [`games/breakout.asm`](games/breakout.asm) is a complete one.
+You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from. [`games/breakout.asm`](games/breakout.asm) and [`games/slimefall.asm`](games/slimefall.asm) are complete ones.
 
 ```sh
 cargo run -p slime-cli -- asm games/hop.asm
@@ -33,6 +33,8 @@ cargo run -p slime-cli -- run games/hop.slime --frames 60 --png hop.png --wav ho
 ```
 
 The first command builds the cartridge. The second plays it without a browser, and saves the last picture and the sound.
+
+To put a game on the page, add it to [`games/directory.json`](games/directory.json), with scripted input for its picture in `games/pictures`.
 
 To build the web page into `target/site`, run `scripts/build-web.sh`.
 
