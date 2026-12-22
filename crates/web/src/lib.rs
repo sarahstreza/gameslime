@@ -44,6 +44,16 @@ pub extern "C" fn start() -> bool {
     })
 }
 
+/// Say which buttons are held on the pad in port 1. The game sees them from the next frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_pad(held: u32) {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.set_pad(0, Some(held as u16));
+        }
+    });
+}
+
 /// Run one frame. Returns whether the machine is still running; if not, the error says why.
 #[unsafe(no_mangle)]
 pub extern "C" fn run_frame() -> bool {

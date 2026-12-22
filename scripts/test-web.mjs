@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Console, FrameClock } from "../target/site/console.js";
+import { BUTTONS, crossButtons, diamondButtons, gamepadButtons } from "../target/site/pad.js";
 
 const file = (name) => readFileSync(new URL(`../target/site/${name}`, import.meta.url));
 const wasm = file("slime.wasm");
@@ -24,6 +25,57 @@ test("hop draws its scene", async () => {
   assert.deepEqual(pixel(0, 0), [0x10, 0x20, 0x38, 255], "the sky");
   assert.notDeepEqual(pixel(40, 24), pixel(0, 0), "the first letter");
   assert.notDeepEqual(pixel(0, 96), pixel(0, 0), "the ground");
+});
+
+test("the slime walks where the pad says", async () => {
+  const game = await Console.start(wasm, file("hop.slime"));
+  const { up, down, left, right } = BUTTONS;
+  /** The left edge of the slime, which is the only thing in the air just above the ground. */
+  const slime = () => {
+    for (let x = 0; x < 128; x++) if (game.picture[(94 * 128 + x) * 4 + 1] !== 0x20) return x;
+  };
+  const play = (held, frames) => {
+    game.setPad(held);
+    for (let frame = 0; frame < frames; frame++) game.runFrame();
+  };
+  play(0, 5);
+  const start = slime();
+  play(right, 10);
+  play(up | down, 2);
+  assert.equal(slime(), start + 10);
+  play(left, 30);
+  play(0, 2);
+  assert.equal(slime(), start - 20);
+});
+
+test("the cross holds one arm, or two between arms", () => {
+  const { up, down, left, right } = BUTTONS;
+  assert.equal(crossButtons(0, 0), 0, "the center");
+  assert.equal(crossButtons(0.8, 0.1), right);
+  assert.equal(crossButtons(-0.8, -0.1), left);
+  assert.equal(crossButtons(0.1, -0.8), up);
+  assert.equal(crossButtons(-0.1, 0.8), down);
+  assert.equal(crossButtons(0.7, -0.7), up | right);
+  assert.equal(crossButtons(-0.7, 0.7), down | left);
+});
+
+test("the diamond holds the nearest button, or two between neighbors", () => {
+  const { a, b, x, y } = BUTTONS;
+  assert.equal(diamondButtons(0.7, 0), a);
+  assert.equal(diamondButtons(0, 0.7), b);
+  assert.equal(diamondButtons(0, -0.7), x);
+  assert.equal(diamondButtons(-0.7, 0), y);
+  assert.equal(diamondButtons(0.45, 0.45), a | b);
+  assert.equal(diamondButtons(-0.45, -0.45), x | y);
+});
+
+test("gamepads map by position, with the stick as a cross", () => {
+  const pad = (pressed, axes) => ({ buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i) })), axes });
+  assert.equal(gamepadButtons(pad([], [0, 0])), 0);
+  assert.equal(gamepadButtons(pad([0, 1, 9, 16], [])), BUTTONS.b | BUTTONS.a | BUTTONS.start);
+  assert.equal(gamepadButtons(pad([12, 13, 14, 15], [])), BUTTONS.up | BUTTONS.down | BUTTONS.left | BUTTONS.right);
+  assert.equal(gamepadButtons(pad([], [-0.9, 0.9])), BUTTONS.left | BUTTONS.down);
+  assert.equal(gamepadButtons(pad([], [0.2, -0.2])), 0, "a stick near its center");
 });
 
 test("a bad cartridge says what is wrong", async () => {

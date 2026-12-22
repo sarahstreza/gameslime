@@ -7,36 +7,75 @@
 <title>gameslime</title>
 <link rel="icon" href="data:,">
 <style>
-  html, body { height: 100%; margin: 0; }
+  html, body { height: 100%; margin: 0; overscroll-behavior: none; }
   body {
-    display: grid; place-content: center; justify-items: center; gap: 12px;
+    display: flex; flex-direction: column; align-items: center; box-sizing: border-box; height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     background: #14201a; color: #d8f5c8;
     font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center;
   }
-  h1, p { margin: 0; }
-  h1 { font-size: 28px; }
-  small { color: #8fb383; }
+  /* The screen takes the space the pad leaves. main.js enlarges it by a whole number of device pixels. */
+  main { flex: 1; min-height: 128px; width: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; overflow: hidden; }
+  canvas { width: 128px; height: 128px; image-rendering: pixelated; }
   pre {
-    margin: 0; padding: 12px; box-sizing: border-box; width: min(256px, 90vw);
+    margin: 0; padding: 12px; box-sizing: border-box; width: min(420px, 92vw); max-height: 40dvh; overflow: auto;
     background: #000; border: 2px solid #5fd068; border-radius: 8px;
-    font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+    font: inherit; font-size: 13px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
   }
-  /* 128 pixels, enlarged by a whole number where that fits the screen. */
-  canvas { width: 256px; height: 256px; image-rendering: pixelated; border: 2px solid #5fd068; border-radius: 4px; }
-  @media (min-width: 400px) { canvas { width: 384px; height: 384px; } }
-  #log:empty { display: none; }
-  #error { color: #ffb3a0; border-color: #ff7a5c; width: min(420px, 90vw); }
-  #error:empty { display: none; }
+  pre:empty { display: none; }
+  #error { color: #ffb3a0; border-color: #ff7a5c; }
+  small { color: #8fb383; font-size: 12px; }
+
+  #pad {
+    /* Two clusters fit side by side on the narrowest phones. */
+    --cluster: min(152px, calc((100vw - 48px) / 2)); --key: calc(var(--cluster) * 0.342);
+    flex: none; width: min(100%, 440px); box-sizing: border-box; padding: 8px 16px 12px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; align-items: center;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #pad > :nth-child(odd) { justify-self: start; }
+  #pad > :nth-child(even) { justify-self: end; }
+  .key {
+    display: grid; place-content: center; box-sizing: border-box;
+    background: #24382c; border: 2px solid #3d5c48; color: #a9cf9b; font-size: 15px;
+  }
+  .shoulder { width: 96px; height: 36px; border-radius: 12px; }
+  .small { width: 96px; height: 32px; border-radius: 16px; font-size: 12px; }
+  .cluster { position: relative; width: var(--cluster); height: var(--cluster); }
+  .cluster .key { position: absolute; width: var(--key); height: var(--key); }
+  [data-control="diamond"] .key { border-radius: 50%; }
+  [data-control="cross"] .key { border-radius: 10px; }
+  .top { left: 33%; top: 0; } .bottom { left: 33%; bottom: 0; }
+  .west { left: 0; top: 33%; } .east { right: 0; top: 33%; }
+  .held { background: #5fd068; border-color: #a8f0a0; color: #14201a; }
 </style>
 </head>
 <body>
-  <h1>gameslime</h1>
-  <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
-  <pre id="log"></pre>
-  <pre id="error" role="alert"></pre>
-  <small id="status">Loading</small>
+  <main>
+    <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
+    <pre id="log"></pre>
+    <pre id="error" role="alert"></pre>
+  </main>
+  <div id="pad">
+    <div class="key shoulder" data-control="l">L</div>
+    <div class="key shoulder" data-control="r">R</div>
+    <div class="cluster" data-control="cross">
+      <div class="key top" data-button="up">▲</div>
+      <div class="key west" data-button="left">◀</div>
+      <div class="key east" data-button="right">▶</div>
+      <div class="key bottom" data-button="down">▼</div>
+    </div>
+    <div class="cluster" data-control="diamond">
+      <div class="key top" data-button="x">X</div>
+      <div class="key west" data-button="y">Y</div>
+      <div class="key east" data-button="a">A</div>
+      <div class="key bottom" data-button="b">B</div>
+    </div>
+    <div class="key small" data-control="select">SELECT</div>
+    <div class="key small" data-control="start">START</div>
+  </div>
   <!-- scripts/build-web.sh replaces "dev" with the commit. -->
-  <small>build <span id="build">dev</span></small>
+  <small>gameslime · build <span id="build">dev</span></small>
   <script type="module" src="main.js"></script>
 </body>
 </html>
