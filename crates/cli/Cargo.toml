@@ -10,6 +10,7 @@ name = "slime"
 path = "src/main.rs"
 
 [dependencies]
+png = "0.18"
 slime-asm = { path = "../asm" }
 slime-core = { path = "../core" }
 
