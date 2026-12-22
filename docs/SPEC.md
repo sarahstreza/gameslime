@@ -1,25 +1,25 @@
 # gameslime hardware spec
 
-Status: **second draft, for review**. Nothing here is built yet.
+Status: **third draft, for review**. Nothing here is built yet.
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
-- *The console:* a model with only this document in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
+- *The console:* a model with only this document and the [CPU reference](ISA.md) in context should write a correct game. So: one way to do each thing, uniform records, no hidden state.
 - *The codebase:* small modules, one source of truth for each fact, and every result checkable from the command line.
 
 ## CPU: 8-bit, 9.8304 MHz
 
+The [CPU reference](ISA.md) documents all 95 opcodes. In short:
+
 - Eight 8-bit registers `r0`–`r7`, which pair into four 16-bit pointers `w0`–`w3` (`w0` = `r1:r0`, low byte in `r0`). Also `PC`, `SP` and flags `Z C N V`. Little-endian.
-- Any register works in any instruction. About 85 opcodes, each one byte plus fixed operands (1–4 bytes total). One opcode is one mnemonic and operand form.
-- **8-bit:** `mov ld st push pop add adc sub sbc cmp and or xor test not neg shl shr sar rol ror mul`
-- **16-bit:** `movw ldw stw pushw popw addw subw cmpw`
-- **Flow:** `jmp call ret callf retf reti`, branches, `vsync wait ei di brk nop`. `jmp` and `call` take a label or a pair, as in `jmp w0`.
-- Addresses are `[label]`, `[w0]` or `[w0+5]`. Only arithmetic, logic and compare instructions change flags.
-- Branches name their meaning (`jeq jne jltu jgeu jlts jges`) and reach any address. Carry after `sub`/`cmp` means "borrowed".
-- **`mul w0, r2, r3`** multiplies any two registers as unsigned numbers and puts the full 16-bit product in any pair. `Z` is set if the product is 0, `N` copies its bit 15, `C` is set if it is over 255, and `V` is cleared.
-- **Cost:** 1 cycle per byte read or written, instruction bytes included. `mul` adds 4.
+- Any register works in any instruction. One opcode is one mnemonic and operand form, 1–4 bytes long.
+- Addresses are `[label]`, `[w0]` or `[w0+5]`. Loads and moves never change flags.
+- Branches name their meaning, such as `jltu` for "jump if less, unsigned", and reach any address.
+- Multiply, divide and remainder are built in, signed and unsigned.
+- **Cost:** 1 cycle per byte read or written, instruction bytes included. Multiplying adds 4 and dividing adds 8.
 
 ### Interrupts and sleeping
+
 
 - There are two interrupts: vertical blank (the start of line 128) and one chosen line. `INT_ENABLE` picks which can happen; `ei` and `di` allow or hold off both. An interrupt held off by `di` or a copy runs as soon as it can, once. Vertical blank goes first if both are due.
 - An interrupt pushes `PC` and the flags, turns interrupts off and jumps through its vector (5 cycles). `reti` undoes all three. Handlers must push and pop any registers they use.
