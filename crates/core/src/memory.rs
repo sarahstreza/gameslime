@@ -12,6 +12,8 @@ pub const RAM_START: u16 = 0x8000;
 /// First address of the sprite table. Code cannot run from here on.
 pub const SPRITES: u16 = 0xF000;
 pub const PALETTE: u16 = 0xF800;
+/// Bytes of save RAM.
+pub const SAVE_SIZE: usize = 0x2000;
 /// First register. Work RAM, the sprite table and the palette are below it.
 pub const REGISTERS: u16 = 0xFC00;
 

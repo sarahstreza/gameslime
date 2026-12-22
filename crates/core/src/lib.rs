@@ -26,5 +26,6 @@ pub mod video;
 
 pub use cart::{Cart, CartError};
 pub use machine::Machine;
+pub use memory::SAVE_SIZE;
 pub use palette::reset_color;
 pub use stop::{Report, Stop};

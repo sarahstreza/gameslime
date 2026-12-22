@@ -1,7 +1,11 @@
 // Checks the built web console without a browser. Run scripts/build-web.sh first.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const site = new URL("../target/site/", import.meta.url);
 const page = readFileSync(new URL("index.html", site), "utf8");
@@ -10,6 +14,7 @@ const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
 const { Console, FrameClock } = await module("console.js");
 const { SampleQueue, TARGET } = await module("queue.js");
+const { gameId, readSave, writeSave } = await module("saves.js");
 const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
 
 const file = (name) => readFileSync(new URL(name, build));
@@ -160,6 +165,45 @@ test("a stopped machine throws its report", async () => {
   const game = await Console.start(wasm, broken);
   assert.throws(() => game.runFrame(), /stopped: \$00 is not an opcode\nat \$0040, bank 0/);
   assert.throws(() => game.runFrame(), /not an opcode/);
+});
+
+/** Something like `localStorage`. */
+const memory = () => {
+  const items = new Map();
+  return () => ({ getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value) });
+};
+
+test("a save comes back in the next session", async (t) => {
+  // This game adds 1 to the first byte of save RAM, then writes it to the log.
+  const folder = mkdtempSync(join(tmpdir(), "slime-"));
+  t.after(() => rmSync(folder, { recursive: true }));
+  copyFileSync(new URL("test-save.asm", import.meta.url), join(folder, "test.asm"));
+  execFileSync(fileURLToPath(new URL("../target/release/slime", import.meta.url)), ["asm", "test.asm"], { cwd: folder });
+  const cartridge = new Uint8Array(readFileSync(join(folder, "test.slime"))).buffer;
+  const id = gameId(cartridge);
+  assert.equal(id, "testsave");
+  const storage = memory();
+  for (const expected of ["1", "2", "3"]) {
+    const game = await Console.start(wasm, cartridge, readSave(id, storage));
+    assert.equal(game.takeSave(), undefined);
+    game.runFrame();
+    assert.equal(game.log, expected);
+    writeSave(id, game.takeSave(), storage);
+    assert.equal(game.takeSave(), undefined, "nothing new to keep");
+  }
+  assert.equal(readSave("other", storage), undefined);
+});
+
+test("a browser that cannot keep saves still plays", (t) => {
+  t.mock.method(console, "warn", () => {});
+  const refuse = () => {
+    throw new Error("denied");
+  };
+  assert.equal(readSave("a", refuse), undefined);
+  writeSave("a", new Uint8Array(8192), refuse);
+  const damaged = () => ({ getItem: () => "%%%" });
+  assert.equal(readSave("a", damaged), undefined);
+  assert.equal(readSave("a", () => ({ getItem: () => btoa("short") })), undefined);
 });
 
 test("the clock runs 60 frames per second on any display", () => {

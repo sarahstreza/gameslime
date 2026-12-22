@@ -1,5 +1,6 @@
 import { Console, FrameClock, SCREEN } from "./console.js";
 import { Pad } from "./pad.js";
+import { gameId, readSave, writeSave } from "./saves.js";
 import { Speaker } from "./speaker.js";
 
 const element = (id) => document.getElementById(id);
@@ -29,8 +30,11 @@ const load = async (path) => {
 
 const fail = (error) => show("error", error.message);
 
+/** Some browsers throw when a page so much as mentions this, so `saves.js` asks for it when needed. */
+const storage = () => localStorage;
+
 /** Play a loaded game until it stops. `speaker` is undefined if this browser cannot play its sound. */
-const play = (game, speaker) => {
+const play = (game, id, speaker) => {
   const pad = new Pad(element("pad"));
   const clock = new FrameClock();
   const update = (now) => {
@@ -44,6 +48,8 @@ const play = (game, speaker) => {
     } catch (stopped) {
       error = stopped;
     }
+    const save = game.takeSave();
+    if (save) writeSave(id, save, storage);
     draw(game);
     show("log", game.log);
     if (error) fail(error);
@@ -53,13 +59,15 @@ const play = (game, speaker) => {
 };
 
 try {
-  const game = await Console.start(...(await Promise.all([load("slime.wasm"), load("hop.slime")])));
+  const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load("hop.slime")]);
+  const id = gameId(cartridge);
+  const game = await Console.start(wasm, cartridge, readSave(id, storage));
   const button = element("play");
   button.disabled = false;
   button.addEventListener("click", async () => {
     button.hidden = true;
     const speaker = await Speaker.start().catch((error) => console.warn("No sound:", error));
-    play(game, speaker);
+    play(game, id, speaker);
   }, { once: true });
 } catch (error) {
   fail(error);

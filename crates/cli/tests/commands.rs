@@ -124,3 +124,23 @@ fn saves_the_sound() {
     assert_eq!(file[44 + 640 * 4..][..4], [0; 4]);
     assert_eq!(file[44 + 641 * 4..][..4], [0, 0, 0x9E, 0xE0]);
 }
+
+/// Each run adds 1 to the first byte of save RAM and logs it.
+#[test]
+fn saves_carry_over_between_runs() {
+    let folder = folder("saves");
+    std::fs::write(folder.join("a.asm"), include_str!("../../../scripts/test-save.asm")).unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let first = slime(&folder, &["run", "a.slime", "--save-out", "a.sav"]);
+    assert!(first.0 && first.1.starts_with("1\n"), "{first:?}");
+    let save = std::fs::read(folder.join("a.sav")).unwrap();
+    assert_eq!((save.len(), save[0]), (8192, 1));
+    let second = slime(&folder, &["run", "a.slime", "--save-in", "a.sav", "--save-out", "a.sav"]);
+    assert!(second.0 && second.1.starts_with("2\n"), "{second:?}");
+    assert_eq!(std::fs::read(folder.join("a.sav")).unwrap()[0], 2);
+
+    std::fs::write(folder.join("short.sav"), "short").unwrap();
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--save-in", "short.sav"]);
+    assert!(!worked);
+    assert!(errors.starts_with("short.sav: error: a save is 8192 bytes, and this file has 5\n  fix: "), "{errors}");
+}

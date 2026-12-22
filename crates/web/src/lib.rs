@@ -1,16 +1,18 @@
 //! The console as a WASM module. `web/console.js` is the only caller.
 //!
-//! Data crosses over in two buffers. The page writes a cartridge into the one
-//! `cartridge_buffer` returns. It reads text from `text_start` and `text_size`, and
+//! Data crosses over in buffers. The page writes a cartridge into the one
+//! `cartridge_buffer` returns, and save RAM goes both ways through `save_buffer`. It reads text from `text_start` and `text_size`, and
 //! the picture and the sound from `picture_start` and `samples_start`.
 
-use slime_core::{Cart, Machine};
+use slime_core::{Cart, Machine, SAVE_SIZE};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Console {
     cartridge: Vec<u8>,
     machine: Option<Machine>,
+    /// Save RAM on its way in or out.
+    save: Vec<u8>,
     /// Sound made by the last frame.
     samples: Vec<[i16; 2]>,
     /// Why the cartridge did not start or the machine stopped.
@@ -43,6 +45,40 @@ pub extern "C" fn start() -> bool {
             }
         };
         console.machine.is_some()
+    })
+}
+
+/// Where save RAM crosses over: 8,192 bytes, valid until the next call.
+#[unsafe(no_mangle)]
+pub extern "C" fn save_buffer() -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.save.resize(SAVE_SIZE, 0);
+        console.save.as_mut_ptr()
+    })
+}
+
+/// Give the machine the save in the buffer. Call it after `start` and before the first frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn load_save() {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.load_save(&console.save);
+        }
+    });
+}
+
+/// If the game has written to save RAM since the last call, put all of it in the buffer.
+/// Returns whether it has.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_save() -> bool {
+    CONSOLE.with_borrow_mut(|console| {
+        let Some(machine) = &mut console.machine else { return false };
+        let changed = machine.take_save_changed();
+        if changed {
+            console.save.clear();
+            console.save.extend(machine.save());
+        }
+        changed
     })
 }
 
