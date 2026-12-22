@@ -585,4 +585,5 @@ move:   st   [SPRITE0_X], r1
 
 1. **First game: built.** Slime Breakout, played with the standard pad, is in [`games/breakout.asm`](../games/breakout.asm).
 2. **Second game: built.** Slimefall, a falling-block game in which every cell is a sprite, is in [`games/slimefall.asm`](../games/slimefall.asm).
-3. **Custom controls:** settle the layout format next. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.
+3. **Third game: built.** Deep Slime, an exploration game with scrolling rooms, upgrades and bosses, is in [`games/deepslime.asm`](../games/deepslime.asm).
+4. **Custom controls:** settle the layout format next. A later rhythm game, in the style of Guitar Hero, is the case to design for. It needs several lanes held at once and close timing between touch, picture and sound.
