@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::build_with;
-use slime_core::{Cart, Machine};
+use common::game;
+use slime_core::Machine;
 
 const LEFT: u16 = 4;
 const RIGHT: u16 = 8;
@@ -14,13 +14,8 @@ const B: u16 = 32;
 const BALL: u16 = 0xF000;
 const SLIME: u16 = 0xF008;
 
-fn cart() -> Cart {
-    let output = build_with(include_str!("../../../games/breakout.asm"), &[]).unwrap();
-    Cart::load(output.rom).unwrap()
-}
-
 fn start() -> Machine {
-    let mut machine = Machine::new(cart());
+    let mut machine = Machine::new(game("breakout"));
     machine.run_frames(3).unwrap(); // the title is up
     machine
 }
@@ -115,7 +110,7 @@ fn only_a_better_score_replaces_the_best() {
     for (saved, expected) in [(first + 10, first + 10), (first - 10, first)] {
         let mut save = machine.save().to_vec();
         save[2..4].copy_from_slice(&((saved / 10) as u16).to_le_bytes());
-        let mut machine = Machine::new(cart());
+        let mut machine = Machine::new(game("breakout"));
         machine.load_save(&save);
         machine.run_frames(3).unwrap();
         assert_eq!(play(&mut machine, false), Game { cleared: 0, lost: 3 });
