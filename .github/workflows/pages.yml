@@ -1,0 +1,41 @@
+name: Pages
+
+# Every branch builds the site; only the repository's default branch deploys it.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Stamp the page with the commit being built
+        run: |
+          sed -i "s|<span id=\"build\">dev</span>|<span id=\"build\">${GITHUB_SHA::7}</span>|" web/index.html
+          grep -q "<span id=\"build\">${GITHUB_SHA::7}</span>" web/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web
+
+  deploy:
+    if: github.ref_name == github.event.repository.default_branch
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # Never cancel a deploy that has started; a newer push waits its turn.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v6
+      - id: deployment
+        uses: actions/deploy-pages@v5
