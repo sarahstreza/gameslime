@@ -1,0 +1,1534 @@
+; Plays Deep Slime from the title to its end, with every upgrade and no tanks looked for.
+30 port1 +a
+32 port1 -a
+52 port1 +down
+58 port1 -down +right
+82 port1 +a
+94 port1 -a
+118 port1 +a
+130 port1 -a
+220 port1 +a
+226 port1 -a
+238 port1 -right
+243 port1 +right
+279 port1 +a
+285 port1 +left -right -a
+297 port1 -left +right
+303 port1 +left -right +a
+309 port1 -left +right -a
+339 port1 +down -right
+345 port1 -down +left
+375 port1 -left +right
+381 port1 +left -right
+399 port1 +down -left
+405 port1 -down +left
+435 port1 -left +right
+441 port1 -right
+448 port1 +left +a
+454 port1 -a
+472 port1 +a
+484 port1 -a
+496 port1 -left +right
+502 port1 +left -right
+514 port1 +a
+520 port1 -left +right -a
+526 port1 +left -right
+532 port1 -left +right
+556 port1 +left -right +a
+562 port1 -a
+580 port1 -left +right +a
+586 port1 +left -right -a
+598 port1 +a
+604 port1 -left +right -a
+610 port1 +left -right
+640 port1 -left +right
+646 port1 +left -right
+664 port1 -left +right
+670 port1 +left -right
+676 port1 +a
+682 port1 -left +right -a
+694 port1 -right
+698 port1 +right
+704 port1 +left -right
+740 port1 -left +right
+752 port1 +down -right
+758 port1 -down +right
+770 port1 +down -right
+776 port1 -down +right
+794 port1 +down -right
+800 port1 -down +right
+818 port1 +left -right
+830 port1 -left +right
+872 port1 -right
+875 port1 +right +a
+881 port1 -a
+893 port1 +a
+899 port1 -a
+917 port1 +a
+935 port1 -a
+953 port1 -right
+998 port1 +a
+1000 port1 -a
+1004 port1 +right
+1022 port1 +a
+1034 port1 -a
+1082 port1 +down -right
+1088 port1 -down +right
+1154 port1 -right
+1159 port1 +right
+1171 port1 +a
+1177 port1 +left -right -a
+1183 port1 -left +right
+1189 port1 +left -right
+1195 port1 -left +a
+1201 port1 +right
+1207 port1 -right
+1213 port1 +right -a
+1219 port1 +a
+1225 port1 +left -right
+1237 port1 -a
+1243 port1 +a
+1255 port1 -left
+1261 port1 +left -a
+1267 port1 -left +right +a
+1279 port1 +left -right -a
+1291 port1 -left +right +a
+1297 port1 -right -a
+1303 port1 +right
+1309 port1 +a
+1321 port1 +left -right
+1327 port1 -a
+1333 port1 -left +right +a
+1339 port1 +left -right
+1345 port1 -left +right
+1351 port1 -a
+1363 port1 +left -right
+1369 port1 +a
+1381 port1 -a
+1387 port1 -left +right
+1393 port1 +left -right
+1417 port1 -left +right
+1423 port1 +left -right
+1429 port1 -left +right
+1435 port1 +left -right
+1441 port1 +a
+1447 port1 -left +right -a
+1459 port1 -right
+1463 port1 +left
+1469 port1 -left +right
+1475 port1 +left -right +a
+1481 port1 -a
+1493 port1 -left +right
+1499 port1 +left -right
+1505 port1 +a
+1511 port1 -a
+1517 port1 -left +right
+1535 port1 +left -right
+1541 port1 -left +right
+1547 port1 +left -right +a
+1553 port1 -a
+1571 port1 -left +right +a
+1577 port1 +left -right -a
+1589 port1 -left +right
+1613 port1 +left -right +a
+1619 port1 -a
+1679 port1 -left +right
+1685 port1 +left -right
+1691 port1 +a
+1697 port1 -left +right -a
+1709 port1 -right
+1713 port1 +left
+1755 port1 +a
+1761 port1 -left +right
+1767 port1 -a
+1773 port1 +left -right
+1785 port1 -left +right
+1791 port1 +left -right
+1821 port1 -left +right
+1827 port1 +left -right
+1833 port1 +a
+1839 port1 -left +right -a
+1851 port1 -right
+1855 port1 +right
+1861 port1 +left -right
+1891 port1 -left +right
+1951 port1 -right
+1955 port1 +right
+1997 port1 +left -right
+2003 port1 +down -left
+2009 port1 -down +left
+2015 port1 -left +right
+2021 port1 +left -right
+2027 port1 +down -left
+2033 port1 -down +left
+2039 port1 -left +right
+2051 port1 +down -right
+2057 port1 -down +left
+2063 port1 -left +right
+2069 port1 +left -right
+2087 port1 +down -left
+2093 port1 -down +left
+2111 port1 -left +right
+2123 port1 -right
+2128 port1 +left
+2152 port1 +a
+2158 port1 -a
+2182 port1 -left +right
+2188 port1 +left -right
+2200 port1 -left +right
+2206 port1 +left -right
+2212 port1 +down -left
+2218 port1 -down +left
+2230 port1 -left +right
+2236 port1 +left -right
+2242 port1 -left +right
+2248 port1 +left -right
+2254 port1 +a
+2260 port1 -left +right -a
+2266 port1 +left -right
+2272 port1 -left +right
+2296 port1 +left -right +a
+2302 port1 -a
+2320 port1 -left
+2365 port1 +a
+2367 port1 -a
+2371 port1 +right
+2395 port1 +a
+2413 port1 -a
+2449 port1 +down -right
+2455 port1 -down +right
+2497 port1 +a
+2503 port1 -a
+2545 port1 +down -right
+2551 port1 -down +right
+2581 port1 -right
+2586 port1 +right
+2640 port1 +a
+2646 port1 -a
+2706 port1 -right
+2713 port1 +right +a
+2719 port1 -a
+2731 port1 +a
+2737 port1 -a
+2755 port1 +a
+2773 port1 -a
+2809 port1 +left -right +a
+2815 port1 -left +right -a
+2857 port1 +down -right
+2863 port1 -down +right
+2917 port1 +left -right
+2923 port1 -left +right
+2935 port1 -right
+2941 port1 +right
+2983 port1 +a
+2989 port1 -a
+3037 port1 +left -right
+3043 port1 -left +right
+3055 port1 -right
+3061 port1 +right
+3103 port1 +left -right
+3109 port1 -left +right
+3112 port1 -right +b
+3114 port1 -b
+3284 port1 +right
+3452 port1 -right
+3458 port1 +right
+3506 port1 +left -right
+3512 port1 -left +right
+3572 port1 -right
+3578 port1 +right
+3584 port1 +a
+3596 port1 -a
+3602 port1 +left -right +a
+3608 port1 -a
+3620 port1 -left +right
+3626 port1 +a
+3632 port1 +left -right
+3638 port1 -a
+3644 port1 -left +right
+3668 port1 +left -right
+3674 port1 -left +right +a
+3680 port1 -a
+3704 port1 +left -right +b
+3706 port1 -b
+3716 port1 -left +b
+3718 port1 -b
+3722 port1 +right
+3728 port1 +left -right +b
+3730 port1 -b
+3740 port1 -left +b
+3742 port1 -b
+3746 port1 +left
+3752 port1 -left +b
+3754 port1 -b
+3764 port1 +b
+3766 port1 -b
+3770 port1 +left
+3776 port1 -left +b
+3778 port1 -b
+3782 port1 +right
+3788 port1 +left -right +b
+3790 port1 -b
+3794 port1 -left +right
+3800 port1 +left -right +a +b
+3802 port1 -b
+3806 port1 -left +right -a
+3812 port1 +left -right +b
+3814 port1 -b
+3818 port1 -left +right
+3830 port1 +left -right +a
+3836 port1 -a
+3842 port1 -left +right
+3848 port1 +left -right
+3854 port1 -left +right
+3860 port1 +left -right
+3866 port1 -left +right
+3878 port1 +a
+3884 port1 -a
+3914 port1 +left -right +b
+3916 port1 -b
+3920 port1 -left +right
+3926 port1 +left -right +b
+3928 port1 -b
+3932 port1 -left +right
+3938 port1 +left -right +b
+3940 port1 -b
+3944 port1 -left +right
+3950 port1 +a
+3956 port1 +left -right -a +b
+3958 port1 -b
+3962 port1 -left +right
+3968 port1 +left -right +b
+3970 port1 -b
+3974 port1 -left +right +a
+3980 port1 +left -right -a +b
+3982 port1 -b
+3986 port1 -left +right
+3992 port1 +left -right +b
+3994 port1 -b
+3998 port1 -left +right
+4004 port1 +left -right +b
+4006 port1 -b
+4010 port1 -left +right
+4016 port1 +left -right +b
+4018 port1 -b
+4022 port1 -left +right
+4028 port1 +left -right +a +b
+4030 port1 -b
+4040 port1 -left +right -a
+4046 port1 +left -right
+4052 port1 +a
+4064 port1 -left +right -a
+4070 port1 +a
+4076 port1 +left -right -a
+4082 port1 -left +right
+4088 port1 -right
+4094 port1 +left
+4100 port1 -left +right
+4112 port1 +left -right
+4124 port1 -left +right
+4142 port1 +left -right
+4154 port1 -left +right
+4160 port1 +left -right +a
+4166 port1 -left +right
+4172 port1 +left -right -a
+4178 port1 -left +right
+4184 port1 +left -right
+4196 port1 -left +right
+4202 port1 +left -right +a
+4208 port1 -left +right -a
+4214 port1 +left -right
+4220 port1 -left +right
+4226 port1 +left -right
+4232 port1 -left +right +a
+4244 port1 +left -right -a
+4250 port1 +a
+4256 port1 -left +right -a
+4268 port1 +left -right
+4274 port1 -left +right
+4280 port1 +left -right
+4286 port1 -left +right
+4292 port1 +a
+4298 port1 -a
+4316 port1 +left -right
+4322 port1 -left +b
+4324 port1 -b
+4328 port1 +right
+4334 port1 +left -right +b
+4336 port1 -b
+4340 port1 -left +right
+4346 port1 +left -right +b
+4348 port1 -b
+4358 port1 -left +b
+4360 port1 -b
+4364 port1 +right
+4370 port1 +left -right +b
+4372 port1 -b
+4382 port1 +a +b
+4384 port1 -b
+4388 port1 -left +right
+4394 port1 -a
+4406 port1 +left -right
+4418 port1 -left +right +a
+4430 port1 +left -right -a
+4436 port1 +a
+4442 port1 -a
+4454 port1 -left +right
+4466 port1 +left -right
+4472 port1 -left +right
+4484 port1 +left -right
+4490 port1 -left
+4502 port1 +right
+4508 port1 +left -right
+4520 port1 -left +right
+4526 port1 +left -right
+4532 port1 -left +right +a
+4544 port1 +left -right -a
+4556 port1 -left +right
+4574 port1 +left -right
+4586 port1 -left +right
+4592 port1 +left -right
+4598 port1 -left +right
+4604 port1 +left -right +a
+4610 port1 -a
+4616 port1 -left +right
+4628 port1 +left -right
+4634 port1 -left +b
+4636 port1 -b
+4640 port1 +right
+4646 port1 +left -right +b
+4648 port1 -b
+4652 port1 -left +right +a
+4658 port1 +left -right -a +b
+4660 port1 -b
+4670 port1 -left +b
+4672 port1 -b
+4766 port1 +left
+4778 port1 -left
+4823 port1 +a
+4825 port1 -a
+4829 port1 +right
+4895 port1 -right
+4898 port1 +right
+4916 port1 +left -right
+4922 port1 -left +right +a
+4928 port1 -a
+4940 port1 +a
+4952 port1 -a
+4958 port1 +a
+4970 port1 -a
+4976 port1 +left -right
+4982 port1 +a
+4988 port1 -left +right
+5000 port1 -a
+5006 port1 +left -right +a
+5012 port1 -left +right
+5018 port1 -a
+5024 port1 +left -right +a
+5030 port1 -left +right
+5036 port1 -a
+5048 port1 +left -right +a
+5054 port1 -left +right -a
+5066 port1 +left -right
+5072 port1 -left +right
+5114 port1 -right
+5120 port1 +right +a
+5126 port1 -a
+5138 port1 +a
+5150 port1 -a
+5192 port1 +left -right +a
+5198 port1 -left +right -a
+5210 port1 +a
+5216 port1 -a
+5222 port1 +left -right
+5228 port1 -left +right +a
+5234 port1 -a
+5252 port1 +left -right +a
+5258 port1 -left +right -a
+5288 port1 +a
+5294 port1 -a
+5312 port1 +a
+5318 port1 -a
+5330 port1 +left -right
+5336 port1 +a
+5342 port1 -left +right
+5348 port1 -a
+5366 port1 +down -right
+5372 port1 -down +right
+5384 port1 +a
+5390 port1 -a
+5408 port1 +a
+5414 port1 -a
+5432 port1 +left -right +a
+5438 port1 -left +right -a
+5450 port1 -right
+5495 port1 +a
+5497 port1 -a
+5501 port1 +left +a
+5507 port1 -a
+5531 port1 -left +right +a
+5537 port1 +left -right
+5543 port1 -a
+5555 port1 -left +right
+5561 port1 +left -right
+5567 port1 +a
+5579 port1 -a
+5585 port1 -left +right
+5591 port1 +left -right
+5615 port1 -left +right
+5621 port1 +left -right +a
+5627 port1 -left +right
+5633 port1 -a
+5639 port1 +left -right
+5645 port1 +a
+5657 port1 -left
+5663 port1 +right -a
+5669 port1 -right +a
+5681 port1 +left
+5687 port1 -a
+5705 port1 -left +right +a
+5711 port1 +left -right -a
+5741 port1 -left +right +a
+5747 port1 -right -a
+5753 port1 +a
+5765 port1 +right -a
+5771 port1 +a
+5777 port1 -a
+5783 port1 +left -right
+5807 port1 -left +right
+5813 port1 +left -right
+5819 port1 -left +right
+5825 port1 +left -right
+5837 port1 -left +right
+5843 port1 +left -right
+5855 port1 -left +right
+5861 port1 +left -right
+5867 port1 -left +right
+5873 port1 +left -right
+5885 port1 -left +right
+5891 port1 +left -right
+5897 port1 -left +right
+5903 port1 +left -right
+5909 port1 -left +right
+5921 port1 -right
+5924 port1 +left
+5978 port1 -left +right
+5984 port1 +left -right
+5996 port1 -left +right
+6002 port1 +left -right
+6008 port1 -left +right
+6014 port1 +left -right
+6026 port1 -left +right
+6032 port1 +left -right
+6038 port1 +a
+6044 port1 -left +right -a
+6056 port1 -right
+6060 port1 +right
+6066 port1 +left -right
+6090 port1 -left +right
+6096 port1 +left -right
+6099 port1 -left +b
+6101 port1 -b
+6181 port1 +left
+6265 port1 -left +right
+6271 port1 +left -right
+6283 port1 -left +right
+6289 port1 +left -right
+6295 port1 -left +right
+6301 port1 +left -right
+6325 port1 -left +right +a
+6331 port1 -a
+6343 port1 +left -right
+6361 port1 -left +right
+6367 port1 +left -right
+6373 port1 -left +right
+6379 port1 -right
+6386 port1 +left +a
+6392 port1 -a
+6404 port1 +a
+6416 port1 -a
+6434 port1 -left +right
+6446 port1 +left -right
+6458 port1 -left +right +a
+6470 port1 -a
+6476 port1 +left -right
+6482 port1 -left +right +a
+6494 port1 -a
+6500 port1 +left -right
+6506 port1 +a
+6518 port1 -a
+6530 port1 -left +right
+6536 port1 +a
+6548 port1 -a
+6560 port1 +left -right
+6584 port1 +a
+6590 port1 -a
+6596 port1 -left +right
+6602 port1 +left -right
+6614 port1 -left +right
+6620 port1 +left -right +a
+6632 port1 -a
+6680 port1 -left +right
+6686 port1 -right
+6731 port1 +a
+6733 port1 -a
+6737 port1 +right
+6791 port1 +down -right
+6797 port1 -down +right
+6809 port1 +down -right
+6815 port1 -down +left
+6827 port1 -left +right
+6833 port1 +down -right
+6839 port1 -down +left
+6845 port1 -left +a
+6851 port1 +right -a
+6881 port1 +left -right
+6890 port1 -left +b
+6935 port1 -b
+7015 port1 +left
+7045 port1 -left +right
+7051 port1 +left -right
+7057 port1 -left +right
+7063 port1 +left -right
+7075 port1 -left +right
+7081 port1 +left -right
+7087 port1 -left +right
+7093 port1 +left -right
+7105 port1 -left +right
+7111 port1 +left -right
+7117 port1 -left +right
+7123 port1 +left -right
+7135 port1 -left +right
+7141 port1 +left -right
+7147 port1 -left +right
+7153 port1 +left -right
+7165 port1 -left +right
+7171 port1 +left -right
+7177 port1 -left +right
+7183 port1 +left -right
+7189 port1 +a
+7195 port1 -a
+7201 port1 -left +right
+7213 port1 -right
+7217 port1 +right
+7247 port1 -right
+7251 port1 +right
+7461 port1 -right
+7468 port1 +right
+7678 port1 -right
+7685 port1 +right +a
+7691 port1 -a
+7703 port1 +a
+7715 port1 -a
+7727 port1 +a
+7733 port1 -a
+7739 port1 +left -right
+7751 port1 +a
+7763 port1 -left
+7769 port1 +left -a
+7775 port1 +a
+7781 port1 -left +right -a
+7787 port1 +a
+7799 port1 -right
+7805 port1 +left -a
+7811 port1 +a
+7817 port1 -left +right
+7823 port1 -a
+7829 port1 +left -right +a
+7835 port1 -left +right
+7841 port1 -a
+7859 port1 +left -right +a
+7865 port1 -left +right -a
+7907 port1 +left -right
+7913 port1 -left +right
+7925 port1 -right
+7930 port1 +right +a
+7936 port1 -a
+7948 port1 +a
+7954 port1 -a
+7966 port1 +left -right
+7972 port1 +a
+7978 port1 -left +right
+7990 port1 -a
+8008 port1 -right
+8053 port1 +a
+8055 port1 -a
+8059 port1 +right
+8101 port1 +left -right
+8107 port1 -left +right
+8113 port1 +a
+8125 port1 -a
+8131 port1 +up -right
+8137 port1 +right
+8148 port1 +left -right
+8149 port1 -left +right
+8150 port1 +left -right
+8151 port1 -left +right
+8152 port1 +left -right
+8181 port1 -left +right
+8182 port1 +left -right
+8183 port1 -left +right
+8212 port1 +left -right
+8239 port1 -left +right
+8253 port1 -up +a
+8300 port1 -a
+8318 port1 +a
+8324 port1 +left -right -a
+8336 port1 -left +right
+8342 port1 +a
+8348 port1 -a
+8378 port1 -right
+8381 port1 +right
+8423 port1 +left -right
+8429 port1 -left +right
+8489 port1 -right
+8496 port1 +down
+8502 port1 -down +right
+8532 port1 +left -right
+8538 port1 -left +right +a +b
+8544 port1 +left -right
+8550 port1 -left -a
+8562 port1 +right
+8568 port1 -right
+8574 port1 +left +a
+8580 port1 -left +right
+8586 port1 -a -b
+8604 port1 +up -right +b
+8610 port1 -up
+8628 port1 +right +a
+8634 port1 +left -right
+8640 port1 -left -a
+8658 port1 +right +a
+8664 port1 -right -a
+8670 port1 +right
+8676 port1 -right
+8694 port1 +right +a
+8706 port1 -right -a
+8724 port1 +right
+8736 port1 +a
+8742 port1 -a -b
+8748 port1 +left -right
+8754 port1 -left +right +b
+8760 port1 +left -right -b
+8766 port1 -left +right +a +b
+8772 port1 -right -a
+8778 port1 +left
+8784 port1 -left
+8790 port1 +left
+8796 port1 -left
+8802 port1 +left
+8808 port1 -left
+8832 port1 +right
+8838 port1 -right
+8844 port1 +left +a
+8850 port1 -left -a
+8856 port1 +left
+8862 port1 -left
+8880 port1 +left +a
+8886 port1 -left +right
+8892 port1 -right -a
+8898 port1 +left
+8904 port1 -left
+8916 port1 +left +a
+8922 port1 -left +right -a -b
+8934 port1 -right +b
+8940 port1 +right -b
+8946 port1 -right +b
+8952 port1 +left -b
+8958 port1 -left +b
+8964 port1 +right +a
+8970 port1 +left -right
+8976 port1 -left +right -a
+8982 port1 -right
+8988 port1 +right
+8994 port1 +a
+9000 port1 -right -a
+9006 port1 +right
+9012 port1 -right
+9018 port1 +right +a
+9024 port1 +left -right
+9030 port1 -left +right -a
+9036 port1 -right
+9042 port1 +right -b
+9048 port1 -right +b
+9054 port1 +right +a
+9060 port1 -right -a
+9072 port1 +right
+9078 port1 +left -right +a
+9084 port1 -left +right
+9090 port1 -right -a
+9114 port1 +right +a
+9120 port1 -right -a
+9126 port1 +right
+9132 port1 +left -right +a
+9138 port1 -left -a
+9144 port1 +right
+9150 port1 +left -right +a
+9156 port1 -left -a
+9180 port1 +left -b
+9186 port1 -left +b
+9192 port1 +left -b
+9198 port1 +up -left +b
+9204 port1 -up +right -b
+9210 port1 +b
+9216 port1 -right
+9228 port1 +right +a
+9234 port1 -right -a
+9252 port1 +right
+9258 port1 +a
+9264 port1 +left -right -a
+9270 port1 -left
+9282 port1 +right
+9294 port1 +a -b
+9306 port1 -right -a +b
+9312 port1 +right
+9318 port1 +left -right +a
+9324 port1 -left -a
+9330 port1 +right
+9348 port1 +left -right +a
+9354 port1 -left +right -a
+9360 port1 -right
+9366 port1 +right
+9384 port1 -right
+9408 port1 +right +a
+9414 port1 -right -a
+9420 port1 +right -b
+9426 port1 -right
+9516 port1 +left
+9528 port1 +down -left
+9534 port1 -down +left
+9552 port1 -left
+9597 port1 +a
+9599 port1 -a
+9603 port1 +right
+9615 port1 -right
+9620 port1 +right
+9626 port1 +left -right
+9644 port1 +down -left
+9650 port1 -down +right
+9656 port1 +left -right
+9674 port1 +down -left
+9680 port1 -down
+9686 port1 +left
+9704 port1 -left +right
+9716 port1 -right
+9722 port1 +left +a
+9728 port1 -a
+9734 port1 +a
+9740 port1 -a
+9752 port1 -left
+9758 port1 +down
+9764 port1 -down +left
+9782 port1 -left +right
+9794 port1 +left -right
+9824 port1 -left +right +a
+9830 port1 +left -right -a
+9842 port1 -left +right
+9848 port1 +left -right
+9860 port1 +a
+9866 port1 -a
+9872 port1 -left +right +a
+9878 port1 +left -right -a
+9884 port1 +a
+9890 port1 -left +right
+9896 port1 +left -right -a
+9944 port1 +a
+9950 port1 -a
+9974 port1 +a
+9980 port1 -left +right
+9986 port1 +left -right -a
+10004 port1 -left +right
+10010 port1 +left -right
+10022 port1 -left +right
+10028 port1 +left -right
+10034 port1 +a
+10040 port1 -a
+10052 port1 -left +right
+10058 port1 -right +a
+10070 port1 +left -a
+10076 port1 -left +a
+10082 port1 +left -a
+10118 port1 -left +right
+10124 port1 +left -right
+10130 port1 -left +right
+10136 port1 +left -right
+10148 port1 -left +right +a
+10154 port1 +left -right -a
+10172 port1 -left +right
+10178 port1 +left -right
+10184 port1 -left +right
+10190 port1 +left -right
+10202 port1 -left +right
+10208 port1 +left -right
+10226 port1 -left +right
+10232 port1 +left -right +a
+10238 port1 -left +right -a
+10244 port1 -right
+10256 port1 +left
+10262 port1 +a
+10268 port1 -a
+10274 port1 +a
+10280 port1 -left +right -a
+10292 port1 -right
+10298 port1 +left
+10334 port1 -left +right
+10340 port1 +down -right
+10346 port1 -down
+10382 port1 +right
+10424 port1 +left -right
+10430 port1 -left +right
+10442 port1 -right
+10448 port1 +right +a
+10454 port1 -a
+10460 port1 +a
+10466 port1 -a
+10472 port1 +a
+10478 port1 -a
+10490 port1 +a
+10496 port1 -a
+10502 port1 +left -right
+10514 port1 -left +right
+10520 port1 +a
+10526 port1 -a
+10544 port1 +a
+10556 port1 -a
+10574 port1 +a
+10586 port1 -a
+10604 port1 +a
+10610 port1 -a
+10616 port1 +left -right
+10628 port1 -left +right
+10634 port1 +a
+10640 port1 -a
+10658 port1 +a
+10670 port1 -a
+10688 port1 +a
+10700 port1 -a
+10724 port1 +a
+10730 port1 -a
+10736 port1 -right
+10781 port1 +a
+10783 port1 -a
+10787 port1 +left
+10805 port1 -left +right
+10811 port1 +left -right
+10817 port1 -left +right
+10823 port1 +left -right
+10829 port1 -left +right
+10835 port1 +left -right
+10847 port1 -left +right +a
+10853 port1 +left -right -a
+10865 port1 -left +right
+10871 port1 +left -right
+10889 port1 -left +right +a
+10895 port1 +left -right -a
+10913 port1 +a
+10919 port1 -a
+10985 port1 +a
+10991 port1 -a
+11009 port1 +a
+11015 port1 -a
+11093 port1 -left +right +a
+11099 port1 +left -right -a
+11105 port1 -left +right
+11111 port1 -right
+11118 port1 +left
+11124 port1 +a
+11130 port1 -a
+11136 port1 +a
+11148 port1 -a
+11154 port1 +a
+11166 port1 -a
+11172 port1 +a
+11178 port1 -left +right
+11190 port1 -a
+11196 port1 +a
+11208 port1 +left -right -a
+11214 port1 -left +right +a
+11220 port1 +left -right -a
+11226 port1 +a
+11238 port1 -a
+11244 port1 +a
+11250 port1 -a
+11298 port1 -left +right
+11304 port1 +left -right
+11310 port1 -left +right
+11316 port1 -right
+11323 port1 +left
+11371 port1 -left +right
+11377 port1 +left -right
+11389 port1 -left +right
+11395 port1 +left -right
+11401 port1 -left +right
+11407 port1 +left -right
+11419 port1 -left +right
+11425 port1 +left -right
+11431 port1 -left +right
+11437 port1 +left -right
+11449 port1 -left +right
+11455 port1 +left -right
+11461 port1 -left +right
+11467 port1 +left -right
+11479 port1 -left +right
+11485 port1 +left -right
+11491 port1 -left +right
+11497 port1 +left -right
+11509 port1 -left +right
+11515 port1 +left -right
+11521 port1 -left +right +a
+11527 port1 +left -right -a
+11545 port1 -left +right
+11551 port1 +left -right
+11575 port1 -left +right
+11581 port1 +left -right
+11587 port1 +a
+11593 port1 -left +right -a
+11605 port1 -right
+11609 port1 +left
+11615 port1 +a
+11621 port1 -left +right -a
+11627 port1 +left -right +a
+11633 port1 -left +right
+11639 port1 -a
+11645 port1 +a
+11657 port1 -a
+11663 port1 +a
+11675 port1 -a
+11681 port1 +a
+11687 port1 +left -right
+11693 port1 -left +right -a
+11699 port1 +a
+11705 port1 -a
+11711 port1 -right +a
+11717 port1 +right -a
+11729 port1 +left -right +a
+11735 port1 -left +right -a
+11783 port1 -right
+11788 port1 +right
+11854 port1 +left -right
+11860 port1 -left +right
+11863 port1 -right +x
+11865 port1 -x
+11873 port1 +b
+11875 port1 -b
+11955 port1 +right +a
+11967 port1 -a
+11973 port1 -right
+11979 port1 +left
+11985 port1 -left
+11991 port1 +down
+11997 port1 -down +right
+12033 port1 +left -right
+12039 port1 -left +right
+12045 port1 +up
+12051 port1 -up +b
+12057 port1 +a -b
+12063 port1 +left -right -a
+12075 port1 -left +right
+12081 port1 +left -right
+12093 port1 +a
+12099 port1 -left +right -a
+12105 port1 -right +a
+12111 port1 +right -a
+12117 port1 +left -right +a
+12123 port1 -left +right -a
+12129 port1 +left -right +a
+12135 port1 -a
+12141 port1 +a
+12147 port1 -a
+12153 port1 -left +right +a
+12159 port1 -a
+12171 port1 +left -right
+12177 port1 -left +right
+12183 port1 +left -right
+12189 port1 -left +right
+12195 port1 +left -right
+12207 port1 -left +right
+12213 port1 +left -right
+12219 port1 -left +right
+12225 port1 +left -right
+12237 port1 -left +right
+12243 port1 +left -right
+12249 port1 -left +right
+12255 port1 +left -right
+12261 port1 +a
+12267 port1 -left +right -a
+12279 port1 -right
+12283 port1 +right
+12289 port1 +left -right
+12319 port1 -left +right
+12325 port1 +down -right
+12331 port1 -down +left
+12343 port1 +down -left
+12349 port1 -down +right
+12355 port1 +left -right
+12367 port1 +down -left
+12373 port1 -down +left
+12379 port1 -left +right
+12385 port1 +left -right
+12409 port1 +down -left
+12415 port1 -down +left
+12475 port1 -left +right
+12481 port1 +left -right
+12487 port1 -left +right
+12493 port1 +left -right
+12505 port1 -left +right
+12511 port1 +left -right
+12517 port1 -left +right
+12523 port1 +left -right
+12529 port1 +a
+12535 port1 -a
+12541 port1 -left +right
+12553 port1 -right
+12557 port1 +left
+12563 port1 -left +right +a
+12569 port1 +left -right -a
+12575 port1 +a
+12581 port1 -a
+12587 port1 -left +right
+12593 port1 +left -right
+12605 port1 -left +right
+12611 port1 +down -right
+12617 port1 -down +right
+12623 port1 +left -right
+12629 port1 -left +right
+12635 port1 +down -right
+12641 port1 -down +left
+12653 port1 -left +right
+12665 port1 +left -right
+12671 port1 -left +right
+12683 port1 -right
+12692 port1 +down
+12698 port1 -down +right
+12716 port1 +down -right
+12722 port1 -down +right
+12728 port1 -right
+12782 port1 +right +a
+12788 port1 +left -right -a
+12794 port1 -left +right +a
+12800 port1 -right
+12806 port1 +left -a
+12812 port1 -left +right
+12836 port1 -right
+12839 port1 +right
+12875 port1 +left -right
+12881 port1 -left +right
+12893 port1 +a
+12899 port1 -a
+12917 port1 +a
+12929 port1 -a
+12947 port1 +left -right
+12953 port1 -left +right
+12956 port1 -right +b
+12958 port1 -b
+13038 port1 +right
+13080 port1 +left -right
+13086 port1 -left +right +a
+13098 port1 -a
+13116 port1 +a
+13128 port1 +up -right -a
+13134 port1 +right
+13145 port1 +left -right
+13146 port1 -left +right
+13147 port1 +left -right
+13148 port1 -left +right
+13149 port1 +left -right
+13178 port1 -left +right
+13179 port1 +left -right
+13180 port1 -left +right
+13189 port1 -up +a
+13218 port1 -a
+13230 port1 -right +a
+13236 port1 +left -a
+13242 port1 -left +a
+13248 port1 +right -a
+13308 port1 -right
+13311 port1 +right
+13359 port1 +left -right
+13365 port1 -left +x
+13367 port1 -x
+13373 port1 +b
+13418 port1 +a
+13426 port1 +down -a
+13430 port1 -b
+13438 port1 -down
+13538 port1 +right +a
+13544 port1 -a
+13598 port1 -right
+13605 port1 +right
+13653 port1 +left -right
+13719 port1 -left +right
+13725 port1 -right
+13732 port1 +left
+13780 port1 +down -left
+13786 port1 -down
+13792 port1 +right
+13798 port1 +down -right
+13804 port1 -down +left
+13816 port1 +down -left
+13822 port1 -down +left
+13828 port1 -left +right
+13840 port1 +left -right
+13846 port1 +down -left
+13852 port1 -down +left
+13882 port1 -left +right
+13894 port1 -right
+13900 port1 +left
+13924 port1 -left +right
+13930 port1 +left -right +a +b
+13936 port1 -left -a
+13942 port1 +right +a
+13948 port1 -right -a
+13954 port1 +right
+13960 port1 +a
+13972 port1 -right -a
+13984 port1 +right
+13990 port1 -right
+13996 port1 +right
+14008 port1 +a
+14014 port1 -right -a
+14032 port1 +left +a
+14038 port1 -left +right
+14044 port1 +left -right -a
+14050 port1 -left
+14056 port1 -b
+14062 port1 +right
+14068 port1 +left -right +a +b
+14074 port1 -left +right -a -b
+14080 port1 +left -right +a +b
+14086 port1 -left -a
+14092 port1 +right
+14098 port1 -right
+14104 port1 +right
+14110 port1 -right
+14116 port1 +left
+14122 port1 -b
+14128 port1 +a
+14134 port1 +up -left -a +b
+14140 port1 -up +right -b
+14146 port1 +up -right +b
+14152 port1 -up +left +a -b
+14158 port1 -left +right -a +b
+14164 port1 -right
+14170 port1 +right -b
+14176 port1 -right +b
+14182 port1 -b
+14188 port1 +b
+14194 port1 -b
+14200 port1 +b
+14212 port1 +left +a
+14218 port1 -left -a
+14224 port1 +left
+14230 port1 -left
+14236 port1 +right +a
+14242 port1 -right -a -b
+14248 port1 +left
+14254 port1 -left +right +b
+14260 port1 +left -right +a -b
+14266 port1 -left +right +b
+14272 port1 -a -b
+14278 port1 -right +b
+14284 port1 +left -b
+14290 port1 -left +right +b
+14296 port1 -b
+14302 port1 +up -right +b
+14308 port1 -up +right -b
+14314 port1 +up -right +b
+14320 port1 -up +right -b
+14326 port1 +left -right +b
+14332 port1 -b
+14338 port1 -left +b
+14344 port1 +right +a -b
+14350 port1 +left -right -a +b
+14356 port1 -b
+14362 port1 -left +b
+14368 port1 +right -b
+14374 port1 +left -right +b
+14380 port1 +a -b
+14386 port1 +up -left -a +b
+14392 port1 -up +right -b
+14398 port1 +up -right +b
+14404 port1 -up +left +a -b
+14410 port1 -left +right +b
+14416 port1 -a -b
+14422 port1 -right +b
+14428 port1 +left -b
+14434 port1 -left +right +a +b
+14440 port1 +left -right -a -b
+14452 port1 -left +right +b
+14458 port1 +left -right +a -b
+14464 port1 -left +right -a +b
+14470 port1 +left -right -b
+14476 port1 -left +right +b
+14482 port1 +left -right -b
+14488 port1 -left +right +b
+14494 port1 -b
+14500 port1 -right +a +b
+14506 port1 -a
+14512 port1 +left -b
+14518 port1 -left +right +b
+14524 port1 +left -right -b
+14530 port1 -left +right +a +b
+14536 port1 +left -right -a -b
+14542 port1 +a
+14548 port1 -left +right -a +b
+14554 port1 +left -right -b
+14560 port1 -left +right +b
+14566 port1 -b
+14572 port1 -right +b
+14578 port1 +left -b
+14584 port1 -left +right +b
+14590 port1 +left -right -b
+14596 port1 -left +right +a +b
+14602 port1 +left -right -a -b
+14608 port1 -left +right +b
+14614 port1 +left -right
+14620 port1 -left
+14632 port1 +left
+14638 port1 -left +right +a
+14644 port1 +left -right
+14650 port1 -left +right -a -b
+14656 port1 +a
+14662 port1 -right -a +b
+14668 port1 +left -b
+14674 port1 -left +right +b
+14686 port1 -right
+14698 port1 +a
+14704 port1 +right -a
+14710 port1 -right
+14716 port1 +left -b
+14722 port1 -left +right +a
+14728 port1 +left -right +b
+14734 port1 -left +right -a -b
+14740 port1 +up -right +b
+14746 port1 -up +right -b
+14752 port1 +up -right +b
+14758 port1 -up +right -b
+14764 port1 +left -right +b
+14770 port1 -left +right -b
+14776 port1 +left -right +b
+14782 port1 -left +right -b
+14788 port1 +left -right +b
+14794 port1 -b
+14800 port1 +a +b
+14806 port1 -a -b
+14812 port1 +up -left +b
+14818 port1 -up
+14842 port1 +right +a
+14848 port1 -right -a
+14854 port1 -b
+14860 port1 +left +a
+14866 port1 -left +right -a +b
+14872 port1 -b
+14878 port1 +a +b
+14884 port1 +left -right -a -b
+14890 port1 +up -left +b
+14896 port1 -up +right -b
+14902 port1 +left -right +b
+14908 port1 -left +right +a
+14914 port1 -right -a
+14938 port1 +right +a
+14944 port1 -a -b
+14956 port1 +left -right +b
+14962 port1 -left
+14986 port1 +right +a
+14992 port1 -right -a
+14998 port1 +left -b
+15004 port1 +a
+15010 port1 -left -a +b
+15016 port1 +a -b
+15022 port1 -a +b
+15046 port1 +right
+15052 port1 +a
+15058 port1 -right -a
+15064 port1 +right -b
+15070 port1 -right +b
+15076 port1 +right
+15082 port1 -right
+15094 port1 +right
+15100 port1 +a
+15112 port1 +left -right -a -b
+15118 port1 -left +right +a
+15124 port1 +left -right -a +b
+15130 port1 -left +right -b
+15136 port1 +left -right +b
+15142 port1 -left
+15154 port1 +right
+15166 port1 -right
+15172 port1 +left
+15178 port1 -b
+15184 port1 -left +b
+15190 port1 +left -b
+15196 port1 -left +right +b
+15202 port1 -b
+15208 port1 +a +b
+15214 port1 -right -a
+15220 port1 +right
+15226 port1 +a
+15232 port1 -right -a
+15238 port1 +left
+15244 port1 -left
+15250 port1 -b
+15256 port1 +right +a
+15262 port1 +left -right -a +b
+15268 port1 -b
+15274 port1 -left +b
+15280 port1 -b
+15415 port1 +a
+15417 port1 -a
+15421 port1 +left
+15439 port1 +down -left
+15445 port1 -down +left
+15505 port1 -left +right
+15511 port1 +left -right
+15523 port1 -left +right
+15529 port1 +left -right
+15535 port1 -left +right
+15541 port1 +left -right
+15553 port1 -left +right
+15559 port1 +left -right
+15565 port1 -left +right
+15571 port1 +left -right
+15583 port1 -left +right
+15589 port1 +left -right
+15595 port1 -left +right
+15601 port1 +left -right
+15613 port1 -left +right
+15619 port1 +left -right
+15625 port1 -left +right
+15631 port1 +left -right
+15637 port1 +a
+15643 port1 -left +right -a
+15655 port1 -right
+15659 port1 +left
+15713 port1 -left +right
+15719 port1 +left -right
+15731 port1 -left +right
+15737 port1 +left -right
+15743 port1 -left +right
+15749 port1 +left -right
+15761 port1 -left +right
+15767 port1 +left -right
+15773 port1 +a
+15779 port1 -left +right -a
+15791 port1 -right
+15795 port1 +left
+15801 port1 +a
+15807 port1 -left +right -a
+15813 port1 +left -right +a
+15825 port1 -left +right -a
+15831 port1 +left -right +a
+15843 port1 -left +right -a
+15855 port1 +left -right +a
+15867 port1 -left +right -a
+15873 port1 +a
+15879 port1 +left -right
+15885 port1 -a
+15891 port1 -left +right +a
+15903 port1 -a
+15909 port1 +a
+15915 port1 -a
+15927 port1 +a
+15933 port1 +left -right
+15939 port1 -left +right -a
+15945 port1 +a
+15957 port1 -a
+15963 port1 +a
+15975 port1 +left -right -a
+15981 port1 +a
+15987 port1 -a
+15999 port1 -left +right
+16005 port1 +a
+16017 port1 -a
+16023 port1 +left -right +a
+16035 port1 -a
+16041 port1 -left +right +a
+16053 port1 -a
+16059 port1 +left -right +a
+16065 port1 -a
+16071 port1 -left +right
+16077 port1 +left -right
+16083 port1 -left +right +a
+16089 port1 +left -right
+16095 port1 -left +right -a
+16101 port1 +a
+16107 port1 +left -right
+16113 port1 -left
+16119 port1 +left -a
+16131 port1 -left +right +a
+16143 port1 -a
+16149 port1 +a
+16155 port1 -a
+16161 port1 -right
+16166 port1 +right +a
+16178 port1 +left -right -a
+16184 port1 -left +right
+16190 port1 +a
+16202 port1 +left -right -a
+16208 port1 +a
+16220 port1 -left +right -a
+16232 port1 +left -right +a
+16244 port1 -a
+16250 port1 +a
+16262 port1 -left +right -a
+16268 port1 +left -right +a
+16274 port1 -left +right
+16280 port1 -a
+16286 port1 +left -right +a
+16292 port1 -left +right -a
+16298 port1 +left -right
+16310 port1 -left +right +a
+16328 port1 +left -right -a
+16334 port1 +a
+16340 port1 -left +right -a
+16346 port1 +left -right
+16352 port1 -left +right
+16358 port1 +a
+16364 port1 +left -right
+16370 port1 -a
+16376 port1 +a
+16382 port1 -left +right
+16388 port1 +left -right -a
+16394 port1 -left +right +a
+16406 port1 +left -right -a
+16412 port1 -left +right
+16424 port1 +left -right
+16430 port1 -left +a
+16436 port1 +right
+16442 port1 -a
+16448 port1 +left -right +a
+16454 port1 -a
+16466 port1 +a
+16472 port1 -left +right
+16478 port1 +left -right -a
+16490 port1 +a
+16496 port1 -a
+16508 port1 -left +right
+16526 port1 +left -right
+16544 port1 +a
+16550 port1 -left +right -a
+16562 port1 -right
+16566 port1 +left
+16572 port1 +a
+16578 port1 -left +right -a
+16584 port1 +left -right +a
+16596 port1 -left +right -a
+16602 port1 +left -right +a
+16614 port1 -a
+16638 port1 -left +right +a
+16644 port1 +left -right -a
+16650 port1 -left +right +a
+16656 port1 +left -right -a
+16680 port1 +a
+16692 port1 -a
+16698 port1 +a
+16704 port1 -left +right
+16710 port1 +left -right -a
+16728 port1 +a
+16734 port1 -left +right
+16740 port1 +left -right -a
+16746 port1 -left +right +a
+16758 port1 -a
+16764 port1 +a
+16770 port1 -a
+16776 port1 -right
