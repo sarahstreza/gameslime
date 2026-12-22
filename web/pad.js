@@ -39,8 +39,14 @@ const KEYS = {
 const GAMEPAD = [b, a, y, x, l, r, 0, 0, select, start, 0, 0, up, down, left, right];
 const STICK = 0.5;
 
-/** The buttons held on one of the browser's gamepads. */
-export function gamepadButtons(gamepad) {
+/** Trade A with B and X with Y, which are neighbors in `BUTTONS`. */
+const swap = (held) => (held & ~(a | b | x | y)) | ((held & (a | x)) << 1) | ((held & (b | y)) >> 1);
+
+/**
+ * The buttons held on one of the browser's gamepads. Some gamepads are labeled the other way round
+ * from what the browser takes them for, so `swapped` trades A with B and X with Y.
+ */
+export function gamepadButtons(gamepad, swapped = false) {
   let held = 0;
   gamepad.buttons.forEach((button, index) => {
     if (button.pressed) held |= GAMEPAD[index] ?? 0;
@@ -50,19 +56,24 @@ export function gamepadButtons(gamepad) {
   if (stickX > STICK) held |= right;
   if (stickY < -STICK) held |= up;
   if (stickY > STICK) held |= down;
-  return held;
+  return swapped ? swap(held) : held;
 }
 
 /**
  * Follows the pad drawn in `element`, whose controls have `data-control` attributes, until
- * `signal` aborts. Until then it takes the keys it uses, so the page cannot scroll with them.
+ * `signal` aborts, along with the keyboard and `gamepads`. Until then it takes the keys it uses, so the page cannot scroll with them.
  */
 export class Pad {
   #touches = new Map();
   #keys = new Map();
   #controls;
+  #gamepads;
+  /** Buttons gamepads have held since before this began, such as the one that chose the game. */
+  #stale;
 
-  constructor(element, signal) {
+  constructor(element, gamepads, signal) {
+    this.#gamepads = gamepads;
+    this.#stale = gamepads.held;
     const listen = (target, name, listener) => target.addEventListener(name, listener, { signal });
     this.#controls = [...element.querySelectorAll("[data-control]")];
     const move = (event) => {
@@ -106,9 +117,9 @@ export class Pad {
 
   /** Every button held now, as a sum of `BUTTONS`. */
   get held() {
-    let held = this.#touchedOrTyped();
-    for (const gamepad of navigator.getGamepads?.() ?? []) if (gamepad) held |= gamepadButtons(gamepad);
-    return held;
+    const { held } = this.#gamepads;
+    this.#stale &= held;
+    return this.#touchedOrTyped() | (held & ~this.#stale);
   }
 
   #touchedOrTyped() {
