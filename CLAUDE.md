@@ -34,7 +34,7 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 |---|---|
 | `crates/core` | The console |
 | `crates/asm` | The assembler |
-| `crates/cli` | The `slime` command, for playing cartridges without a browser |
+| `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
 | `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in `docs/ISA.md` |
 | `crates/hashes` | Fixed cartridges for comparing builds |

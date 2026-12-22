@@ -1,0 +1,49 @@
+//! The `slime` command, run as a person would.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// A new folder for one test.
+fn folder(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+/// Run `slime` in a folder. Returns whether it worked, its output and its errors.
+fn slime(folder: &Path, args: &[&str]) -> (bool, String, String) {
+    let result = Command::new(env!("CARGO_BIN_EXE_slime")).args(args).current_dir(folder).output().unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (result.status.success(), text(result.stdout), text(result.stderr))
+}
+
+#[test]
+fn builds_and_runs_a_game() {
+    let folder = folder("builds");
+    std::fs::write(folder.join("hello.asm"), include_str!("../../../games/hello.asm")).unwrap();
+    assert_eq!(slime(&folder, &["asm", "hello.asm"]), (true, String::new(), String::new()));
+    let (worked, output, errors) = slime(&folder, &["run", "hello.slime", "--frames", "2"]);
+    assert!(worked, "{errors}");
+    assert!(output.starts_with("Hello, world!\nr0="), "{output}");
+}
+
+#[test]
+fn a_stop_report_names_the_source_line() {
+    let folder = folder("stops");
+    std::fs::write(folder.join("a.asm"), ".title \"A\"\n.id \"a\"\n.reset start\nstart: nop\n@bad: brk\n").unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime"]);
+    assert!(!worked);
+    assert!(errors.trim_end().ends_with("source: start@bad, a.asm:5"), "{errors}");
+}
+
+#[test]
+fn errors_write_no_files() {
+    let folder = folder("errors");
+    std::fs::write(folder.join("a.asm"), "start: mov r0, 5\n").unwrap();
+    let (worked, _, errors) = slime(&folder, &["asm", "a.asm"]);
+    assert!(!worked);
+    assert!(errors.starts_with("a.asm:1: error: `5` in `mov r0, 5` needs a `#`\n  fix: `mov r0, #5`\n"), "{errors}");
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+}

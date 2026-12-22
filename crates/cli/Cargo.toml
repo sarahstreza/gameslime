@@ -1,6 +1,6 @@
 [package]
 name = "slime-cli"
-description = "The `slime` command"
+description = "The `slime` command: builds and plays cartridges"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -10,6 +10,7 @@ name = "slime"
 path = "src/main.rs"
 
 [dependencies]
+slime-asm = { path = "../asm" }
 slime-core = { path = "../core" }
 
 [lints]
