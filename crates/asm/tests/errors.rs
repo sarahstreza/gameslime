@@ -100,6 +100,12 @@ fn names() {
             ("copy_map: nop", "1: `copy_map` is already a built-in macro / use another name"),
             (".var FRAME, 1", "1: `FRAME` is already a built-in name / use another name"),
             ("x: inc r0", "1: there is no instruction or macro `inc` / use `add r0, #1`"),
+            ("x: jhs x", "1: there is no instruction or macro `jhs` / use `jgeu`"),
+            // Guessing between signed and unsigned could be a silent mistake.
+            (
+                "x: jge x",
+                "1: there is no instruction or macro `jge` / use `jgeu` for unsigned numbers, or `jges` for signed ones",
+            ),
             ("x: mvo r0, #1", "1: there is no instruction or macro `mvo` / did you mean `mov`?"),
             ("x: MOV r0, #1", "1: there is no instruction or macro `MOV` / did you mean `mov`?"),
             (".db 1", "1: there is no directive `.db` / use `.byte`"),
@@ -109,7 +115,7 @@ fn names() {
                 "x: mov r0, #size(x)",
                 "1: there is no function `size` / use one of: lo hi sizeof bank faraddr count rate loop width height",
             ),
-        ][..15],
+        ][..17],
     );
     // The start routine is a global label, so a local label needs a new bank to stand alone.
     check(&[

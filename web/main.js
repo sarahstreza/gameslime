@@ -1,5 +1,6 @@
 import { Console, FrameClock, SCREEN } from "./console.js";
 import { Pad } from "./pad.js";
+import { Speaker } from "./speaker.js";
 
 const element = (id) => document.getElementById(id);
 const show = (id, text) => {
@@ -12,12 +13,12 @@ const draw = (game) => screen.putImageData(new ImageData(game.picture, SCREEN), 
 
 /** Make the screen as large as fits, with every pixel the same whole number of device pixels. */
 const resize = () => {
-  const space = canvas.parentElement.getBoundingClientRect();
+  const space = document.querySelector("main").getBoundingClientRect();
   const pixels = Math.min(space.width, space.height) * devicePixelRatio;
   const side = (Math.max(1, Math.floor(pixels / SCREEN)) * SCREEN) / devicePixelRatio;
   canvas.style.width = canvas.style.height = `${side}px`;
 };
-new ResizeObserver(resize).observe(canvas.parentElement);
+new ResizeObserver(resize).observe(document.querySelector("main"));
 
 const load = async (path) => {
   const response = await fetch(path);
@@ -27,26 +28,38 @@ const load = async (path) => {
 
 const fail = (error) => show("error", error.message);
 
-try {
+/** Play a loaded game until it stops. `speaker` is undefined if this browser cannot play its sound. */
+const play = (game, speaker) => {
   const pad = new Pad(element("pad"));
-  const game = await Console.start(...(await Promise.all([load("slime.wasm"), load("hop.slime")])));
   const clock = new FrameClock();
   const update = (now) => {
+    let error;
     try {
-      for (let due = clock.tick(now); due > 0; due--) {
+      for (let due = clock.tick(now, speaker?.speed); due > 0; due--) {
         game.setPad(pad.held);
         game.runFrame();
+        speaker?.play(game.samples);
       }
-    } catch (error) {
-      draw(game);
-      show("log", game.log);
-      return fail(error);
+    } catch (stopped) {
+      error = stopped;
     }
     draw(game);
     show("log", game.log);
-    requestAnimationFrame(update);
+    if (error) fail(error);
+    else requestAnimationFrame(update);
   };
   requestAnimationFrame(update);
+};
+
+try {
+  const game = await Console.start(...(await Promise.all([load("slime.wasm"), load("hop.slime")])));
+  const button = element("play");
+  button.disabled = false;
+  button.addEventListener("click", async () => {
+    button.hidden = true;
+    const speaker = await Speaker.start().catch((error) => console.warn("No sound:", error));
+    play(game, speaker);
+  }, { once: true });
 } catch (error) {
   fail(error);
 }

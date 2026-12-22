@@ -2,7 +2,7 @@
 //!
 //! Data crosses over in two buffers. The page writes a cartridge into the one
 //! `cartridge_buffer` returns. It reads text from `text_start` and `text_size`, and
-//! the picture from `picture_start`.
+//! the picture and the sound from `picture_start` and `samples_start`.
 
 use slime_core::{Cart, Machine};
 use std::cell::RefCell;
@@ -11,6 +11,8 @@ use std::cell::RefCell;
 struct Console {
     cartridge: Vec<u8>,
     machine: Option<Machine>,
+    /// Sound made by the last frame.
+    samples: Vec<[i16; 2]>,
     /// Why the cartridge did not start or the machine stopped.
     error: String,
 }
@@ -59,7 +61,9 @@ pub extern "C" fn set_pad(held: u32) {
 pub extern "C" fn run_frame() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
-        match machine.run_frames(1) {
+        let result = machine.run_frames(1);
+        console.samples = machine.take_samples();
+        match result {
             Ok(()) => true,
             Err(report) => {
                 console.error = report.to_string();
@@ -74,6 +78,19 @@ pub extern "C" fn run_frame() -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn picture_start() -> *const u8 {
     CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(std::ptr::null(), |m| m.picture().as_ptr()))
+}
+
+/// Where the last frame's sound starts: left and right 16-bit samples, 48,000 per second.
+/// It is valid until the next call that runs the console.
+#[unsafe(no_mangle)]
+pub extern "C" fn samples_start() -> *const i16 {
+    CONSOLE.with_borrow(|console| console.samples.as_ptr().cast())
+}
+
+/// How many pairs of samples there are.
+#[unsafe(no_mangle)]
+pub extern "C" fn samples_size() -> usize {
+    CONSOLE.with_borrow(|console| console.samples.len())
 }
 
 /// The debug log (`which` is 0) or the error (1).

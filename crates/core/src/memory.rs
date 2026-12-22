@@ -5,6 +5,7 @@
 
 use crate::machine::Machine;
 use crate::random::Random;
+use crate::sound::Register;
 use crate::stop::Stop;
 
 pub const RAM_START: u16 = 0x8000;
@@ -28,17 +29,6 @@ const SEED: u16 = 0xFC86;
 const SEED_HI: u16 = 0xFC87;
 const LOG: u16 = 0xFC88;
 const ROM_BANK: u16 = 0xFC89;
-
-/// Whether an address belongs to a unit that is in the specification but not built yet.
-fn not_built(address: u16) -> bool {
-    let field = address & 15;
-    match address {
-        0xFE00..=0xFE5F => field < 14, // synth channels
-        0xFE60..=0xFE7F => field < 13, // PCM channels
-        0xFE80 | 0xFE81 => true,       // master volume
-        _ => false,
-    }
-}
 
 /// `SEED` and `COPY` must be written whole.
 fn check_not_half(address: u16) -> Result<(), Stop> {
@@ -138,8 +128,8 @@ impl Machine {
             0..REGISTERS => Ok(()),
             LINE | LINE_TARGET | FRAME | FRAME_HI | INT_ENABLE | RANDOM | ROM_BANK => Ok(()),
             _ if layer_register(address).is_some() || port_register(address).is_some() => Ok(()),
+            _ if Register::at(address).is_some() => Ok(()),
             SEED | SEED_HI | COPY | COPY_HI | LOG => Err(Stop::WriteOnly(address)),
-            _ if not_built(address) => Err(Stop::NotBuilt(address)),
             _ => Err(Stop::Unmapped(address)),
         }
     }
@@ -158,6 +148,8 @@ impl Machine {
                     self.video_unit.layers[at]
                 } else if let Some((port, at)) = port_register(address) {
                     self.ports[port].registers[at]
+                } else if let Some(register) = Register::at(address) {
+                    self.sound.load(register)
                 } else {
                     self.peek(address).expect("checked")
                 }
@@ -174,6 +166,9 @@ impl Machine {
             };
             return if listed { Ok(()) } else { Err(Stop::BadValue { address, value }) };
         }
+        if let Some(register) = Register::at(address) {
+            return self.sound.check_store(register, address, value);
+        }
         let limit = match address {
             0..RAM_START => return Err(Stop::WriteToRom(address)),
             RAM_START..REGISTERS | LOG => 255,
@@ -181,7 +176,6 @@ impl Machine {
             INT_ENABLE => 3,
             LINE | FRAME | FRAME_HI | RANDOM | ROM_BANK => return Err(Stop::ReadOnly(address)),
             _ if port_register(address).is_some() => return Err(Stop::ReadOnly(address)),
-            _ if not_built(address) => return Err(Stop::NotBuilt(address)),
             _ => return Err(Stop::Unmapped(address)),
         };
         if value <= limit { Ok(()) } else { Err(Stop::BadValue { address, value }) }
@@ -195,10 +189,15 @@ impl Machine {
                 self.pending &= value; // turning an interrupt off drops it if it is waiting
             }
             LOG => self.log.push(value),
-            _ => match layer_register(address) {
-                Some(at) => self.video_unit.layers[at] = value,
-                None => self.poke(address, value),
-            },
+            _ => {
+                if let Some(at) = layer_register(address) {
+                    self.video_unit.layers[at] = value;
+                } else if let Some(register) = Register::at(address) {
+                    self.sound.store(register, value);
+                } else {
+                    self.poke(address, value);
+                }
+            }
         }
     }
 }

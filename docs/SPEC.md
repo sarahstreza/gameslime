@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **reviewed**. The CPU, the assembler, the copier, video and standard pads are built. Sound and custom controls are not yet: sound registers stop the machine with "not built yet".
+Status: **reviewed**. The CPU, the assembler, the copier, video, sound and standard pads are built. Custom controls are not.
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -350,9 +350,9 @@ Two correct implementations must produce the same samples, so every step is defi
 | Sustain | `SUSTAIN` | `GATE` is written with 0 |
 | Release | L − L × t ÷ (`RELEASE` × 800), where L is the level when release began | t reaches `RELEASE` × 800, then silent |
 
-A stage of 0 frames is skipped. A stage's length is read when the stage starts; `SUSTAIN` is always read live. Writing 0 to `GATE` starts the release from any earlier stage, and does nothing if the channel is already releasing or silent.
+A stage of 0 frames is skipped. A stage's length is read when the stage starts; `SUSTAIN` is always read live. Each sample uses the current level. Then t goes up by 1, and a stage that has finished gives way to the next, all on that sample's cycle. `LEVEL` reads the level the next sample will use. Writing 0 to `GATE` starts the release from any earlier stage, and does nothing if the channel is already releasing or silent.
 
-**PCM.** For each output sample the channel plays its current sample, then adds `RATE` to a counter that starts at 0. While the counter is at least 48,000, it drops by 48,000 and the position moves on by one. There is no smoothing between samples.
+**PCM.** For each output sample the channel plays its current sample, then adds `RATE` to a counter that starts at 0. While the counter is at least 48,000, it drops by 48,000 and the position moves on by one. There is no smoothing between samples. `START`, `LENGTH`, `LOOP` and `RATE` are read when `PLAY` is written, so changing them does not affect a sound already playing. `LEFT` and `RIGHT` are read live. When the sound ends, or if `LENGTH` is 0, `PLAY` reads 0. `POSITION` reads 0 while nothing plays.
 
 **Mixing.** A synth channel gives wave × level × volume. A PCM channel gives sample × 255 × volume. For each side, the output is (sum of the 8 channels × master volume) >> 18, limited to −32,768 to 32,767. One channel at full volume reaches about a quarter of the full range, so four can play at full volume without distortion.
 
@@ -494,8 +494,8 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 - A sprite with `ATTR` bit 7 set
 
 **Sound**
-- Starting a PCM channel whose samples run past the end of audio RAM, whose loop point is past its last sample, or whose rate is out of range
-- A custom wave that runs past the end of audio RAM while its channel is sounding
+- Starting a PCM channel whose samples run past the end of audio RAM, whose loop point is past its last sample (and not `$FFFF`), or whose rate is out of range
+- Checked at each sample: a custom wave that runs past the end of audio RAM while its channel is sounding
 
 These are defined, so they do **not** stop it: arithmetic that wraps, reading RAM never written (it is 0), sprites partly or fully off screen, tile maps scrolled past their edge, and color offsets that wrap.
 
@@ -524,7 +524,7 @@ The report gives the reason, the address and bank, the instruction, the source l
   game.asm:12: error: unknown register `r9` in `add r9, #1`
     fix: use r0-r7
   ```
-- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. It also compares registers, memory and timing. Sound joins it once it exists.
+- **Native and WASM builds must agree.** On every push, a test runs the same cartridges in both and compares hashes of every frame and all sound. It also compares registers, memory and timing.
 - **One instruction table** in Rust drives the CPU, assembler, reference page and tests, so they cannot disagree.
 
 ## A complete program

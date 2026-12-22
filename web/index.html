@@ -16,13 +16,21 @@
   }
   /* The screen takes the space the pad leaves. main.js enlarges it by a whole number of device pixels. */
   main { flex: 1; min-height: 128px; width: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; overflow: hidden; }
-  canvas { width: 128px; height: 128px; image-rendering: pixelated; }
+  canvas { width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
   pre {
     margin: 0; padding: 12px; box-sizing: border-box; width: min(420px, 92vw); max-height: 40dvh; overflow: auto;
     background: #000; border: 2px solid #5fd068; border-radius: 8px;
     font: inherit; font-size: 13px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
   }
   pre:empty { display: none; }
+  .stage { position: relative; line-height: 0; }
+  #play {
+    position: absolute; inset: 0; margin: auto; width: 128px; height: 56px;
+    background: #5fd068; border: 2px solid #a8f0a0; border-radius: 28px; color: #14201a;
+    font: inherit; font-size: 20px; line-height: 1; touch-action: manipulation;
+  }
+  #play:disabled { opacity: 0.5; }
+  [hidden] { display: none !important; }
   #error { color: #ffb3a0; border-color: #ff7a5c; }
   small { color: #8fb383; font-size: 12px; }
 
@@ -52,7 +60,10 @@
 </head>
 <body>
   <main>
-    <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
+    <div class="stage">
+      <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
+      <button id="play" disabled>Play</button>
+    </div>
     <pre id="log"></pre>
     <pre id="error" role="alert"></pre>
   </main>

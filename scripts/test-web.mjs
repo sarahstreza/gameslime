@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Console, FrameClock } from "../target/site/console.js";
+import { SampleQueue, TARGET } from "../target/site/queue.js";
 import { BUTTONS, crossButtons, diamondButtons, gamepadButtons } from "../target/site/pad.js";
 
 const file = (name) => readFileSync(new URL(`../target/site/${name}`, import.meta.url));
@@ -76,6 +77,63 @@ test("gamepads map by position, with the stick as a cross", () => {
   assert.equal(gamepadButtons(pad([12, 13, 14, 15], [])), BUTTONS.up | BUTTONS.down | BUTTONS.left | BUTTONS.right);
   assert.equal(gamepadButtons(pad([], [-0.9, 0.9])), BUTTONS.left | BUTTONS.down);
   assert.equal(gamepadButtons(pad([], [0.2, -0.2])), 0, "a stick near its center");
+});
+
+test("a jump makes a sound", async () => {
+  const game = await Console.start(wasm, file("hop.slime"));
+  const loudest = () => game.samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+  game.runFrame();
+  assert.equal(game.samples.length, 801 * 2, "the first frame also has the sample at its end");
+  for (let frame = 0; frame < 5; frame++) game.runFrame();
+  assert.equal(game.samples.length, 800 * 2);
+  assert.equal(loudest(), 0);
+  game.setPad(BUTTONS.a);
+  game.runFrame();
+  assert.ok(loudest() > 1000, `the loudest sample is ${loudest()}`);
+  for (let frame = 0; frame < 30; frame++) game.runFrame();
+  assert.equal(loudest(), 0, "it fades away");
+});
+
+/** Pairs counting up from `first`, with the right side negative. */
+const count = (first, size) => Int16Array.from({ length: size * 2 }, (_, i) => (i % 2 ? -1 : 1) * (first + (i >> 1)));
+const pull = (queue, size) => {
+  const [left, right] = [new Float32Array(size), new Float32Array(size)];
+  queue.pull(left, right);
+  return [Array.from(left, (value) => value * 32768), Array.from(right, (value) => value * 32768)];
+};
+
+test("the sound queue waits until it holds enough, then plays in order", () => {
+  const queue = new SampleQueue();
+  queue.push(count(1, TARGET - 1));
+  assert.deepEqual(pull(queue, 2)[0], [0, 0]);
+  queue.push(count(TARGET, 1));
+  assert.deepEqual(pull(queue, 3), [[1, 2, 3], [-1, -2, -3]]);
+  assert.equal(queue.size, TARGET - 3);
+  // Run dry, and it waits again.
+  assert.equal(pull(queue, TARGET)[0].at(-4), TARGET);
+  queue.push(count(1, 10));
+  assert.deepEqual(pull(queue, 2)[0], [0, 0]);
+  assert.equal(queue.size, 10);
+});
+
+test("the sound queue drops the oldest when too much waits", () => {
+  const queue = new SampleQueue();
+  queue.push(count(1, 3 * TARGET));
+  assert.equal(queue.size, 3 * TARGET);
+  queue.push(count(3 * TARGET + 1, 1));
+  assert.equal(queue.size, TARGET + 1);
+  assert.equal(pull(queue, 1)[0][0], 2 * TARGET + 1);
+});
+
+test("the clock can run slightly fast or slow", () => {
+  const frames = (speed) => {
+    const clock = new FrameClock();
+    let total = 0;
+    for (let i = 0; i <= 6000; i++) total += clock.tick((i * 1000) / 60, speed);
+    return total;
+  };
+  assert.ok(Math.abs(frames(1.01) - 6060) <= 1);
+  assert.ok(Math.abs(frames(0.99) - 5940) <= 1);
 });
 
 test("a bad cartridge says what is wrong", async () => {

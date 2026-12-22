@@ -19,7 +19,9 @@ pub mod machine;
 mod memory;
 mod palette;
 mod random;
+pub mod sound;
 pub mod stop;
+pub mod tables;
 pub mod video;
 
 pub use cart::{Cart, CartError};

@@ -26,7 +26,7 @@ pub const DIRECTIVES: [&str; 17] = [
 ];
 
 /// What to write in place of a word from another assembler.
-const TRANSLATIONS: [(&str, &str); 27] = [
+const TRANSLATIONS: [(&str, &str); 45] = [
     ("inc", "`add r0, #1`"),
     ("dec", "`sub r0, #1`"),
     ("jz", "`jeq`"),
@@ -35,6 +35,24 @@ const TRANSLATIONS: [(&str, &str); 27] = [
     ("bne", "`jne`"),
     ("jc", "`jltu`"),
     ("jnc", "`jgeu`"),
+    ("jge", "`jgeu` for unsigned numbers, or `jges` for signed ones"),
+    ("bge", "`jgeu` for unsigned numbers, or `jges` for signed ones"),
+    ("jgt", "`jgtu` for unsigned numbers, or `jgts` for signed ones"),
+    ("jg", "`jgtu` for unsigned numbers, or `jgts` for signed ones"),
+    ("bgt", "`jgtu` for unsigned numbers, or `jgts` for signed ones"),
+    ("jle", "`jleu` for unsigned numbers, or `jles` for signed ones"),
+    ("ble", "`jleu` for unsigned numbers, or `jles` for signed ones"),
+    ("jlt", "`jltu` for unsigned numbers, or `jlts` for signed ones"),
+    ("jl", "`jltu` for unsigned numbers, or `jlts` for signed ones"),
+    ("blt", "`jltu` for unsigned numbers, or `jlts` for signed ones"),
+    ("jhs", "`jgeu`"),
+    ("jae", "`jgeu`"),
+    ("bhs", "`jgeu`"),
+    ("ja", "`jgtu`"),
+    ("jbe", "`jleu`"),
+    ("jb", "`jltu`"),
+    ("jlo", "`jltu`"),
+    ("blo", "`jltu`"),
     ("bra", "`jmp`"),
     ("jsr", "`call`"),
     ("rts", "`ret`"),

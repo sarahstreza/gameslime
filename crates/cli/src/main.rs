@@ -4,6 +4,7 @@ mod input;
 
 use input::Script;
 use slime_asm::Map;
+use slime_core::sound::SAMPLE_RATE;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine};
 use std::path::Path;
@@ -14,7 +15,8 @@ const USAGE: &str = "usage:
   slime run <game.slime> [options]              play, then print the debug log and registers
     --frames <count>    how long to play, at 60 frames per second (default 60)
     --input <file>      play with scripted buttons: lines such as `60 port1 +right`
-    --png <file>        save the last finished picture";
+    --png <file>        save the last finished picture
+    --wav <file>        save the sound";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,11 +57,13 @@ struct Options<'a> {
     frames: u64,
     input: Option<&'a str>,
     png: Option<&'a str>,
+    wav: Option<&'a str>,
 }
 
 impl<'a> Options<'a> {
     fn read(args: &[&'a str]) -> Result<Options<'a>, String> {
-        let (mut path, mut frames, mut input, mut png) = (None, 60, None, None);
+        let (mut path, mut frames) = (None, 60);
+        let (mut input, mut png, mut wav) = (None, None, None);
         let mut args = args.iter();
         while let Some(&arg) = args.next() {
             let mut value = || args.next().copied().ok_or(format!("`{arg}` needs a value\n{USAGE}"));
@@ -70,12 +74,13 @@ impl<'a> Options<'a> {
                 }
                 "--input" => input = Some(value()?),
                 "--png" => png = Some(value()?),
+                "--wav" => wav = Some(value()?),
                 _ if arg.starts_with('-') => return Err(format!("there is no option `{arg}`\n{USAGE}")),
                 _ if path.is_some() => return Err(format!("`{arg}` is a second cartridge\n{USAGE}")),
                 _ => path = Some(arg),
             }
         }
-        Ok(Options { path: path.ok_or(USAGE)?, frames, input, png })
+        Ok(Options { path: path.ok_or(USAGE)?, frames, input, png, wav })
     }
 }
 
@@ -87,6 +92,21 @@ fn write_png(path: &str, picture: &[u8]) -> Result<(), String> {
         .write_header()
         .and_then(|mut writer| writer.write_image_data(picture))
         .map_err(|error| format!("{path}: {error}"))?;
+    std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
+}
+
+/// Write 16-bit stereo sound at 48,000 Hz.
+fn write_wav(path: &str, samples: &[[i16; 2]]) -> Result<(), String> {
+    let size = samples.len() as u32 * 4;
+    let mut file = Vec::with_capacity(44 + size as usize);
+    file.extend(b"RIFF");
+    file.extend((36 + size).to_le_bytes());
+    file.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+    file.extend(SAMPLE_RATE.to_le_bytes());
+    file.extend((SAMPLE_RATE * 4).to_le_bytes());
+    file.extend(b"\x04\0\x10\0data");
+    file.extend(size.to_le_bytes());
+    file.extend(samples.iter().flatten().flat_map(|sample| sample.to_le_bytes()));
     std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
 }
 
@@ -112,13 +132,22 @@ fn run(options: &Options) -> Result<(), String> {
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
     machine.set_pad(0, Some(0));
     let script = read_script(options)?;
+    let mut sound = Vec::new();
     let result = (0..options.frames).try_for_each(|frame| {
         script.apply(frame, &mut machine);
-        machine.run_frames(1)
+        let result = machine.run_frames(1);
+        let new = machine.take_samples();
+        if options.wav.is_some() {
+            sound.extend(new);
+        }
+        result
     });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
         write_png(path, machine.picture())?;
+    }
+    if let Some(path) = options.wav {
+        write_wav(path, &sound)?;
     }
     result.map_err(|report| {
         let map = std::fs::read_to_string(Path::new(path).with_extension("map")).ok();
