@@ -16,3 +16,9 @@ all = { level = "warn", priority = -1 }
 # Emulating a frame has to be quick even when testing.
 [profile.dev]
 opt-level = 1
+
+# Speed matters more than build time: a phone has 16.7 ms for each frame.
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"

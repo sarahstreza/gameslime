@@ -94,8 +94,30 @@ impl Machine {
         if let Some(report) = &self.stopped {
             return Err(report.clone());
         }
-        let before = self.cpu;
-        let result = if self.cpu.interrupts && self.pending != 0 {
+        self.try_step().map_err(|reason| self.stop(reason))
+    }
+
+    /// Run until `frames` more frames have started.
+    pub fn run_frames(&mut self, frames: u64) -> Result<(), Report> {
+        if let Some(report) = &self.stopped {
+            return Err(report.clone());
+        }
+        let end = (self.cycles / CYCLES_PER_FRAME + frames) * CYCLES_PER_FRAME;
+        while self.cycles < end {
+            if let Err(reason) = self.try_step() {
+                return Err(self.stop(reason));
+            }
+        }
+        Ok(())
+    }
+
+    /// One step of a machine that has not stopped. If it fails, nothing has changed.
+    #[inline]
+    fn try_step(&mut self) -> Result<(), Stop> {
+        // Every check comes before any change, apart from these two. Saving all
+        // the registers here would make each instruction several times slower.
+        let (pc, sp) = (self.cpu.pc, self.cpu.sp);
+        let result = if self.pending != 0 && self.cpu.interrupts {
             self.enter_interrupt()
         } else if self.cpu.sleep != Sleep::Awake {
             Ok(CYCLES_PER_LINE - self.cycles % CYCLES_PER_LINE)
@@ -103,26 +125,17 @@ impl Machine {
             self.execute()
         };
         match result {
-            Ok(cycles) => {
-                self.advance(cycles);
-                Ok(())
-            }
-            Err(reason) => {
-                self.cpu = before;
-                let report = Report { reason, cpu: before, instruction: self.instruction_bytes().ok() };
-                self.stopped = Some(report.clone());
-                Err(report)
-            }
+            Ok(cycles) => self.advance(cycles),
+            Err(_) => (self.cpu.pc, self.cpu.sp) = (pc, sp),
         }
+        result.map(|_| ())
     }
 
-    /// Run until `frames` more frames have started.
-    pub fn run_frames(&mut self, frames: u64) -> Result<(), Report> {
-        let end = (self.cycles / CYCLES_PER_FRAME + frames) * CYCLES_PER_FRAME;
-        while self.cycles < end {
-            self.step()?;
-        }
-        Ok(())
+    #[cold]
+    fn stop(&mut self, reason: Stop) -> Report {
+        let report = Report { reason, cpu: self.cpu, instruction: self.instruction_bytes().ok() };
+        self.stopped = Some(report.clone());
+        report
     }
 
     /// Cycles since reset.

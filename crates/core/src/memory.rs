@@ -83,8 +83,8 @@ impl Machine {
     /// The byte at an address below the registers. Has no side effects.
     pub fn peek(&self, address: u16) -> Option<u8> {
         match address {
-            0..0x4000 => Some(self.cart.read(0, address)),
-            0x4000..RAM_START => Some(self.cart.read(self.cpu.bank, address - 0x4000)),
+            0..0x4000 => Some(self.cart.bank(0)[usize::from(address)]),
+            0x4000..RAM_START => Some(self.cart.bank(self.cpu.bank)[usize::from(address - 0x4000)]),
             RAM_START..REGISTERS => Some(self.ram[usize::from(address - RAM_START)]),
             REGISTERS.. => None,
         }

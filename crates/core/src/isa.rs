@@ -137,16 +137,33 @@ pub fn ops() -> impl Iterator<Item = &'static Op> {
     SECTIONS.iter().flat_map(|section| section.ops)
 }
 
-/// The opcode for each byte, or `None` if it is illegal.
-static BY_CODE: [Option<&Op>; 256] = {
-    let mut table: [Option<&Op>; 256] = [None; 256];
+/// What the decoder needs to know about an opcode, worked out in advance.
+#[derive(Clone, Copy)]
+struct Entry {
+    op: &'static Op,
+    size: u8,
+    cycles: u8,
+    /// Each half of the register byte must be below its limit.
+    has_regs: bool,
+    hi_limit: u8,
+    lo_limit: u8,
+}
+
+/// The entry for each byte, or `None` if it is illegal.
+static BY_CODE: [Option<Entry>; 256] = {
+    let mut table: [Option<Entry>; 256] = [None; 256];
     let mut s = 0;
     while s < SECTIONS.len() {
         let mut i = 0;
         while i < SECTIONS[s].ops.len() {
             let op = &SECTIONS[s].ops[i];
             assert!(table[op.code as usize].is_none(), "two instructions share an opcode");
-            table[op.code as usize] = Some(op);
+            let (has_regs, hi_limit, lo_limit) = match op.form.regs {
+                Some((hi, lo)) => (true, hi.limit(), lo.limit()),
+                None => (false, 0, 0),
+            };
+            table[op.code as usize] =
+                Some(Entry { op, size: op.size(), cycles: op.cycles(), has_regs, hi_limit, lo_limit });
             i += 1;
         }
         s += 1;
@@ -155,7 +172,16 @@ static BY_CODE: [Option<&Op>; 256] = {
 };
 
 pub fn lookup(code: u8) -> Option<&'static Op> {
-    BY_CODE[code as usize]
+    BY_CODE[code as usize].as_ref().map(|entry| entry.op)
+}
+
+/// An instruction ready to run.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Decoded {
+    pub op: &'static Op,
+    pub args: Args,
+    pub size: u8,
+    pub cycles: u8,
 }
 
 /// Operand values taken from an instruction's bytes.
@@ -178,49 +204,52 @@ pub enum DecodeError {
 }
 
 impl Half {
-    const fn allows(self, value: u8) -> bool {
+    /// One more than the largest value allowed.
+    const fn limit(self) -> u8 {
         match self {
-            Zero => value == 0,
-            R(_) => value < 8,
-            W(_) => value < 4,
+            Zero => 1,
+            R(_) => 8,
+            W(_) => 4,
         }
     }
 }
 
 /// Decode the instruction at the start of `bytes`. Bytes past its end are ignored.
-pub fn decode(bytes: [u8; 4]) -> Result<(&'static Op, Args), DecodeError> {
-    let op = lookup(bytes[0]).ok_or(DecodeError::IllegalOpcode(bytes[0]))?;
+#[inline]
+pub fn decode(bytes: [u8; 4]) -> Result<Decoded, DecodeError> {
+    let Some(entry) = &BY_CODE[bytes[0] as usize] else {
+        return Err(DecodeError::IllegalOpcode(bytes[0]));
+    };
     let mut args = Args::default();
-    let mut at = 1;
-    if let Some((hi, lo)) = op.form.regs {
-        let byte = bytes[at];
-        (args.hi, args.lo) = (byte >> 4, byte & 15);
-        if !hi.allows(args.hi) || !lo.allows(args.lo) {
-            return Err(DecodeError::IllegalRegister(byte));
+    let mut rest = [bytes[1], bytes[2], bytes[3]];
+    if entry.has_regs {
+        (args.hi, args.lo) = (bytes[1] >> 4, bytes[1] & 15);
+        if args.hi >= entry.hi_limit || args.lo >= entry.lo_limit {
+            return Err(DecodeError::IllegalRegister(bytes[1]));
         }
-        at += 1;
+        rest = [bytes[2], bytes[3], 0];
     }
-    match op.form.tail {
+    match entry.op.form.tail {
         Tail::None => {}
-        Tail::Byte => args.n = bytes[at] as u16,
-        Tail::Word => args.n = u16::from_le_bytes([bytes[at], bytes[at + 1]]),
+        Tail::Byte => args.n = rest[0] as u16,
+        Tail::Word => args.n = u16::from_le_bytes([rest[0], rest[1]]),
         Tail::BankWord => {
-            args.bank = bytes[at];
-            args.n = u16::from_le_bytes([bytes[at + 1], bytes[at + 2]]);
+            args.bank = rest[0];
+            args.n = u16::from_le_bytes([rest[1], rest[2]]);
         }
         Tail::Reg => {
-            if bytes[at] > 7 {
-                return Err(DecodeError::IllegalRegister(bytes[at]));
+            if rest[0] > 7 {
+                return Err(DecodeError::IllegalRegister(rest[0]));
             }
-            args.n = bytes[at] as u16;
+            args.n = rest[0] as u16;
         }
     }
-    Ok((op, args))
+    Ok(Decoded { op: entry.op, args, size: entry.size, cycles: entry.cycles })
 }
 
 /// The instruction at the start of `bytes` as assembly source.
 pub fn disassemble(bytes: [u8; 4]) -> Result<String, DecodeError> {
-    let (op, args) = decode(bytes)?;
+    let Decoded { op, args, .. } = decode(bytes)?;
     let mut text = String::from(op.form.syntax);
     match op.form.tail {
         Tail::None => {}

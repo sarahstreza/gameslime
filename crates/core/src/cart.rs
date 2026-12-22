@@ -72,9 +72,10 @@ impl Cart {
         usize::from(bank) < self.rom.len() / BANK_SIZE
     }
 
-    /// The byte at an offset (0-$3FFF) in a bank that exists.
-    pub fn read(&self, bank: u8, offset: u16) -> u8 {
-        self.rom[usize::from(bank) * BANK_SIZE + usize::from(offset)]
+    /// The contents of a bank that exists.
+    #[inline]
+    pub fn bank(&self, bank: u8) -> &[u8; BANK_SIZE] {
+        self.rom[usize::from(bank) * BANK_SIZE..].first_chunk().expect("the ROM is whole banks")
     }
 }
 
