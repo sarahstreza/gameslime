@@ -1,0 +1,58 @@
+//! The gameslime assembler. `docs/ASM.md` defines the language.
+//!
+//! Work happens in this order, one module each:
+//!
+//! 1. `lexer` splits lines into tokens, and `source` expands includes and macros.
+//! 2. `program` collects names, code, data, variables and assets.
+//! 3. `output` gives everything an address and writes the cartridge.
+//!
+//! `eval` works out expressions for all of them. Every step reports what it can
+//! and carries on, so that one run finds every error.
+
+mod args;
+mod asset;
+mod copy;
+pub mod error;
+mod eval;
+mod expr;
+mod instruction;
+mod lexer;
+mod map;
+pub mod names;
+mod output;
+mod program;
+mod reserved;
+mod source;
+
+pub use error::{Error, Location};
+pub use map::Map;
+pub use source::Read;
+
+use error::Problem;
+use program::Program;
+
+/// A finished cartridge.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Output {
+    pub rom: Vec<u8>,
+    pub map: Map,
+}
+
+/// Assemble the program that starts in the file `path`, using `read` for every file.
+pub fn assemble(path: &str, read: Read) -> Result<Output, Vec<Error>> {
+    let mut program = Program::collect(source::expand(path, read), read);
+    program.lay_out();
+    let (rom, map) = program.write();
+    let mut errors = program.errors.into_inner();
+    // The sort keeps the order of errors about the same line.
+    errors.sort_by_key(|(line, _)| *line);
+    let mut errors: Vec<Error> = errors.into_iter().map(|(_, error)| error).collect();
+    for (key, example) in [(".title", ".title \"My Game\""), (".id", ".id \"my-game\""), (".reset", ".reset start")] {
+        if !program.settings.contains_key(key) {
+            let problem =
+                Problem { message: format!("the game has no `{key}`"), fix: format!("add a line such as `{example}`") };
+            errors.push(Error { at: Location { file: path.into(), line: 1 }, used_at: None, problem });
+        }
+    }
+    if errors.is_empty() { Ok(Output { rom, map }) } else { Err(errors) }
+}

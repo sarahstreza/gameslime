@@ -1,0 +1,186 @@
+//! The docs are correct: every example assembles, and every list of names is complete.
+
+mod common;
+use common::{build_with, fragment_with, png, wav};
+use slime_asm::names;
+
+const DOCS: [(&str, &str); 3] = [
+    ("ASM.md", include_str!("../../../docs/ASM.md")),
+    ("ISA.md", include_str!("../../../docs/ISA.md")),
+    ("SPEC.md", include_str!("../../../docs/SPEC.md")),
+];
+
+/// Every block of a language in a document, with its line number.
+fn blocks(text: &str, language: &str) -> Vec<(usize, String)> {
+    let mut blocks = Vec::new();
+    let mut open: Option<(usize, bool, String)> = None;
+    for (i, line) in text.lines().enumerate() {
+        match (line.strip_prefix("```"), &mut open) {
+            (Some(found), None) => open = Some((i + 2, found == language, String::new())),
+            (Some(_), Some(_)) => {
+                let (start, wanted, block) = open.take().unwrap();
+                blocks.extend(wanted.then_some((start, block)));
+            }
+            (None, Some((_, _, block))) => *block += &format!("{line}\n"),
+            (None, None) => {}
+        }
+    }
+    blocks
+}
+
+#[test]
+fn every_example_assembles() {
+    let files = [
+        ("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40])),
+        ("jump.wav", wav(11_025, &[128; 500])),
+        ("game.wav", wav(11_025, &[128; 500])),
+    ];
+    let mut count = 0;
+    let mut failures = Vec::new();
+    for (document, text) in DOCS {
+        for (line, example) in blocks(text, "asm") {
+            count += 1;
+            let complete = example.contains(".reset");
+            let result = if complete { build_with(&example, &files) } else { fragment_with(&example, &files) };
+            if let Err(errors) = result {
+                // Fragments start on line 5 of what is assembled.
+                let offset = if complete { line - 1 } else { line - 5 };
+                failures.push(format!("{document}, add {offset} to these line numbers:\n{}", errors.join("\n")));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    assert!(count >= 23, "only {count} examples were found");
+}
+
+#[test]
+fn the_copy_example_shows_its_real_record() {
+    let (_, example) = blocks(DOCS[2].1, "asm").into_iter().find(|(_, text)| text.contains("; record:")).unwrap();
+    let shown = example.split("; record:").nth(1).unwrap().split_whitespace();
+    let shown: Vec<u8> = shown.map(|byte| u8::from_str_radix(byte, 16).unwrap()).collect();
+    assert_eq!(shown.len(), 20);
+    let output = fragment_with(&example, &[("cave.png", png(64, &[[0; 4]; 64 * 40]))]).unwrap();
+    // The start routine, the 12 bytes of the macro and `ret` come before the record.
+    assert_eq!(output.rom[0x40 + common::PROLOGUE_SIZE + 12 + 1..][..20], shown);
+}
+
+#[test]
+fn the_error_examples_are_real() {
+    let expected = &blocks(DOCS[0].1, "").into_iter().find(|(_, text)| text.contains("fix:")).unwrap().1;
+    let mut source = vec![String::new(); 50];
+    for (line, text) in [
+        (1, ".title \"T\""),
+        (2, ".id \"t\""),
+        (3, ".reset start"),
+        (4, ".var score, 1"),
+        (5, "start:"),
+        (12, "add r9, #1"),
+        (20, "st [SPRITE0_XX], r0"),
+        (31, "mov r0, #300"),
+        (44, "ld r0, score"),
+    ] {
+        source[line - 1] = text.into();
+    }
+    let errors = build_with(&source.join("\n"), &[]).unwrap_err();
+    assert_eq!(errors.join("\n"), expected.trim_end());
+}
+
+/// Every `code span` in a piece of text.
+fn spans(text: &str) -> Vec<&str> {
+    text.split('`').skip(1).step_by(2).collect()
+}
+
+fn section<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
+    let start = text.find(from).unwrap_or_else(|| panic!("`{from}` is missing"));
+    &text[start..start + text[start..].find(to).unwrap_or_else(|| panic!("`{to}` is missing"))]
+}
+
+#[test]
+fn every_built_in_name_is_documented_with_its_value() {
+    let text = section(DOCS[0].1, "## Built-in names", "**Directives:**");
+    let mut documented = Vec::new();
+    // Tables of values: names in one column, numbers in the other.
+    for row in text[text.find("**Values**").unwrap()..].lines().filter(|line| line.starts_with("| `")) {
+        let cells: Vec<&str> = row.split('|').collect();
+        let row_names = spans(cells[1]);
+        documented.extend(row_names.iter().map(|name| name.to_string()));
+        let numbers: Vec<i64> = cells[2]
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '$')
+            .filter_map(|word| match word.strip_prefix('$') {
+                Some(hex) => i64::from_str_radix(hex, 16).ok(),
+                None => word.parse().ok(),
+            })
+            .collect();
+        if row_names.len() == numbers.len() {
+            for (name, number) in row_names.iter().zip(numbers) {
+                assert_eq!(names::value(name), Some(number), "{name}");
+            }
+        }
+    }
+    for (name, value) in [("NOTE_C4", 0x3C00), ("NOTE_A4", 0x4500), ("NOTE_FS4", 66 * 256), ("NOTE_G9", 127 * 256)] {
+        assert_eq!(names::value(name), Some(value), "{name}");
+    }
+    let shown = |name: &str| spans(text).iter().any(|span| span.split(' ').any(|word| word == name));
+    for name in names::all() {
+        // Blocks and notes are described as ranges.
+        let family = name.split('_').next().unwrap().trim_end_matches(|c: char| c.is_ascii_digit());
+        let in_range = family == "NOTE"
+            || ["SPRITE", "LAYER", "PORT", "SYNTH", "PCM"].contains(&family)
+                && name.split_once('_').is_none_or(|(_, field)| shown(field) || field.starts_with("LAYER"));
+        assert!(shown(name) || in_range, "`{name}` is not in docs/ASM.md");
+    }
+    assert!(documented.len() > 40);
+}
+
+#[test]
+fn every_register_address_matches_the_spec() {
+    // Single registers and blocks, from the table in SPEC.md that starts at `$FC00`.
+    let mut checked = 0;
+    for line in DOCS[2].1.lines().filter(|line| line.starts_with("| `$F")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (address, name) = (spans(cells[1]), spans(cells[3]));
+        let (Some(address), Some(name)) = (address.first(), name.first()) else { continue };
+        let Ok(address) = i64::from_str_radix(address.trim_start_matches('$'), 16) else { continue };
+        assert_eq!(names::value(name), Some(address), "{name}");
+        checked += 1;
+    }
+    assert!(checked >= 14, "only {checked} registers were found");
+}
+
+#[test]
+fn every_field_offset_matches_the_spec() {
+    // Tables of fields, by the text above them, from the table of offsets in each.
+    let mut checked = 0;
+    for (heading, block) in [
+        ("**Sprite**, 8 bytes", "SPRITE"),
+        ("**Layer**", "LAYER"),
+        ("**Controller port**", "PORT"),
+        ("**Synth channel**", "SYNTH"),
+        ("**PCM channel**", "PCM"),
+    ] {
+        let table = section(DOCS[2].1, heading, "\n\n**");
+        for row in table.lines().filter(|line| line.starts_with("| +")) {
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            let offset: i64 = cells[1].parse().unwrap();
+            // `AXIS0`–`AXIS3` are one byte each; other rows have one name.
+            for (i, field) in spans(cells[3]).iter().enumerate() {
+                let offset = if i == 0 { offset } else { offset + 3 };
+                assert_eq!(names::value(&format!("{block}_{field}")), Some(offset), "{block}_{field}");
+                checked += 1;
+            }
+        }
+    }
+    for (high, low) in [("HELD_HI", "HELD"), ("PRESSED_HI", "PRESSED"), ("RELEASED_HI", "RELEASED")] {
+        let value = |field| names::value(&format!("PORT_{field}")).unwrap();
+        assert_eq!(value(high), value(low) + 1);
+    }
+    assert_eq!(checked, 43);
+}
+
+#[test]
+fn sprite_layers_match_the_spec() {
+    // Bits 5-6 of `ATTR`.
+    for layer in 0..4 {
+        assert_eq!(names::value(&format!("SPRITE_LAYER{layer}")), Some(layer << 5));
+    }
+}

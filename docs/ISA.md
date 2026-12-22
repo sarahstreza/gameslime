@@ -1,6 +1,6 @@
 # gameslime CPU reference
 
-Status: **approved**. The CPU is being built. This page's tables are generated from the Rust instruction table that also drives the CPU, the assembler and the tests.
+Status: **built**. This page's tables are generated from the Rust instruction table that also drives the CPU, the assembler and the tests.
 
 This page covers every instruction: 95 opcodes. Memory, video, sound and controllers are in [SPEC.md](SPEC.md).
 

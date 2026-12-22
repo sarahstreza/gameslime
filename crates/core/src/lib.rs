@@ -21,4 +21,5 @@ pub mod stop;
 
 pub use cart::{Cart, CartError};
 pub use machine::Machine;
+pub use palette::reset_color;
 pub use stop::{Report, Stop};

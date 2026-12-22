@@ -1,6 +1,6 @@
 # gameslime assembler reference
 
-Status: the assembler is not built yet. This page is what it will be built to. Once it exists, a test assembles every `asm` example in `docs/`.
+Status: **built**. A test assembles every `asm` example in `docs/`, and checks the lists of names on this page.
 
 This page covers the source language. Instructions are in [ISA.md](ISA.md), and the hardware is in [SPEC.md](SPEC.md).
 
@@ -15,6 +15,13 @@ An example with a `.reset` line is a complete program. The others are fragments:
 
 If there is any error, neither file is written. There are no warnings: anything worth mentioning is an error.
 
+The map is text. After its first line, `gameslime map 1`, each line is one of these:
+
+| Line | Meaning |
+|---|---|
+| `label <bank> <address> <name>` | Where a label is. A local label follows its global one, as in `print@loop` |
+| `line <bank> <address> <size> <file>:<line>` | Which source line wrote these bytes |
+
 ## Source text
 
 - Files are UTF-8, with one statement per line. There is no way to continue a statement on the next line.
@@ -22,7 +29,7 @@ If there is any error, neither file is written. There are no warnings: anything 
 - Spaces and tabs only separate things. Indentation has no meaning.
 - Instructions, registers, directives, macros and functions are written in lowercase. All names are case-sensitive.
 - A name starts with a letter or `_` and continues with letters, digits and `_`.
-- A name can be defined once. It cannot be the same as an instruction, a register a built-in macro or a [built-in name](#built-in-names).
+- A name can be defined once. It cannot be the same as an instruction, a register, a macro or a [built-in name](#built-in-names).
 
 ## Numbers and text
 
@@ -86,6 +93,8 @@ setup:  mov  r0, #LIVES
 
 A constant may be used before the line that defines it. Constants that depend on each other in a circle are an error. A constant cannot contain a label.
 
+**Sizes come before addresses.** The size in `.var`, the count in `.fill` and the numbers in an `.asset` line cannot depend on a label or on a variable's address. They may use constants, `sizeof` and `count`.
+
 ## Labels
 
 ```asm
@@ -129,6 +138,8 @@ operands:
 ```
 
 `callf` may also take a raw bank and address, as in `callf 2:$4123`. Games should use labels.
+
+Operands that could only stop the machine are errors: a shift count that is too large, and writing to the address of a label, which is in ROM.
 
 ## Data
 
@@ -212,10 +223,12 @@ count_frame:
 
 ## Banks and far routines
 
-- `.bank n` puts what follows in bank n, 0–255. Before the first `.bank`, everything goes in bank 0. Returning to a bank continues where it left off.
+- `.bank n` puts what follows in bank n, 0–255, written as a plain number. Before the first `.bank`, everything goes in bank 0. Returning to a bank continues where it left off.
 - Bank 0 holds up to 16,320 bytes, after its 64-byte header. Other banks hold 16,384. Unused space is filled with 0, which is an illegal opcode.
 - `.far name:` declares a routine that is called with `callf` and ends with `retf`. It must be in bank 1 or higher.
 - `ret` and `retf` are checked against the global label above them. Inside a `.far` routine, use only local labels.
+- `.bank` also ends the routine above it, so the next local label needs a new global label first.
+- `call` to a `.far` routine is an error, even within its bank: use `callf`.
 
 **What code may refer to**
 
@@ -304,7 +317,8 @@ level_table:
 
 - With `file="name"`, the asset is a single line. The path is relative to the source file it appears in.
 - Without `file=`, the lines that follow are its contents, up to `.endasset`. They can be `.art` or the [data directives](#data).
-- The contents must be a whole number of elements.
+- The contents must be a whole number of elements, and at least one.
+- The table is strict: data cannot fill a `tiles` or `sprites` asset, and `.art` works only in those two.
 
 ```asm
         .asset cave_tiles, tiles, file="cave.png"
@@ -403,7 +417,7 @@ place_sprites:
 
 ### Built-in macros
 
-These start the [copier](SPEC.md#copier). Every argument must be known at assembly time. Each one adds 12 bytes of code where it is used and a 20-byte record after the bank's own code. It takes 18 cycles plus the copy. Registers and flags do not change.
+These start the [copier](SPEC.md#copier). Arguments go in order or by name, as for any macro, and must be known at assembly time. Each one adds 12 bytes of code where it is used and a 20-byte record after the bank's own code. It takes 18 cycles plus the copy. Registers and flags do not change.
 
 | Macro | Defaults | Purpose |
 |---|---|---|
@@ -414,12 +428,12 @@ These start the [copier](SPEC.md#copier). Every argument must be known at assemb
 | `copy_pcm name, first, count, to=audio(a)` | Whole asset | Samples to audio RAM |
 | `copy_data name, first, count, to=place` | Whole asset | Bytes from any asset type to any place |
 | `draw_image name, first, to=video(a), stride` | First image, stride 128 | One sprite image into a pixel buffer, skipping color 0 |
-| `save_write from=ram(a), count, to=save(a)` | None | Work RAM to save RAM |
-| `save_read from=save(a), count, to=ram(a)` | None | Save RAM to work RAM |
+| `save_write from=ram(a), count=n, to=save(a)` | None | Work RAM to save RAM |
+| `save_read from=save(a), count=n, to=ram(a)` | None | Save RAM to work RAM |
 | `fill_bytes value, count, to=place` | None | Fill with a byte |
 | `fill_words value, count, to=place` | None | Fill with a 2-byte value; `count` is in values |
 
-`copy_data` counts in elements of the asset's own type. A place is one of these:
+`first` is 0 and `count` is the rest of the asset if left out. One copy moves at most 65,535 elements. `copy_data` counts in elements of the asset's own type. A place is one of these:
 
 | Place | Memory |
 |---|---|
@@ -514,7 +528,7 @@ game.asm:12: error: unknown register `r9` in `add r9, #1`
 game.asm:20: error: unknown name `SPRITE0_XX`
   fix: did you mean `SPRITE0_X`?
 game.asm:31: error: 300 does not fit in a byte in `mov r0, #300`
-  fix: use 0 to 255, or a pair: `movw w0, #300`
+  fix: use -128 to 255, or a pair: `movw w0, #300`
 game.asm:44: error: `ld r0, score` needs brackets to read memory
   fix: `ld r0, [score]`
 ```

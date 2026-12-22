@@ -1,0 +1,333 @@
+//! Asset types, and turning pictures and sounds into their bytes.
+
+use crate::error::{Result, problem};
+use crate::names;
+use std::io::Cursor;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Type {
+    Tiles = 1,
+    Sprites,
+    Palette,
+    Tilemap,
+    Pcm,
+    Data,
+}
+
+impl Type {
+    pub const ALL: [(&'static str, Type); 6] = [
+        ("tiles", Type::Tiles),
+        ("sprites", Type::Sprites),
+        ("palette", Type::Palette),
+        ("tilemap", Type::Tilemap),
+        ("pcm", Type::Pcm),
+        ("data", Type::Data),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL[self as usize - 1].0
+    }
+
+    pub fn options(self) -> &'static [&'static str] {
+        match self {
+            Type::Tiles => &["file", "palette", "base"],
+            Type::Sprites => &["size", "file", "palette", "base"],
+            Type::Palette | Type::Data => &["file"],
+            Type::Tilemap => &["width", "height"],
+            Type::Pcm => &["file", "rate", "loop"],
+        }
+    }
+
+    /// Whether the contents are a picture made of palette indexes.
+    pub fn is_picture(self) -> bool {
+        matches!(self, Type::Tiles | Type::Sprites)
+    }
+}
+
+/// What the directory says about an asset.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Info {
+    pub kind: Type,
+    /// Length in bytes.
+    pub length: usize,
+    /// Bytes in one element.
+    pub element: usize,
+    /// Pixels along the side of a tile or sprite image.
+    pub size: usize,
+    pub rate: u16,
+    pub loop_point: u16,
+    pub width: u16,
+    pub height: u16,
+}
+
+impl Info {
+    pub fn count(&self) -> usize {
+        self.length / self.element
+    }
+
+    /// The last four bytes of its directory entry.
+    pub fn details(&self) -> [u8; 4] {
+        let two = |a: u16, b: u16| [a.to_le_bytes(), b.to_le_bytes()].concat().try_into().expect("four bytes");
+        match self.kind {
+            Type::Sprites => [self.size.ilog2() as u8 - 2, 0, 0, 0],
+            Type::Tilemap => two(self.width, self.height),
+            Type::Pcm => two(self.rate, self.loop_point),
+            _ => [0; 4],
+        }
+    }
+}
+
+/// A picture: one value per pixel, row by row.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Picture<P> {
+    pub width: usize,
+    pub pixels: Vec<P>,
+}
+
+impl<P: Copy> Picture<P> {
+    pub fn height(&self) -> usize {
+        self.pixels.len() / self.width
+    }
+
+    /// Check that the picture can be cut into squares of this size.
+    pub fn check_size(&self, size: usize) -> Result<()> {
+        let (width, height) = (self.width, self.height());
+        if width.is_multiple_of(size) && height.is_multiple_of(size) {
+            return Ok(());
+        }
+        problem(
+            format!("the picture is {width}x{height} pixels, which does not divide into {size}x{size} images"),
+            format!("make its width and height multiples of {size}"),
+        )
+    }
+
+    /// Cut into squares, left to right and then top to bottom.
+    pub fn cut(&self, size: usize) -> Vec<P> {
+        let mut out = Vec::with_capacity(self.pixels.len());
+        for top in (0..self.height()).step_by(size) {
+            for left in (0..self.width).step_by(size) {
+                for row in top..top + size {
+                    out.extend_from_slice(&self.pixels[row * self.width + left..][..size]);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Read a PNG as red, green, blue and alpha.
+pub fn read_png(bytes: &[u8]) -> Result<Picture<[u8; 4]>> {
+    let bad = |reason: String| {
+        problem(format!("this is not a PNG the assembler can read: {reason}"), "save it again as a PNG")
+    };
+    let mut decoder = png::Decoder::new(Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = match decoder.read_info() {
+        Ok(reader) => reader,
+        Err(error) => return bad(error.to_string()),
+    };
+    if reader.info().bit_depth == png::BitDepth::Sixteen {
+        return problem("the PNG has 16 bits per color", "save it with 8 bits per color");
+    }
+    let Some(size) = reader.output_buffer_size() else { return bad("it is too large".into()) };
+    let mut data = vec![0; size];
+    let frame = match reader.next_frame(&mut data) {
+        Ok(frame) => frame,
+        Err(error) => return bad(error.to_string()),
+    };
+    data.truncate(frame.buffer_size());
+    let pixels = match frame.color_type {
+        png::ColorType::Rgba => data.as_chunks::<4>().0.to_vec(),
+        png::ColorType::Rgb => data.as_chunks::<3>().0.iter().map(|[r, g, b]| [*r, *g, *b, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => data.as_chunks::<2>().0.iter().map(|[v, a]| [*v, *v, *v, *a]).collect(),
+        png::ColorType::Grayscale => data.iter().map(|v| [*v, *v, *v, 255]).collect(),
+        png::ColorType::Indexed => return bad("its palette is missing".into()),
+    };
+    Ok(Picture { width: frame.width as usize, pixels })
+}
+
+fn check_opaque(picture: &Picture<[u8; 4]>, at: usize) -> Result<()> {
+    let alpha = picture.pixels[at][3];
+    if alpha == 255 {
+        return Ok(());
+    }
+    problem(
+        format!(
+            "the pixel at x={}, y={} is partly transparent (alpha {alpha})",
+            at % picture.width,
+            at / picture.width
+        ),
+        "make every pixel fully visible or fully transparent",
+    )
+}
+
+/// Turn colors into palette indexes. `palette` pairs each usable index with its color, lowest first.
+pub fn match_colors(picture: &Picture<[u8; 4]>, palette: &[(u8, [u8; 3])]) -> Result<Picture<u8>> {
+    let mut pixels = Vec::with_capacity(picture.pixels.len());
+    for (at, &[r, g, b, alpha]) in picture.pixels.iter().enumerate() {
+        if alpha == 0 {
+            pixels.push(0);
+            continue;
+        }
+        check_opaque(picture, at)?;
+        if let Some((index, _)) = palette.iter().find(|(_, color)| *color == [r, g, b]) {
+            pixels.push(*index);
+            continue;
+        }
+        let distance = |color: &[u8; 3]| -> u32 {
+            [r, g, b].iter().zip(color).map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum()
+        };
+        let place = format!("the pixel at x={}, y={}", at % picture.width, at / picture.width);
+        let message = format!("{place} is #{r:02X}{g:02X}{b:02X}, which is not in the palette");
+        let fix = match palette.iter().min_by_key(|(_, color)| distance(color)) {
+            Some((index, [r, g, b])) => format!("the nearest color is #{r:02X}{g:02X}{b:02X}, index {index}"),
+            None => "the palette has no color that a visible pixel can use".into(),
+        };
+        return problem(message, fix);
+    }
+    Ok(Picture { width: picture.width, pixels })
+}
+
+/// A picture's pixels as palette colors.
+pub fn colors(picture: &Picture<[u8; 4]>) -> Result<Vec<u8>> {
+    if picture.pixels.len() > 256 {
+        return problem(
+            format!("the picture has {} pixels", picture.pixels.len()),
+            "a palette holds at most 256 colors, one per pixel",
+        );
+    }
+    (0..picture.pixels.len()).try_for_each(|at| check_opaque(picture, at))?;
+    Ok(picture.pixels.iter().flat_map(|[r, g, b, _]| [*r, *g, *b, 0]).collect())
+}
+
+/// The characters of text art and their palette indexes, from a line such as `.=0 g=46`.
+pub fn read_legend(text: &str) -> Result<Vec<(char, u8)>> {
+    let mut legend: Vec<(char, u8)> = Vec::new();
+    for entry in text.split_whitespace() {
+        let mut rest = entry.chars();
+        let (character, equals, number) = (rest.next(), rest.next(), rest.as_str());
+        let (Some(character), Some('=')) = (character, equals) else {
+            return problem(
+                format!("`{entry}` is not a character and its color"),
+                "write each as `g=46`, separated by spaces",
+            );
+        };
+        let Ok(index) = number.parse() else {
+            return problem(
+                format!("`{number}` in `{entry}` is not a palette index"),
+                "use a decimal number from 0 to 255",
+            );
+        };
+        if legend.iter().any(|(other, _)| *other == character) {
+            return problem(format!("`{character}` is listed twice"), "give each character one color");
+        }
+        legend.push((character, index));
+    }
+    if legend.is_empty() {
+        return problem("`.art` lists no characters", "write `.art \".=0 g=46\"`, then the rows");
+    }
+    Ok(legend)
+}
+
+/// One row of text art as palette indexes.
+pub fn read_row(row: &str, legend: &[(char, u8)]) -> Result<Vec<u8>> {
+    let index = |character| match legend.iter().find(|(known, _)| *known == character) {
+        Some((_, index)) => Ok(*index),
+        None => {
+            problem(format!("`{character}` is not in the `.art` line"), format!("add it there, as in `{character}=46`"))
+        }
+    };
+    row.chars().map(index).collect()
+}
+
+/// Read a WAV file: its rate and its samples as signed bytes.
+pub fn read_wav(bytes: &[u8]) -> Result<(u16, Vec<u8>)> {
+    const FIX: &str = "save it as mono, uncompressed, 8-bit or 16-bit, up to 48,000 Hz";
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return problem("this is not a WAV file", FIX);
+    }
+    let (mut format, mut data) = (None, None);
+    let mut rest = &bytes[12..];
+    while let Some((header, after)) = rest.split_first_chunk::<8>() {
+        let size = u32::from_le_bytes([header[4], header[5], header[6], header[7]]) as usize;
+        let Some(chunk) = after.get(..size) else { return problem("the WAV file is cut short", "save it again") };
+        match &header[..4] {
+            b"fmt " => format = Some(chunk),
+            b"data" => data = Some(chunk),
+            _ => {}
+        }
+        rest = after.get(size + size % 2..).unwrap_or(&[]);
+    }
+    let (Some(format), Some(data)) = (format.filter(|format| format.len() >= 16), data) else {
+        return problem("the WAV file has no format or no samples", FIX);
+    };
+    let word = |at: usize| u16::from_le_bytes([format[at], format[at + 1]]);
+    // $FFFE is an extended header, which holds the real encoding further on.
+    let encoding = if word(0) == 0xFFFE && format.len() >= 26 { word(24) } else { word(0) };
+    let rate = u32::from_le_bytes([format[4], format[5], format[6], format[7]]);
+    if encoding != 1 {
+        return problem("the WAV file is compressed or uses floating point", FIX);
+    }
+    if word(2) != 1 {
+        return problem(format!("the WAV file has {} channels", word(2)), FIX);
+    }
+    let Some(rate) = u16::try_from(rate).ok().filter(|rate| (1..=48_000).contains(rate)) else {
+        return problem(format!("the WAV file's rate is {rate} Hz"), FIX);
+    };
+    let samples = match word(14) {
+        8 => data.iter().map(|sample| sample ^ 0x80).collect(),
+        16 => data.as_chunks::<2>().0.iter().map(|[_, high]| *high).collect(),
+        bits => return problem(format!("the WAV file has {bits}-bit samples"), FIX),
+    };
+    Ok((rate, samples))
+}
+
+pub const NO_LOOP: u16 = names::LOOP_NONE as u16;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_cut_in_reading_order() {
+        let picture = Picture { width: 4, pixels: (0..16).collect::<Vec<u8>>() };
+        assert_eq!(picture.cut(2), [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]);
+        assert!(picture.check_size(4).is_ok());
+        assert!(picture.check_size(8).is_err());
+    }
+
+    fn wav(channels: u16, rate: u32, bits: u16, samples: &[u8]) -> Vec<u8> {
+        let mut out = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0".to_vec();
+        out.extend(channels.to_le_bytes());
+        out.extend(rate.to_le_bytes());
+        out.extend([0; 6]);
+        out.extend(bits.to_le_bytes());
+        // An odd-sized chunk to skip, with its padding byte.
+        out.extend(b"note\x03\0\0\0abc\0data");
+        out.extend((samples.len() as u32).to_le_bytes());
+        out.extend(samples);
+        out
+    }
+
+    #[test]
+    fn wav_samples_become_signed_bytes() {
+        assert_eq!(read_wav(&wav(1, 8000, 8, &[0, 128, 255])).unwrap(), (8000, vec![0x80, 0, 0x7F]));
+        assert_eq!(read_wav(&wav(1, 48_000, 16, &[0xFF, 0x7F, 0x00, 0x80])).unwrap(), (48_000, vec![0x7F, 0x80]));
+    }
+
+    #[test]
+    fn other_wav_files_are_errors() {
+        for (file, part) in [
+            (wav(2, 8000, 8, &[]), "2 channels"),
+            (wav(1, 48_001, 8, &[]), "48001 Hz"),
+            (wav(1, 0, 8, &[]), "0 Hz"),
+            (wav(1, 8000, 24, &[]), "24-bit"),
+            (wav(1, 8000, 8, &[1, 2, 3])[..50].to_vec(), "no format or no samples"),
+            (wav(1, 8000, 8, &[1, 2, 3])[..57].to_vec(), "cut short"),
+            (b"RIFF".to_vec(), "not a WAV"),
+        ] {
+            let error = read_wav(&file).unwrap_err();
+            assert!(error.message.contains(part), "{} / {part}", error.message);
+        }
+    }
+}
