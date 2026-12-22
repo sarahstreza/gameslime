@@ -22,13 +22,19 @@ Status: **second draft, for review**. Nothing here is built yet.
 |---|---|---|
 | `$0000–$3FFF` | 16 KB | Cartridge ROM bank 0, always visible; interrupt vectors and cart header at `$0000` |
 | `$4000–$7FFF` | 16 KB | Cartridge ROM window: any of 256 banks (4 MB maximum), chosen by `callf` |
-| `$8000–$BFFF` | 16 KB | Video RAM window, any of 4 banks (64 KB total) |
-| `$C000–$EFFF` | 12 KB | Work RAM; stack grows down from the top |
+| `$8000–$EFFF` | 28 KB | Work RAM; the stack grows down from the top |
 | `$F000–$F7FF` | 2 KB | Sprite table |
 | `$F800–$FBFF` | 1 KB | Palette |
 | `$FC00–$FFFF` | 1 KB | Registers: video, audio, ports, copier, random, debug log |
 
-The **copier** moves or fills blocks between ROM, work RAM and video RAM without touching the bank windows.
+Two more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
+
+| Memory | Size | Contents |
+|---|---|---|
+| Video RAM | 64 KB | Tiles, tilemaps, sprite images and pixel buffers |
+| Audio RAM | 64 KB | PCM samples and custom waveforms |
+
+Each has its own addresses, `$0000–$FFFF`, and no fixed layout: the game decides what goes where. The video unit (GPU) and the sound processing unit (SPU) wrap from `$FFFF` to `$0000` when reading.
 
 ## ROM banks
 
@@ -128,15 +134,15 @@ Bulk data lives in typed assets. They share the ROM with code, sit after the las
 ## Video: 128×128, 60 frames per second
 
 - **One byte is one pixel** everywhere: a palette index, with 0 transparent. The palette holds 256 RGB colors, 4 bytes each, and starts as the xterm 256-color set.
-- **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 wrapping map of 8×8 tiles; each 2-byte entry holds tile number, flip X/Y and a color offset. *Pixels:* a buffer of any size up to 128×128 at any video RAM address. A full-screen buffer takes 16 KB, exactly one bank.
-- **256 sprites**, 8 bytes each: signed X, signed Y, image address (2), attributes (on, size 4/8/16/32, flip X/Y, layer), color offset, 2 spare. No per-line limit.
+- **4 background layers**, each off, tiles or pixels, with its own scroll position. *Tiles:* a 32×32 wrapping map of 8×8 tiles; each 2-byte entry holds tile number, flip X/Y and a color offset. *Pixels:* a buffer of any size up to 128×128 at any video RAM address. A full-screen buffer takes 16 KB, a quarter of video RAM.
+- **256 sprites**, 8 bytes each: signed X, signed Y, video RAM address of the image (2), attributes (on, size 4/8/16/32, flip X/Y, layer), color offset, 2 spare. No per-line limit.
 - **Order:** layers 0 to 3, back to front. A sprite draws just above its layer; higher-numbered sprites draw on top.
 - 160 lines of 1,024 cycles (128 visible, 32 blank). Interrupts: vertical blank and one chosen line.
 
 ## Audio: stereo, 48 kHz, 8 channels
 
-- **6 identical synth channels:** pulse (variable width), triangle, saw, sine, noise or a 32-step custom wave, with an attack/decay/sustain/release envelope. Pitch is a MIDI note plus a 1/256-semitone fraction, so `$4500` is A440.
-- **2 PCM channels:** 8-bit samples played straight from cartridge ROM, with start, length, loop point and rate.
+- **6 identical synth channels:** pulse (variable width), triangle, saw, sine, noise or a custom wave (32 signed bytes in audio RAM), with an attack/decay/sustain/release envelope. Pitch is a MIDI note plus a 1/256-semitone fraction, so `$4500` is A440.
+- **2 PCM channels:** signed 8-bit samples played only from audio RAM, never from ROM, with start, length, loop point and rate. All of audio RAM holds about 6 seconds at 11 kHz; a longer sound can be fed in pieces to a looping buffer.
 - **Mixer:** left and right volume per channel, plus master volume.
 
 ## Controllers: 4 ports
