@@ -3,6 +3,9 @@
 /** Width and height of the screen in pixels. */
 export const SCREEN = 128;
 
+/** Bytes of save RAM. */
+export const SAVE_SIZE = 8192;
+
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
 const ERROR = 1;
@@ -10,14 +13,22 @@ const ERROR = 1;
 export class Console {
   #core;
 
-  /** `wasm` and `cartridge` are the files' bytes. Throws if the cartridge is not valid. */
-  static async start(wasm, cartridge) {
+  /**
+   * `wasm` and `cartridge` are the files' bytes, and `save` is what `takeSave` gave last time, if
+   * anything. Throws if the cartridge is not valid.
+   */
+  static async start(wasm, cartridge, save) {
     const console = new Console();
     console.#core = (await WebAssembly.instantiate(wasm)).instance.exports;
     const bytes = new Uint8Array(cartridge);
     const at = console.#core.cartridge_buffer(bytes.length);
     new Uint8Array(console.#core.memory.buffer).set(bytes, at);
     if (!console.#core.start()) throw new Error(console.#text(ERROR));
+    if (save) {
+      const at = console.#core.save_buffer();
+      new Uint8Array(console.#core.memory.buffer, at, SAVE_SIZE).set(save);
+      console.#core.load_save();
+    }
     return console;
   }
 
@@ -29,6 +40,12 @@ export class Console {
   /** Run one frame. Throws the machine's report if it stops. */
   runFrame() {
     if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));
+  }
+
+  /** A copy of save RAM if the game has written to it since the last call, or `undefined`. */
+  takeSave() {
+    if (!this.#core.take_save()) return undefined;
+    return new Uint8Array(this.#core.memory.buffer, this.#core.save_buffer(), SAVE_SIZE).slice();
   }
 
   /** The last finished picture: red, green, blue and alpha for each pixel. Read it again after each frame. */
