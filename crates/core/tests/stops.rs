@@ -19,6 +19,7 @@ fn stops(code: &[u8], before: impl FnOnce(&mut Machine), reason: Stop) {
     for address in 0x8000..0xFC00 {
         assert_eq!(m.peek(address), expected.peek(address), "{reason}: ${address:04X} changed");
     }
+    assert!(m.video() == expected.video() && m.audio() == expected.audio() && m.save() == expected.save());
     assert_eq!(m.step(), Err(report), "a stopped machine stays stopped");
 }
 
@@ -205,7 +206,6 @@ fn every_register_address_is_accounted_for() {
     use Stop::{NeedsWord, NotBuilt, ReadOnly, Unmapped, WriteOnly};
     let not_built = |address: u16| match address {
         0xFC00..=0xFC3F => address % 16 <= 9,
-        0xFC82 | 0xFC83 => true,
         0xFD00..=0xFD3F => address % 16 <= 14,
         0xFE00..=0xFE5F => address % 16 <= 13,
         0xFE60..=0xFE7F => address % 16 <= 12,
@@ -216,6 +216,7 @@ fn every_register_address_is_accounted_for() {
         let (load, store) = match address {
             0xFC40 | 0xFC42 | 0xFC43 | 0xFC84 | 0xFC89 => (Ok(()), Err(ReadOnly(address))),
             0xFC41 | 0xFC80 => (Ok(()), Ok(())),
+            0xFC82 | 0xFC83 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC82))),
             0xFC86 | 0xFC87 => (Err(WriteOnly(address)), Err(NeedsWord(0xFC86))),
             0xFC88 => (Err(WriteOnly(address)), Ok(())),
             _ if not_built(address) => (Err(NotBuilt(address)), Err(NotBuilt(address))),

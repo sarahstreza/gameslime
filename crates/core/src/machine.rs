@@ -47,6 +47,12 @@ pub struct Machine {
     pub cpu: Cpu,
     /// $8000-$FBFF: work RAM, the sprite table and the palette.
     pub(crate) ram: Vec<u8>,
+    pub(crate) video: Vec<u8>,
+    pub(crate) audio: Vec<u8>,
+    pub(crate) save: Vec<u8>,
+    pub(crate) save_changed: bool,
+    /// Cycles the CPU must still wait for the copy its last instruction started.
+    pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
     pub(crate) cycles: u64,
     pub(crate) int_enable: u8,
@@ -72,6 +78,11 @@ impl Machine {
             },
             cart,
             ram: vec![0; usize::from(REGISTERS - RAM_START)],
+            video: vec![0; 0x1_0000],
+            audio: vec![0; 0x1_0000],
+            save: vec![0; 0x2000],
+            save_changed: false,
+            halt: 0,
             cycles: 0,
             int_enable: 0,
             line_target: 0,
@@ -125,7 +136,10 @@ impl Machine {
             self.execute()
         };
         match result {
-            Ok(cycles) => self.advance(cycles),
+            Ok(cycles) => {
+                let halt = core::mem::take(&mut self.halt);
+                self.advance(cycles + halt);
+            }
             Err(_) => (self.cpu.pc, self.cpu.sp) = (pc, sp),
         }
         result.map(|_| ())

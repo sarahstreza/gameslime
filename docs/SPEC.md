@@ -1,6 +1,6 @@
 # gameslime hardware spec
 
-Status: **reviewed**. The CPU and the assembler are built. Video, sound, controllers and the copier are not yet: their registers stop the machine with "not built yet".
+Status: **reviewed**. The CPU, the assembler and the copier are built. Video, sound and controllers are not yet: their registers stop the machine with "not built yet".
 
 **Rule for every choice:** "optimized for AI" covers both the console and this codebase.
 
@@ -204,11 +204,12 @@ Code 0 is invalid, so an empty record is caught.
 
 - **Linear** copies ignore the row and stride fields.
 - **Rectangle** copies count bytes, so they work on any asset. The source still starts at element `COPY_FIRST`. A 2-byte fill needs an even row length and restarts its pattern on each row.
+- **Rows must not overlap** at the destination: with more than one row, `COPY_TO_STRIDE` is at least the row length. `COPY_FROM_STRIDE` can be anything, and 0 repeats one row.
 - **Skip color 0** leaves the destination alone wherever the source byte is 0. It cannot be combined with a fill.
 - **Overlap** is safe: the result is as if the whole source were read before anything was written.
 - **Cost:** the CPU halts for 1 cycle per byte read or written. That includes the 20-byte record, the 16-byte directory entry for an asset, and nothing for the write of a skipped pixel.
 - Video and sound keep running. The whole result is in place from the moment the copy starts; the halt is its price. Interrupts wait until the copy ends, then run as usual.
-- **Range:** every source and destination byte is checked before anything is written. The machine stops with a report if any byte is outside its asset or memory, the asset ID does not exist, a code or mode is invalid, or a rectangle has 0 rows. A count of 0 is allowed and copies nothing.
+- **Range:** every source and destination byte is checked before anything is written. The machine stops with a report if any byte is outside its asset or memory, the asset ID does not exist, a code or mode is invalid, or a rectangle has 0 rows or rows that overlap. A count of 0 is allowed and copies nothing.
 
 ### Macros
 

@@ -1,5 +1,6 @@
 //! Why the machine stopped. Anything the specification does not define ends here.
 
+use crate::copier::CopyError;
 use crate::isa;
 use crate::machine::Cpu;
 use core::fmt;
@@ -39,6 +40,7 @@ pub enum Stop {
     NeedsWord(u16),
     /// A register of a unit this version does not have yet.
     NotBuilt(u16),
+    Copy(CopyError),
 }
 
 impl From<isa::DecodeError> for Stop {
@@ -86,6 +88,29 @@ impl fmt::Display for Stop {
             Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:04X}"),
             Stop::NeedsWord(address) => write!(f, "the register ${address:04X} must be written with one `stw`"),
             Stop::NotBuilt(address) => write!(f, "the register ${address:04X} is not built yet"),
+            Stop::Copy(error) => write!(f, "bad copy: {error}"),
+        }
+    }
+}
+
+impl fmt::Display for CopyError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            CopyError::Record(address) => write!(f, "the record at ${address:04X} is not in ROM or work RAM"),
+            CopyError::Source(code) => write!(f, "{code} is not a source"),
+            CopyError::Dest(code) => write!(f, "{code} is not a destination"),
+            CopyError::Mode(mode) => write!(f, "{mode} is not a mode"),
+            CopyError::Reserved(byte) => write!(f, "byte 3 of the record is {byte}, not 0"),
+            CopyError::Asset(id) => write!(f, "there is no asset {id}"),
+            CopyError::SkipInFill => write!(f, "a fill cannot skip color 0"),
+            CopyError::OddRow(row) => write!(f, "a 2-byte fill cannot make rows of {row} bytes"),
+            CopyError::NoRows => write!(f, "a rectangle needs at least one row"),
+            CopyError::RowsOverlap => {
+                write!(f, "each row would write over the one before; COPY_TO_STRIDE is too small")
+            }
+            CopyError::Range { action, memory, first, last } => {
+                write!(f, "it would {action} ${first:04X} to ${last:04X}, which is not all inside {memory}")
+            }
         }
     }
 }

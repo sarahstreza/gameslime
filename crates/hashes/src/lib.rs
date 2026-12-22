@@ -10,7 +10,8 @@ use slime_core::{Cart, Machine, Report};
 
 pub type Case = (&'static str, fn() -> u64);
 
-pub const CASES: &[Case] = &[("every opcode", every_opcode), ("random walk", random_walk), ("interrupts", interrupts)];
+pub const CASES: &[Case] =
+    &[("every opcode", every_opcode), ("random walk", random_walk), ("interrupts", interrupts), ("copies", copies)];
 
 /// The number of cases, for the WASM host.
 #[unsafe(no_mangle)]
@@ -44,6 +45,11 @@ impl Hash {
         self.bytes(m.cycles().to_le_bytes());
         self.bytes(m.log().iter().copied());
         self.bytes((0x8000..0xFC00).filter_map(|address| m.peek(address)));
+    }
+
+    /// The memories that only the copier reaches.
+    fn private_memories(&mut self, m: &Machine) {
+        self.bytes([m.video(), m.audio(), m.save()].concat());
     }
 
     fn result(&mut self, result: Result<(), Report>) {
@@ -200,6 +206,73 @@ fn interrupts() -> u64 {
         m.run_frames(1).expect("this program never stops");
         hash.machine(&m);
     }
+    hash.0
+}
+
+/// 2,000 copies with random records, most of them valid.
+fn copies() -> u64 {
+    const RECORD: u16 = 0x8000;
+    let (mut hash, mut data) = (Hash::new(), Data(3));
+    let mut m = boot(&[], &[], &[]);
+    for address in 0x8000..0xFC00 {
+        m.poke(address, data.byte());
+    }
+    // stw [COPY], w0
+    for (address, byte) in (0xEF00..).zip([0x25, 0, 0x82, 0xFC]) {
+        m.poke(address, byte);
+    }
+    let mut finished = 0;
+    for _ in 0..2_000 {
+        // Save RAM only has addresses below $2000, and work RAM only from $8000.
+        let mut place = |code: u8| match code {
+            2 => (code, 0x80 | data.byte() & 0x3F),
+            5 => (code, data.byte() & 0x0F),
+            _ => (code, data.byte() & 0x7F),
+        };
+        let ((source, from), (dest, to)) = (place(2 + (finished % 6) as u8), place(3 + (finished % 3) as u8));
+        let fill = source >= 6;
+        let mode = if fill { data.byte() & 1 } else { data.byte() & 3 };
+        let (row, extra) = (data.byte() & 0x3E, data.byte());
+        let record = [
+            source,
+            dest,
+            mode,
+            0,
+            data.byte(),
+            data.byte(),
+            data.byte(),
+            from,
+            0,
+            0, //
+            row,
+            0,
+            data.byte(),
+            to,
+            1 + data.byte() % 16,
+            0,
+            data.byte(),
+            0,
+            row.saturating_add(extra),
+            0,
+        ];
+        for (address, byte) in (RECORD..).zip(record) {
+            m.poke(address, byte);
+        }
+        m.cpu.pc = 0xEF00;
+        (m.cpu.r[0], m.cpu.r[1]) = (0x00, 0x80);
+        let before = m.clone();
+        match m.step() {
+            Ok(()) => finished += 1,
+            stopped => {
+                hash.result(stopped);
+                m = before;
+            }
+        }
+        hash.bytes(m.cycles().to_le_bytes());
+    }
+    assert!(finished > 1_500, "most copies should finish, but only {finished} did");
+    hash.machine(&m);
+    hash.private_memories(&m);
     hash.0
 }
 
