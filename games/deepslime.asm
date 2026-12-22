@@ -492,7 +492,13 @@ draw_status:
         ext  w0, r0
         at_text w1, 0, 7
         call print_number
-@time:  ld   r0, [escape_seconds]
+@time:  movw w0, #'R' + GRAY            ; the room's number, so players can say where they are
+        stw  [text_map + 10 * 2], w0
+        ld   r0, [room]
+        ext  w0, r0
+        at_text w1, 0, 12
+        call print_number
+        ld   r0, [escape_seconds]
         test r0, r0
         jeq  @boss
         ext  w0, r0
