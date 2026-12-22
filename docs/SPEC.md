@@ -271,6 +271,46 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 - **2 PCM channels:** signed 8-bit samples played only from audio RAM, never from ROM, with start, length, loop point and rate. All of audio RAM holds about 6 seconds at 11 kHz; a longer sound can be fed in pieces to a looping buffer.
 - **Mixer:** left and right volume per channel, plus master volume.
 
+### When samples are taken
+
+A frame has 163,840 cycles and 800 samples, so a sample lasts 204.8 cycles. Sample k of a frame (0–799) is taken on cycle k × 1024 ÷ 5, rounded down, counting from the start of line 0. Every line therefore has exactly five samples, at its cycles 0, 204, 409, 614 and 819.
+
+### Exact arithmetic
+
+Two correct implementations must produce the same samples, so every step is defined. All values are integers. ÷ rounds down, and >> shifts right, copying the sign.
+
+**Pitch.** Each synth channel has a 32-bit phase. Its step per sample is `NOTE_STEP[note] × FINE_STEP[fraction] >> 16`, from two tables stored in the repository:
+- `NOTE_STEP`, 128 entries: 2³² × frequency ÷ 48,000, rounded to nearest. Note 69 is 440 Hz.
+- `FINE_STEP`, 256 entries: 65,536 × 2^(fraction ÷ 3072), rounded to nearest.
+
+**Waves.** A sample is made from the phase `p`, then the step is added to `p`, which wraps.
+
+| Wave | Value |
+|---|---|
+| Pulse | 127 if `p >> 24` is less than `PULSE`, otherwise −127 |
+| Triangle | With t = `p >> 23` (0–511): t − 128 if t is less than 256, otherwise 383 − t |
+| Saw | (`p >> 24`) − 128 |
+| Sine | `SINE[p >> 24]`, a stored table of 127 × sin(2π × i ÷ 256), rounded to nearest |
+| Noise | 127 if bit 0 of the noise register is 1, otherwise −127 |
+| Custom | The signed byte at `WAVE_ADDRESS` + (`p >> 27`) |
+
+**Noise.** Each synth channel has a 15-bit noise register. One step computes bit 0 XOR bit 1, shifts the register right by 1, and puts the result in bit 14. The sequence repeats after 32,767 steps. The register steps 16 times per cycle of the channel's pitch: once each time adding the step to the phase carries into bit 28, so a high note can step it several times in one sample.
+
+**Envelope.** Writing 1 to `GATE` sets the phase to 0, the noise register to `$7FFF` and the level to 0, then starts the attack. With t as the number of samples since the stage began:
+
+| Stage | Level | Next stage when |
+|---|---|---|
+| Attack | 255 × t ÷ (`ATTACK` × 800) | t reaches `ATTACK` × 800 |
+| Decay | 255 − (255 − `SUSTAIN`) × t ÷ (`DECAY` × 800) | t reaches `DECAY` × 800 |
+| Sustain | `SUSTAIN` | `GATE` is written with 0 |
+| Release | L − L × t ÷ (`RELEASE` × 800), where L is the level when release began | t reaches `RELEASE` × 800, then silent |
+
+A stage of 0 frames is skipped. A stage's length is read when the stage starts; `SUSTAIN` is always read live. Writing 0 to `GATE` starts the release from any earlier stage, and does nothing if the channel is already releasing or silent.
+
+**PCM.** For each output sample the channel plays its current sample, then adds `RATE` to a counter that starts at 0. While the counter is at least 48,000, it drops by 48,000 and the position moves on by one. There is no smoothing between samples.
+
+**Mixing.** A synth channel gives wave × level × volume. A PCM channel gives sample × 255 × volume. For each side, the output is (sum of the 8 channels × master volume) >> 18, limited to −32,768 to 32,767. One channel at full volume reaches about a quarter of the full range, so four can play at full volume without distortion.
+
 ## Controllers: 4 ports
 
 - Each port is the same 16-byte block of registers.
@@ -286,6 +326,14 @@ It costs 20 + 16 + 1,600 read + 1,600 written = 3,236 cycles, a little over 3 of
 - The low byte is tested with `PAD_UP` to `PAD_Y`, and the high byte with `PAD_HI_L`, `PAD_HI_R`, `PAD_HI_START` and `PAD_HI_SELECT`.
 - **Custom:** the cartridge lists its own buttons, sticks, sliders and touch areas with labels and positions. The phone page draws them and they fill the same block. The layout's exact format will be settled after the first game.
 - Touch drives port 1. Bluetooth gamepads can take any port.
+
+## Random numbers
+
+- Reading `RANDOM` first updates a 32-bit state, then returns its top byte (bits 24–31):
+  state = (state × 1,664,525 + 1,013,904,223) mod 2³²
+- Writing a 16-bit seed to `SEED` puts it in both halves of the state: seed × 65,537. `SEED` must be written with one `stw`.
+- **The seed at reset is 0.** Every run therefore gets the same numbers, which keeps tests repeatable. The first four bytes are `$3C $47 $D1 $AA`.
+- For a different game each time, write `FRAME` to `SEED` when the player first presses a button.
 
 ## Phone page
 
@@ -305,8 +353,8 @@ Every address in `$FC00–$FFFF` that is not listed here is unmapped. Two-byte r
 | `$FC42` | 2 | `FRAME` | Read | Frames since reset; wraps |
 | `$FC80` | 1 | `INT_ENABLE` | Read/write | Bit 0: vertical blank. Bit 1: line |
 | `$FC82` | 2 | `COPY` | Write | Record address; starts the copier |
-| `$FC84` | 1 | `RANDOM` | Read | A new random byte on every read |
-| `$FC86` | 2 | `SEED` | Write | Restarts the random sequence |
+| `$FC84` | 1 | `RANDOM` | Read | A new [random byte](#random-numbers) on every read |
+| `$FC86` | 2 | `SEED` | Write | Restarts the [random sequence](#random-numbers); needs one `stw` |
 | `$FC88` | 1 | `LOG` | Write | Adds one character to the debug log |
 | `$FC89` | 1 | `ROM_BANK` | Read | Bank shown in the ROM window |
 | `$FD00` + 16 × (port − 1) | 16 | `PORT1`–`PORT4` | Read | Controllers, below |
@@ -389,6 +437,7 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 **Memory and registers**
 - A write to ROM, an unmapped register or a read-only register
 - A read from an unmapped or write-only register
+- A one-byte write to `COPY` or `SEED`
 - Writing a value the register's table does not list, such as `MODE` 3 or `LINE_TARGET` 200
 
 **Copier**
@@ -412,7 +461,7 @@ The report gives the reason, the address and bank, the instruction, the source l
 ## Cartridge and tools
 
 - **Cartridge:** one `.slime` file is the ROM image, header included. One `.asm` source builds it.
-- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs, random seed and starting save RAM give identical frames, sound and memory on every platform. The web page and the command line are thin shells around it.
+- **Core:** a Rust library with no browser, clock, file or thread access. The same ROM, inputs and starting save RAM give identical frames, sound and memory on every platform. It uses only integer math, plus lookup tables stored in the repository. Floating point is not allowed, because its results can differ between platforms. The web page and the command line are thin shells around it.
 - **Headless runner:** plays a ROM for N frames with scripted input, then writes a PNG of the last frame, a WAV of the sound and a memory dump. It prints the final CPU registers and the debug log. `game.input` holds lines such as `60 port1 +right`, which takes effect at frame 60's input update.
   `slime run game.slime --frames 600 --input game.input --png out.png --wav out.wav --dump out.bin`
 - **Memory dump:** one 200 KB file with every memory at a fixed place.
