@@ -37,10 +37,12 @@ The machine starts at line 0 of frame 0. All RAM and registers are 0, except: `P
 |---|---|---|
 | `$0000–$3FFF` | 16 KB | Cartridge ROM bank 0, always visible; interrupt vectors and cart header at `$0000` |
 | `$4000–$7FFF` | 16 KB | Cartridge ROM window: any of 256 banks (4 MB maximum), chosen by `callf` |
-| `$8000–$EFFF` | 28 KB | Work RAM; the stack grows down from the top |
+| `$8000–$EFFF` | 28 KB | Work RAM; variables grow up from the bottom and the stack grows down from the top |
 | `$F000–$F7FF` | 2 KB | Sprite table |
 | `$F800–$FBFF` | 1 KB | Palette |
 | `$FC00–$FFFF` | 1 KB | [Registers](#registers) |
+
+**Variables and the stack share work RAM.** The assembler places variables from `$8000` upward in source order and stores the first address after them in the cart header. A push that would go below that address stops the machine, so the stack can never overwrite a variable. RAM used without declaring it has no such protection.
 
 Three more memories are **outside** this address space. Loads and stores cannot reach them; only the copier can.
 
@@ -92,7 +94,7 @@ The first 64 bytes of bank 0. The assembler writes them. Multi-byte values are l
 | `$0000` | 2 | Reset vector |
 | `$0002` | 2 | Vertical blank vector, 0 if unused |
 | `$0004` | 2 | Line vector, 0 if unused |
-| `$0006` | 2 | Reserved, 0 |
+| `$0006` | 2 | Stack limit: the first address after the variables, `$8000`–`$F000` |
 | `$0008` | 4 | `SLIM` in ASCII |
 | `$000C` | 1 | Format version, 1 |
 | `$000D` | 1 | Number of the last bank, 0–255 |
@@ -380,7 +382,7 @@ Names join the block and the field: `LAYER0_MODE`, `PORT1_HELD`, `SYNTH0_PITCH`,
 - Dividing by 0, or a signed quotient that does not fit
 - Running code at `$F000` or above, or an address that passes `$FFFF`
 - A `callf` to a missing bank or an address outside `$4000–$7FFF`
-- A stack that grows past the bottom of work RAM, or a pop from an empty stack
+- A push that would go below the stack limit in the cart header, or a pop from an empty stack
 - `wait` with no interrupt able to happen, or an interrupt whose vector is 0
 - `brk`, on purpose
 

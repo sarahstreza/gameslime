@@ -261,7 +261,7 @@ In the CPU itself, on top of the [full list](SPEC.md#when-the-machine-stops):
 - A shift count that is too large
 - Dividing by 0, or a signed quotient that does not fit
 - An address that passes `$FFFF`, such as `[w0+5]` when `w0` is `$FFFE`
-- `popw`, `pop` or a return with too little on the stack, or a push below `$8000`
+- `popw`, `pop` or a return with too little on the stack, or a push that would reach the game's variables
 - `reti` when the pushed flags have a bit set above bit 4
 
 ## Common patterns
