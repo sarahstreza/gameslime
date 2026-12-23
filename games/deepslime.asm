@@ -111,14 +111,6 @@ FLAGS        = 32
         test r0, r0
         .endm
 
-        ; Ask for a sound effect. Changes nothing but the flags.
-        .macro effect sound
-        push r0
-        mov  r0, #\sound
-        call want_sound
-        pop  r0
-        .endm
-
         .macro at_text pair, row, column ; the address of a place on the text layer
         movw \pair, #text_map + (\row * 32 + \column) * 2
         .endm
@@ -143,11 +135,11 @@ BLACK        = 0
 BRIGHT       = 8
 
         .include "shared/font.asm"
+        .include "deepslime/sound.asm"
         .include "deepslime/bodies.asm"
         .include "deepslime/blocks.asm"
         .include "deepslime/hero.asm"
         .include "deepslime/shots.asm"
-        .include "deepslime/sound.asm"
 
 ; ---- States
 
@@ -242,6 +234,9 @@ start:  copy_tiles digits, to=tile('0')
         ldw  w2, [w2]
         call w2
         call play_sounds
+        ld   r0, [save + save_muted]
+        test r0, r0
+        jne  @frame
         callf play_music
         jmp  @frame
 
