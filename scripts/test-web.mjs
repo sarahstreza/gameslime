@@ -72,9 +72,10 @@ test("the galaxy's art is what its script draws", (t) => {
   const kept = fileURLToPath(new URL("../games/galaxy", import.meta.url));
   const read = (...path) => readFileSync(join(...path));
   assert.equal(read(kept, "art.asm").toString(), read(drawn, "art.asm").toString());
-  const names = readdirSync(join(drawn, "art")).sort();
-  assert.deepEqual(readdirSync(join(kept, "art")).sort(), names);
-  for (const name of names) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
+  const pictures = (folder) => readdirSync(join(folder, "art"), { recursive: true }).sort();
+  const names = pictures(drawn);
+  assert.deepEqual(pictures(kept), names);
+  for (const name of names.filter((name) => name.endsWith(".png"))) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
 test("each game has its own address, and any other address shows the list", () => {

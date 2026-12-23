@@ -6,10 +6,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { BARS, WIDTH, barPicture } from "./galaxy-bars.mjs";
 import { GLYPHS } from "./galaxy-font.mjs";
+import { chooseColors, fit } from "./galaxy-paint.mjs";
+import { PEOPLE, portrait } from "./galaxy-people.mjs";
 
 const folder = process.argv[2] ?? fileURLToPath(new URL("../games/galaxy", import.meta.url));
-mkdirSync(join(folder, "art"), { recursive: true });
+for (const part of ["bars", "people"]) mkdirSync(join(folder, "art", part), { recursive: true });
 
 // ---- Palettes. Entry 0 of each is never drawn.
 
@@ -600,6 +603,26 @@ const places = new Picture(64, 64 * PLACES.length);
 PLACES.forEach(([, picture], i) => places.put(picture, 0, i * 64));
 writePng("places", places, CODES);
 
+/** Write a painted picture, whose pixels are colors already fitted to `colors`. */
+function writePainted(name, pixels, width, colors, grain) {
+  const picture = new Picture(width, pixels.length / width);
+  fit(pixels, width, colors, grain).forEach((index, at) => index && picture.set(at % width, Math.floor(at / width), index));
+  writePng(name, picture, [[0, 0, 0], ...colors]);
+}
+const bars = Object.keys(BARS).map((name) => {
+  const pixels = barPicture(name);
+  const colors = chooseColors(pixels, 63);
+  writePainted(`bars/${name}`, pixels, WIDTH, colors, 6);
+  return [name, colors];
+});
+const people = Object.keys(PEOPLE).map((name) => {
+  const pixels = portrait(name, 64);
+  const colors = chooseColors(pixels, 15);
+  writePainted(`people/${name}`, pixels, 64, colors, 8);
+  writePainted(`people/${name}_seated`, portrait(name, 32), 32, colors, 0);
+  return [name, colors];
+});
+
 const FIRST_CLOUD = STAR_TILES.length;
 const { tiles: cloudTiles, map: cloudMap } = clouds(FIRST_CLOUD);
 writePng("sky", strip([...STAR_TILES, ...cloudTiles]), sceneColors);
@@ -633,6 +656,17 @@ const lines = [
   '        .asset place_images, sprites, size=32, file="art/places.png", palette=code_colors',
   '        .asset logo_images, sprites, size=32, file="art/logo.png", palette=scene_colors',
   '        .asset sky_tiles, tiles, file="art/sky.png", palette=scene_colors', "",
+  "; ---- Bars: colors and picture for each place, in the order of `places` in atlas.asm", "",
+  ...bars.flatMap(([name, colors]) => [
+    ...palette(`bar_${name}_colors`, [[0, 0, 0], ...colors]).slice(0, -1),
+    `        .asset bar_${name}, tiles, file="art/bars/${name}.png", palette=bar_${name}_colors`,
+  ]), "",
+  "; ---- People: colors, face and seated for each, in the order of the numbers below", "",
+  ...people.flatMap(([name, colors], i) => [
+    `FACE_${name.toUpperCase()} = ${i}`,
+    ...palette(`${name}_colors`, [[0, 0, 0], ...colors]).slice(0, -1),
+    ...["", "_seated"].map((pose) => `        .asset ${name}${pose || "_face"}, sprites, size=32, file="art/people/${name}${pose}.png", palette=${name}_colors`),
+  ]), "",
   "; The same letters in palette entries 1 to 4, in this order.",
   ...["white", "gray", "lime", "red"].map((ink, i) => `        .asset font_${ink}, tiles, file="art/font.png", palette=white_ink, base=${i + 1}`), "",
   "; ---- Maps", "",
@@ -646,4 +680,4 @@ const lines = [
     `        .byte ${GLYPHS.slice(FIRST_GLYPH + row * 16, FIRST_GLYPH + row * 16 + 16).map((rows) => rows[0].length + 1).join(", ")}`), "",
 ];
 writeFileSync(join(folder, "art.asm"), lines.join("\n"));
-console.log(`${STAR_TILES.length + cloudTiles.length} sky tiles, ${glyphs.length} letters, ${PLACES.length} places`);
+console.log(`${STAR_TILES.length + cloudTiles.length} sky tiles, ${glyphs.length} letters, ${PLACES.length} places, ${people.length} people`);
