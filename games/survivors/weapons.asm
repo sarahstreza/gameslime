@@ -22,8 +22,8 @@ WEAPON_EXTRA  = 3                     ; how many foes it goes through, or its ra
 ; Five levels of each weapon, 4 bytes each.
 weapon_table:
         .byte 10, 48, 1, 0,   10, 46, 2, 0,   15, 42, 2, 0,   15, 38, 3, 0,   20, 34, 4, 1        ; spit
-        .byte 6, 24, 2, 20,   7, 24, 3, 22,   10, 22, 3, 24,  12, 20, 4, 26,  16, 18, 5, 29      ; droplets
-        .byte 3, 0, 0, 15,    4, 0, 0, 18,    6, 0, 0, 21,    8, 0, 0, 25,    12, 0, 0, 29        ; puddle
+        .byte 6, 24, 2, 20,   7, 24, 3, 22,   10, 22, 3, 24,  12, 20, 4, 26,  14, 19, 5, 29      ; droplets
+        .byte 3, 0, 0, 15,    4, 0, 0, 18,    6, 0, 0, 21,    8, 0, 0, 25,    9, 0, 0, 29         ; puddle
         .byte 8, 46, 2, 1,    9, 44, 3, 1,    13, 40, 3, 2,   14, 36, 4, 2,   18, 32, 5, 4        ; spikes
         .byte 22, 100, 1, 14, 24, 94, 2, 14,  34, 88, 2, 17,  38, 82, 3, 17,  55, 74, 4, 20       ; geyser
 
@@ -676,7 +676,7 @@ run_droplets:
         ld   r0, [w3+WEAPON_DAMAGE]
         call strengthen
         mov  r2, r0
-        mov  r3, #8
+        mov  r3, #4                   ; just a nudge, or the ring is a wall that nobody gets through
         popw w0
         call hurt_foe
 @missed:

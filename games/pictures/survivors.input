@@ -41,232 +41,237 @@
 891 port1 +a
 893 port1 -a
 895 port1 +right
-1025 port1 +down
-1065 port1 -right
-1085 port1 +right
-1165 port1 -right
-1195 port1 +left
-1215 port1 -left
-1225 port1 +left
-1265 port1 -down
-1285 port1 +down -left
-1345 port1 +right
-1365 port1 +left -right
-1385 port1 -down
-1395 port1 +down
-1405 port1 -left
-1415 port1 +right
-1425 port1 +up -down +left -right
-1435 port1 -up
-1465 port1 +down
-1495 port1 +up -down
-1505 port1 -up
-1515 port1 -left
-1535 port1 +down
-1537 port1 -down
-1539 port1 +down
-1541 port1 -down
-1543 port1 +a
-1545 port1 -a
-1547 port1 +left
-1577 port1 +down
-1697 port1 -down
-1717 port1 +up
-1727 port1 -up +down
-1767 port1 -down
-1777 port1 +down
-1817 port1 -left
-1847 port1 +left
-1857 port1 -left
+915 port1 +up
+925 port1 -up
+1075 port1 +down
+1095 port1 -right
+1145 port1 +right
+1155 port1 -right
+1285 port1 +right
+1315 port1 -right
+1335 port1 +right
+1375 port1 -down
+1515 port1 +down
+1545 port1 -right
+1565 port1 +up -down +right
+1575 port1 -right
+1585 port1 +right
+1625 port1 -up
+1635 port1 -right
+1645 port1 +down
+1655 port1 +left
+1675 port1 -down -left
+1695 port1 +right
+1715 port1 +left -right
+1735 port1 -left
+1765 port1 +down +right
+1775 port1 -right
+1785 port1 +left
+1795 port1 -down -left
+1815 port1 +right
+1825 port1 -right
+1845 port1 +down
+1847 port1 -down
+1849 port1 +down
+1851 port1 -down
+1853 port1 +a
+1855 port1 -a
+1857 port1 +right
+1867 port1 +down
 1907 port1 -down
-1917 port1 +up +left
-1937 port1 -up +down -left +right
-1957 port1 -down +left -right
-2037 port1 +up
-2047 port1 -up
-2067 port1 +up
-2157 port1 -left
-2197 port1 +left
-2207 port1 -left
-2217 port1 +left
-2237 port1 -up
-2247 port1 +up -left
-2257 port1 +left
-2267 port1 -left +right
-2287 port1 -up
-2297 port1 -right
-2317 port1 +down
-2319 port1 -down
-2321 port1 +down
-2323 port1 -down
-2325 port1 +a
-2327 port1 -a
-2329 port1 +up +right
-2349 port1 -up
-2369 port1 +up -right
-2379 port1 +right
-2399 port1 -right
-2429 port1 +right
-2459 port1 -right
-2489 port1 +left
-2499 port1 -left
-2519 port1 -up
-2529 port1 +up
-2539 port1 -up
-2549 port1 +right
-2569 port1 +down
+1957 port1 +down
+1997 port1 -down
+2007 port1 +down
+2037 port1 +left -right
+2047 port1 -down -left +right
+2057 port1 +down
+2067 port1 -down
+2097 port1 +up
+2117 port1 -up
+2177 port1 +up
+2187 port1 -up -right
+2197 port1 +down +right
+2227 port1 -down
+2237 port1 +down
+2247 port1 -down
+2257 port1 +down -right
+2287 port1 +right
+2307 port1 -right
+2377 port1 +right
+2407 port1 -down
+2417 port1 +down -right
+2437 port1 +left
+2447 port1 -down
+2457 port1 +down -left +right
+2467 port1 +left -right
+2527 port1 -left +right
+2537 port1 -right
+2547 port1 +up -down +right
+2557 port1 -up -right
+2577 port1 +down
 2579 port1 -down
-2589 port1 +down -right
-2599 port1 +up -down +right
-2619 port1 -up
-2679 port1 +up
-2689 port1 -up
-2769 port1 +down
-2779 port1 +up -down
-2799 port1 -up
-2819 port1 +up
-2849 port1 -up
-2859 port1 +up
-2869 port1 -up
-2879 port1 +up
-2889 port1 -right
-2969 port1 +left
-2989 port1 -left
-3009 port1 +right
-3029 port1 -right
-3069 port1 +right
-3079 port1 -right
-3109 port1 +left
-3129 port1 -up -left
-3149 port1 +down
-3151 port1 -down
-3153 port1 +down
-3155 port1 -down
-3157 port1 +a
-3159 port1 -a
-3161 port1 +up +right
-3181 port1 +left -right
-3191 port1 -up
-3241 port1 +down
-3251 port1 -left +right
-3261 port1 -down +left -right
-3281 port1 +down
-3291 port1 -left
-3301 port1 -down +left
-3411 port1 +down
-3431 port1 -down
-3471 port1 +up
-3481 port1 -left
-3491 port1 -up +left
-3511 port1 +up
-3541 port1 -left
-3581 port1 +left
-3611 port1 -up
-3621 port1 +up -left
-3681 port1 +right
-3691 port1 +left -right
-3711 port1 -up -left +right
-3721 port1 +up +left -right
-3731 port1 -up
-3751 port1 +down
-3771 port1 -down
-3781 port1 +down -left
-3791 port1 +up -down +left
-3831 port1 -left
-3861 port1 +left
-3871 port1 -up
-3881 port1 +up
-3891 port1 -left
-3911 port1 +left
-3931 port1 -up -left
-3951 port1 +down
-3953 port1 -down
-3955 port1 +a
-3957 port1 -a
-3959 port1 +up
-3969 port1 -up +down +left
-3989 port1 -down
-3999 port1 +up
-4039 port1 -up
-4089 port1 +up
-4139 port1 -up
-4229 port1 -left
-4239 port1 +up
-4259 port1 +left
-4269 port1 -left
-4329 port1 +right
-4349 port1 -up
-4359 port1 +up -right
-4369 port1 +right
-4389 port1 -up
-4409 port1 +up -right
-4429 port1 -up
-4439 port1 +right
-4459 port1 +up
-4469 port1 -up
-4499 port1 +up
-4549 port1 -right
-4569 port1 +right
-4639 port1 -right
-4649 port1 -up +right
-4709 port1 +up
-4719 port1 -up -right
-4739 port1 +down
-4741 port1 -down
-4743 port1 +down
-4745 port1 -down
-4747 port1 +a
-4749 port1 -a
-4751 port1 +right
-4771 port1 +down -right
-4791 port1 +left
-4801 port1 -left
-4811 port1 -down +right
-4851 port1 +up
-4881 port1 -right
-4891 port1 +right
-4901 port1 +left -right
-4911 port1 -up -left
-4921 port1 +right
-4931 port1 -right
-4951 port1 +right
-5001 port1 +down -right
-5011 port1 +up -down +right
-5021 port1 -up
-5041 port1 +up
-5061 port1 -right
-5081 port1 +right
-5151 port1 -right
-5221 port1 +left
-5231 port1 -left
-5251 port1 -up
-5261 port1 +up +left
-5271 port1 -up
-5311 port1 +up
-5321 port1 -up
-5331 port1 +up -left +right
-5341 port1 +left -right
-5391 port1 -up -left +right
-5401 port1 +left -right
-5421 port1 -left
-5441 port1 +down
-5443 port1 -down
-5445 port1 +down
-5447 port1 -down
-5449 port1 +a
-5451 port1 -a
-5453 port1 +left
-5473 port1 +up
-5513 port1 -up
-5523 port1 +up
-5533 port1 -up -left
-5543 port1 +up +left
-5563 port1 -up
-5573 port1 +up
-5583 port1 -left
-5593 port1 +right
-5603 port1 +left -right
-5623 port1 -left
-5653 port1 +right
-5663 port1 +left -right
-5683 port1 -up -left
+2581 port1 +a
+2583 port1 -a
+2585 port1 +down +right
+2605 port1 -down
+2645 port1 +down
+2655 port1 -right
+2665 port1 +left
+2675 port1 -down -left +right
+2695 port1 +up
+2705 port1 -right
+2715 port1 -up +right
+2755 port1 +up
+2765 port1 -right
+2775 port1 -up +right
+2815 port1 +down
+2865 port1 -down
+2875 port1 +down -right
+2885 port1 +left
+2895 port1 -left +right
+2915 port1 -down
+2935 port1 +up
+2945 port1 -up +down
+2975 port1 -right
+2985 port1 +right
+3095 port1 -right
+3115 port1 -down +right
+3155 port1 +down
+3175 port1 -right
+3205 port1 +left
+3225 port1 -down -left
+3235 port1 +down
+3285 port1 +left
+3295 port1 -down -left
+3315 port1 +a
+3317 port1 -a
+3319 port1 +left
+3329 port1 +down -left
+3349 port1 +right
+3359 port1 +up -down
+3389 port1 -up
+3419 port1 +up
+3429 port1 -up
+3479 port1 +down
+3489 port1 -right
+3499 port1 +right
+3509 port1 -down
+3609 port1 +down
+3619 port1 +up -down
+3629 port1 -right
+3669 port1 -up +down
+3689 port1 +up -down
+3699 port1 +right
+3719 port1 +left -right
+3729 port1 -left
+3769 port1 +left
+3779 port1 -left
+3819 port1 +right
+3839 port1 -up
+3849 port1 +up -right
+3869 port1 +right
+3879 port1 -up +down
+3899 port1 -down
+3909 port1 -right
+3919 port1 +up +right
+3929 port1 -right
+3939 port1 -up +down +right
+3949 port1 -down
+3969 port1 +down
+3979 port1 +up -down
+3989 port1 -up
+3999 port1 -right
+4019 port1 +down
+4021 port1 -down
+4023 port1 +down
+4025 port1 -down
+4027 port1 +a
+4029 port1 -a
+4031 port1 +up +right
+4041 port1 -up
+4071 port1 +up -right
+4081 port1 +right
+4091 port1 -right
+4101 port1 -up +right
+4121 port1 +down
+4141 port1 -down
+4161 port1 +up
+4191 port1 -up
+4201 port1 +down
+4221 port1 -down
+4241 port1 +up
+4251 port1 -up
+4261 port1 +up
+4281 port1 -right
+4321 port1 +right
+4381 port1 -right
+4411 port1 +right
+4491 port1 -up
+4501 port1 +up -right
+4571 port1 +right
+4581 port1 -right
+4601 port1 +left
+4621 port1 -up -left +right
+4651 port1 -right
+4681 port1 +down
+4683 port1 -down
+4685 port1 +down
+4687 port1 -down
+4689 port1 +a
+4691 port1 -a
+4693 port1 +right
+4733 port1 +down -right
+4743 port1 +right
+4753 port1 -down
+4773 port1 +down
+4783 port1 -down
+4823 port1 +up
+4833 port1 -up
+4843 port1 +up
+4863 port1 -right
+4873 port1 +right
+4893 port1 -right
+4923 port1 +left
+4963 port1 -left
+5063 port1 +right
+5073 port1 -right
+5093 port1 -up +right
+5123 port1 +up -right
+5143 port1 +left
+5163 port1 -left
+5173 port1 -up +right
+5233 port1 +up -right
+5243 port1 +right
+5293 port1 -up
+5303 port1 +up
+5313 port1 -up
+5323 port1 -right
+5343 port1 +down
+5345 port1 -down
+5347 port1 +a
+5349 port1 -a
+5351 port1 +up +right
+5401 port1 -up
+5421 port1 +up
+5451 port1 -right
+5461 port1 +left
+5471 port1 -left
+5481 port1 +left
+5491 port1 -left
+5521 port1 +right
+5541 port1 -up
+5571 port1 +down
+5591 port1 -right
+5601 port1 -down +right
+5611 port1 +down
+5621 port1 -down
+5651 port1 +up
+5661 port1 -up +down
+5671 port1 -down
+5711 port1 +up -right
+5721 port1 -up +right
+5751 port1 +down
+5771 port1 -down
+5791 port1 +left -right
+5811 port1 +up
+5821 port1 -up -left

@@ -35,15 +35,17 @@ Of the 256 sprites, foes have 150, gems 56 and shots 40.
 
 ## Balance
 
-Two tests in [`survivors.rs`](../../crates/asm/tests/survivors.rs) play by themselves. One wins a whole run on every push. The other, `balance`, prints how ten runs go: five plans for upgrades, each with quick hands and with someone who looks around four times a second.
+Three tests in [`survivors.rs`](../../crates/asm/tests/survivors.rs) help with it. One wins a whole run on every push. The others are run by hand. `balance` prints how ten runs go: five plans for upgrades, each with quick hands and with someone who looks around four times a second. `standing` prints how long a slime with finished weapons lasts if it stands still in each wave.
 
 ```sh
-cargo test --release --test survivors balance -- --ignored --nocapture
+cargo test --release --test survivors -- --ignored --nocapture balance standing
 ```
 
 - Quick hands should win with most plans.
 - The other should win with a good plan, and otherwise last at least 5 minutes.
 - Someone who stands still and never takes a weapon should be caught within the first minute.
+- A finished slime may stand still and enjoy it for a minute or two. From the seventh minute, it has to move, whatever its weapons are.
+- Droplets hurt more than they push. With a strong push, the ring is a wall that nobody gets through.
 - The last upgrades should come around the eighth minute.
 
 ## Planned for stage 2

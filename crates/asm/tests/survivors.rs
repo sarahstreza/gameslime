@@ -287,6 +287,18 @@ fn a_slime_that_stands_still_is_caught_and_can_start_again() {
     assert_eq!(player.machine.save()[4] as u16, seconds);
 }
 
+/// A finished slime may enjoy itself for a while, but the crowd catches up with it.
+#[test]
+fn standing_still_stops_working_late_in_a_run() {
+    // Spit, droplets, puddle and geyser.
+    let (seconds, ..) = stand(&[0, 1, 2, 4], 10, 30);
+    assert_eq!(seconds, 30, "at 5:00");
+    for wave in [14, 16, 18] {
+        let (seconds, health, _) = stand(&[0, 1, 2, 4], wave, 45);
+        assert_eq!(health, 0, "at {}:00, {seconds} seconds were not enough", wave / 2);
+    }
+}
+
 /// However many foes and waves touch the slime at once, it has time to get away.
 #[test]
 fn a_crowd_takes_seconds_to_win() {
@@ -375,4 +387,54 @@ fn record() {
         player.play(&[0, 1, 4, 5, 6, 3, 8, 7, 9, 2], 10);
     }
     println!("; Played by the player in crates/asm/tests/survivors.rs.\n{}", player.script());
+}
+
+/// Prints how long a slime with everything at its last level lasts when it stands still, in each
+/// wave from the fourth minute on. There are no captains or other events.
+/// `cargo test --release --test survivors standing -- --ignored --nocapture`
+#[test]
+#[ignore = "prints numbers for a person to read"]
+fn standing() {
+    let weapons: [(&str, &[usize]); 8] = [
+        ("droplets", &[1]),
+        ("puddle", &[2]),
+        ("droplets, puddle", &[1, 2]),
+        ("droplets, puddle, spit, geyser", &[1, 2, 0, 4]),
+        ("droplets, puddle, spikes, geyser", &[1, 2, 3, 4]),
+        ("puddle, spit, spikes, geyser", &[2, 0, 3, 4]),
+        ("droplets, spit, spikes, geyser", &[1, 0, 3, 4]),
+        ("spit, spikes, geyser", &[0, 3, 4]),
+    ];
+    std::thread::scope(|scope| {
+        for (name, weapons) in weapons {
+            let waves: Vec<_> = (8..20).map(|wave| (wave, scope.spawn(move || stand(weapons, wave, 45)))).collect();
+            let mut line = format!("{name}: seconds/health/kills");
+            for (wave, result) in waves {
+                let (seconds, health, kills) = result.join().unwrap();
+                line += &format!("  {}:{:02} {seconds}/{health}/{kills}", wave / 2, wave % 2 * 30);
+            }
+            println!("{line}");
+        }
+    });
+}
+
+/// Stands still in one wave, with some weapons and Power, Haste, Sticky and Big Heart at their last
+/// level. Returns the seconds it lasted, the health left, and the kills.
+fn stand(weapons: &[usize], wave: u16, most_seconds: u16) -> (u16, u8, u16) {
+    let mut player = Player::new(wave as u64);
+    let mut levels = [0, 0, 0, 0, 0, 5, 5, 0, 5, 5];
+    weapons.iter().for_each(|weapon| levels[*weapon] = 5);
+    let line = player.word("wave") + wave * 6;
+    let toughness = player.peek(line + 4);
+    player.poke("levels", &levels);
+    player.poke("health", &[200]);
+    player.poke("most_health", &[200]);
+    player.poke("xp_needed", &[255, 255]); // no cards
+    player.poke("wave", &line.to_le_bytes());
+    player.poke("toughness", &[toughness]);
+    player.poke("wave_seconds", &[255]);
+    while player.byte("state") == PLAY && player.word("seconds") < most_seconds {
+        player.hold(0, 10);
+    }
+    (player.word("seconds"), player.byte("health"), player.word("kills"))
 }

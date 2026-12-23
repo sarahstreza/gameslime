@@ -38,6 +38,6 @@
     "controls": [
       ["◀ ▶ ▲ ▼", "Move"], ["A", "Choose a card"], ["START", "Pause"], ["SELECT", "Music"]
     ],
-    "pictureFrame": 5700
+    "pictureFrame": 5850
   }
 ]

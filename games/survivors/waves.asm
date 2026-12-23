@@ -26,15 +26,15 @@ waves:  .byte ROOKIE, ROOKIE, 20, 36, 8, NOTHING                 ; 0:00
         .byte THIEF, THIEF, 125, 10, 18, SURROUND
         .byte KNIGHT, FIGHTER, 115, 14, 20, ONE_CAPTAIN          ; 4:00
         .byte MAGE, KNIGHT, 120, 14, 23, CHARGE
-        .byte VETERAN, VETERAN, 125, 12, 27, ONE_WARLORD         ; 5:00
-        .byte NINJA, THIEF, 130, 10, 31, SURROUND
-        .byte KNIGHT, VETERAN, 130, 10, 36, ONE_CAPTAIN          ; 6:00
-        .byte NINJA, MAGE, 135, 8, 41, CHARGE
-        .byte VETERAN, NINJA, 135, 8, 46, ONE_WARLORD            ; 7:00
-        .byte KNIGHT, KNIGHT, 140, 8, 52, SURROUND
-        .byte PALADIN, NINJA, 140, 6, 58, ONE_CAPTAIN            ; 8:00
-        .byte VETERAN, PALADIN, 145, 6, 65, CHARGE
-        .byte PALADIN, NINJA, 145, 5, 72, ONE_WARLORD            ; 9:00
+        .byte VETERAN, VETERAN, 125, 12, 28, ONE_WARLORD         ; 5:00
+        .byte NINJA, THIEF, 130, 10, 35, SURROUND
+        .byte KNIGHT, VETERAN, 130, 10, 44, ONE_CAPTAIN          ; 6:00
+        .byte NINJA, MAGE, 135, 8, 60, CHARGE
+        .byte VETERAN, NINJA, 135, 8, 68, ONE_WARLORD            ; 7:00
+        .byte KNIGHT, KNIGHT, 140, 8, 76, SURROUND
+        .byte PALADIN, NINJA, 140, 6, 68, ONE_CAPTAIN            ; 8:00
+        .byte VETERAN, PALADIN, 145, 6, 72, CHARGE
+        .byte PALADIN, NINJA, 145, 5, 76, ONE_WARLORD            ; 9:00
         .byte PALADIN, VETERAN, 150, 4, 80, SURROUND
 hero_wave:
         .byte KNIGHT, NINJA, 14, 50, 36, NOTHING
