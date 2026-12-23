@@ -471,6 +471,8 @@ copy_block:
 
 `.include "enemies.asm"` reads another file as if its text were written there. The path is relative to the file with the `.include`. The current bank carries into the file and back out. Including a file twice, or in a circle, is an error.
 
+A file whose name ends in `.yaml` is a [quest file](QUESTS.md): people, jobs and conversations, which become tables and texts.
+
 ## Built-in names
 
 **Registers of the hardware.** The [register tables](SPEC.md#registers) give the meaning of each field.

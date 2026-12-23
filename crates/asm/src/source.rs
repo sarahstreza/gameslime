@@ -3,6 +3,7 @@
 use crate::args;
 use crate::error::{Error, Location, Problem, Result, closest, problem};
 use crate::lexer::{Token, lex};
+use crate::quests;
 use crate::reserved;
 use std::collections::{HashMap, HashSet};
 
@@ -113,6 +114,10 @@ impl Expander<'_> {
         let Ok(text) = String::from_utf8(bytes) else {
             return problem(format!("`{path}` is not UTF-8 text"), "save it as UTF-8");
         };
+        if path.ends_with(".yaml") {
+            self.quests(path, &text);
+            return Ok(());
+        }
         let mut open: Option<(String, Macro)> = None;
         for (i, line) in text.lines().enumerate() {
             let at = Location { file: path.into(), line: i + 1 };
@@ -156,6 +161,20 @@ impl Expander<'_> {
                 Ok(())
             }
             None => Ok(()),
+        }
+    }
+
+    /// Add the lines that a quest file stands for.
+    fn quests(&mut self, path: &str, text: &str) {
+        let at = |line| Location { file: path.into(), line };
+        match quests::translate(text) {
+            Ok(lines) => {
+                for (line, text) in lines {
+                    let tokens = lex(&text).expect("the lines of a quest file are well formed");
+                    self.line(at(line), None, tokens, &[]);
+                }
+            }
+            Err(errors) => errors.into_iter().for_each(|(line, problem)| self.error(&at(line), None, problem)),
         }
     }
 

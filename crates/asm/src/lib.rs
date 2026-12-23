@@ -2,7 +2,8 @@
 //!
 //! Work happens in this order, one module each:
 //!
-//! 1. `lexer` splits lines into tokens, and `source` expands includes and macros.
+//! 1. `lexer` splits lines into tokens, and `source` expands includes and macros. `quests` turns
+//!    quest files into source lines, from the tree that `yaml` reads.
 //! 2. `program` collects names, code, data, variables and assets.
 //! 3. `output` gives everything an address and writes the cartridge.
 //!
@@ -21,8 +22,10 @@ mod map;
 pub mod names;
 mod output;
 mod program;
+mod quests;
 mod reserved;
 mod source;
+mod yaml;
 
 pub use error::{Error, Location};
 pub use map::Map;
