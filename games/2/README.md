@@ -7,7 +7,7 @@ cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-All but `islands.asm` are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+`islands.asm` also runs on [the page](https://sarahstreza.github.io/gameslime/#islands). The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
 
 ## `islands.asm`
 

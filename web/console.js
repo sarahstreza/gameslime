@@ -1,10 +1,4 @@
-// The console: loads the WASM core and plays one cartridge.
-
-/** Width and height of the screen in pixels. */
-export const SCREEN = 128;
-
-/** Bytes of save RAM. */
-export const SAVE_SIZE = 8192;
+// The console: loads the WASM core and plays one cartridge, for either console.
 
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
@@ -24,12 +18,23 @@ export class Console {
     const at = console.#core.cartridge_buffer(bytes.length);
     new Uint8Array(console.#core.memory.buffer).set(bytes, at);
     if (!console.#core.start()) throw new Error(console.#text(ERROR));
-    if (save) {
+    // A save of another size is from another console.
+    if (save?.length === console.#core.save_size()) {
       const at = console.#core.save_buffer();
-      new Uint8Array(console.#core.memory.buffer, at, SAVE_SIZE).set(save);
+      new Uint8Array(console.#core.memory.buffer).set(save, at);
       console.#core.load_save();
     }
     return console;
+  }
+
+  /** Pixels across the screen. */
+  get width() {
+    return this.#core.screen_width();
+  }
+
+  /** Pixels down the screen. */
+  get height() {
+    return this.#core.screen_height();
   }
 
   /** Say which buttons are held in port 1, as a sum of `BUTTONS` from pad.js. */
@@ -45,12 +50,12 @@ export class Console {
   /** A copy of save RAM if the game has written to it since the last call, or `undefined`. */
   takeSave() {
     if (!this.#core.take_save()) return undefined;
-    return new Uint8Array(this.#core.memory.buffer, this.#core.save_buffer(), SAVE_SIZE).slice();
+    return new Uint8Array(this.#core.memory.buffer, this.#core.save_buffer(), this.#core.save_size()).slice();
   }
 
   /** The last finished picture: red, green, blue and alpha for each pixel. Read it again after each frame. */
   get picture() {
-    return new Uint8ClampedArray(this.#core.memory.buffer, this.#core.picture_start(), SCREEN * SCREEN * 4);
+    return new Uint8ClampedArray(this.#core.memory.buffer, this.#core.picture_start(), this.width * this.height * 4);
   }
 
   /** The last frame's sound: left and right samples in turn, 48,000 pairs per second. Read it after each frame. */

@@ -39,5 +39,11 @@
       ["◀ ▶ ▲ ▼", "Move"], ["A", "Choose a card"], ["START", "Pause"], ["SELECT", "Music"]
     ],
     "pictureFrame": 5700
+  },
+  {
+    "game": "2/islands",
+    "about": "A glider flies over islands that never end. The first picture from Game Slime 2, the next console. It flies itself.",
+    "controls": [],
+    "pictureFrame": 420
   }
 ]

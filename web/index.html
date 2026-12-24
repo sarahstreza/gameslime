@@ -27,7 +27,8 @@
   }
   .game:hover, .game:focus { border-color: #5fd068; outline: none; }
   .game:active { background: #24382c; }
-  .game img { width: 128px; height: 128px; border-radius: 6px; image-rendering: pixelated; background: #000; }
+  .game img { border-radius: 6px; image-rendering: pixelated; background: #000; }
+  .game .smooth { image-rendering: auto; }
   .game h2 { margin: 0 0 4px; color: #5fd068; font-size: 18px; line-height: 1.2; }
   .game p { margin: 0; font-size: 13px; }
   .controls { grid-column: 1 / -1; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; font-size: 12px; }
@@ -43,7 +44,7 @@
   #bar > :focus-visible { outline: 2px solid #5fd068; outline-offset: -2px; }
   #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
-  body:not(.playing) :is(#back, #pad-toggle) { display: none; }
+  body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle) { display: none; }
   :fullscreen .playing small { display: none; }
   /* On a wide, short display the screen needs all the height, and there is room beside it. */
   @media (min-aspect-ratio: 3/2) and (min-width: 640px) and (max-height: 600px) {

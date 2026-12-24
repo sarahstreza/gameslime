@@ -412,7 +412,7 @@ Each was a question in the draft, reviewed on 2026-12-24.
 Each step is one pull request, ending in something that runs. From step 2, when there is a picture, it runs on the page too.
 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
-2. **Copier, color and layers**, with transforms, blending and line tables. Built, with [a flight over islands](../../games/2/README.md#islandsasm), apart from the page.
+2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game.
 4. **Sound.**
 5. **3D unit**, then a small 3D game.

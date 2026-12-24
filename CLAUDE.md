@@ -39,8 +39,8 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/core2` | Game Slime 2 |
 | `crates/asm` | The assembler |
 | `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
-| `crates/web` | The core as a WASM module, called only by `web/console.js` |
+| `crates/web` | Both consoles as a WASM module, called only by `web/console.js`. The cartridge decides which one runs |
 | `crates/docgen` | Writes the generated tables in both ISA pages |
 | `crates/hashes` | Fixed cartridges for comparing builds |
-| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml`. `2` holds Game Slime 2's programs, which draw text until it has a picture |
+| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, if it needs any, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml`. `2` holds Game Slime 2's programs, with its own `shared` |
 | `web` | The page. `scripts/build-web.sh` puts it and the WASM in `target/site`, which GitHub Pages serves |
