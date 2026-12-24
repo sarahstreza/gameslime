@@ -1,13 +1,41 @@
 # Game Slime 2 programs
 
-Game Slime 2 has a CPU, memory, color and layers so far. Build and run a program with:
+Game Slime 2 has everything but its sound, its 3D unit and its link port so far. Build and run a program with:
 
 ```sh
 cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-`islands.asm` also runs on [the page](https://sarahstreza.github.io/gameslime/#islands). The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+[`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+
+## `squadron.asm`
+
+*Slime Squadron*, a shoot-em-up and the console's first game. A slime in a jam jar flies against the fleet of the salt: pretzels, chips, crackers, shakers and crystals, through a day, an evening and a night. The salt mill waits at the end. After it comes the next round, which is harder.
+
+| Control | Does |
+|---|---|
+| Left stick or cross | Fly |
+| A or R2 | Fire, for as long as it is held |
+| B or L2 | Drop a bomb: it hurts every foe and dissolves all the salt in the air |
+| START | Pause |
+
+A blue bubble with goo in it makes the shots stronger, one with a bomb is a bomb, and the mill leaves a life. Another life comes at every 30,000 points. Losing a life makes the shots weaker by one step. Only the jar can break, so salt may brush the fins. The best score stays when the console is off.
+
+It is built from what the console does by itself:
+
+| Part | With |
+|---|---|
+| Everything that flies: up to 366 things, 48 stars and 14 signs | Sprites, all of which can turn and grow |
+| Glows, rings and flashes | Sprites added to the picture |
+| The bar behind the mill's health | A sprite subtracted from it |
+| A foe turning white when it is hit | Another palette for the same picture |
+| Clouds, mountains and ground, each line at its own speed | One line table for each layer |
+| Day, evening, night and storm | Palettes that fade from one to the next |
+
+The game changes only a copy of the sprite table and copies it to the hardware at the start of the vertical blank. So it can work through the whole frame, not only the blank. The fullest sky takes a third of that.
+
+Its parts are in [`squadron`](squadron), and [`scripts/draw-squadron.mjs`](../../scripts/draw-squadron.mjs) draws its art.
 
 ## `islands.asm`
 

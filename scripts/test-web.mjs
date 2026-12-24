@@ -59,7 +59,7 @@ test("every game in the directory starts, and has what its entry shows", async (
 });
 
 // Compares pixels, because versions of Node may compress the same picture differently.
-test("the galaxy's art is what its script draws", (t) => {
+for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]]) test(`the art of ${name} is what its script draws`, (t) => {
   const pixels = (png) => {
     const parts = [];
     for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
@@ -68,10 +68,10 @@ test("the galaxy's art is what its script draws", (t) => {
     }
     return parts;
   };
-  const drawn = mkdtempSync(join(tmpdir(), "galaxy-"));
+  const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
   t.after(() => rmSync(drawn, { recursive: true }));
-  execFileSync(process.execPath, [fileURLToPath(new URL("draw-galaxy.mjs", import.meta.url)), drawn]);
-  const kept = fileURLToPath(new URL("../games/galaxy", import.meta.url));
+  execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
+  const kept = fileURLToPath(new URL(`../games/${folder}`, import.meta.url));
   const read = (...path) => readFileSync(join(...path));
   assert.equal(read(kept, "art.asm").toString(), read(drawn, "art.asm").toString());
   const pictures = (folder) => readdirSync(join(folder, "art"), { recursive: true }).sort();
@@ -367,6 +367,22 @@ test("a cartridge for Game Slime 2 runs on that console", async () => {
   const hello2 = await Console.start(wasm, file("2/hello.slime"));
   hello2.runFrame();
   assert.equal(hello2.log.trim(), "Hello from Game Slime 2!");
+});
+
+test("Slime Squadron starts, and uses the stick", async () => {
+  // A short flight that ends with the stick at `left`.
+  const fly = async (left) => {
+    const game = await Console.start(wasm, file("2/squadron.slime"));
+    assert.equal(game.sticks, true);
+    for (const [frames, pad] of [[30, { held: 0 }], [2, { held: BUTTONS.start }], [60, { held: 0 }], [20, { held: 0, left }]]) {
+      game.setPad(pad);
+      for (let frame = 0; frame < frames; frame++) game.runFrame();
+    }
+    return Buffer.from(game.picture);
+  };
+  const [level, again, up] = await Promise.all([[0, 0], [0, 0], [0, -1]].map(fly));
+  assert.ok(level.equals(again));
+  assert.ok(!level.equals(up));
 });
 
 test("a save of another size is left alone", async () => {

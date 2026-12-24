@@ -474,7 +474,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
-3. **Sprites and controllers**, then a first small 2D game.
+3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.**
 5. **3D unit**, then a small 3D game.
 6. **Link port**: in the headless runner first, then on the page.
@@ -483,4 +483,4 @@ After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 
 Games to make when the console can run them:
 
-- **A flight sim**, grown from the flight over islands. It needs controllers, and the 3D unit for its land and planes.
+- **A flight sim**, grown from the flight over islands. It needs the 3D unit for its land and planes.
