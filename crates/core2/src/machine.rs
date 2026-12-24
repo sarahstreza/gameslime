@@ -5,6 +5,7 @@ use crate::cart::Cart;
 use crate::input::{PORTS, Port};
 use crate::memory::{RAM, RAM_END, SAVE_SIZE, TABLES, TABLES_END, VIDEO, VIDEO_END};
 use crate::random::Random;
+use crate::scene::Scene;
 use crate::sound::Sound;
 use crate::sprite::Sprites;
 use crate::stop::{Report, Stop};
@@ -55,6 +56,7 @@ pub struct Machine {
     pub(crate) video_unit: Video,
     pub(crate) sprites: Sprites,
     pub(crate) sound: Sound,
+    pub(crate) scene: Scene,
     pub(crate) ports: [Port; PORTS],
     /// Cycles that the current instruction takes on top of its own, for a copy.
     pub(crate) halt: u64,
@@ -89,6 +91,7 @@ impl Machine {
             video_unit: Video::new(),
             sprites: Sprites::default(),
             sound: Sound::new(),
+            scene: Scene::default(),
             ports: Default::default(),
             halt: 0,
             cycles: 0,
@@ -224,6 +227,7 @@ impl Machine {
         self.make_sound(line);
         if line == VBLANK_LINE {
             self.finish_picture();
+            self.finish_scene();
             self.update_input();
             self.pending |= self.int_enable & INT_VBLANK;
             if self.cpu.sleep == Sleep::UntilVblank {

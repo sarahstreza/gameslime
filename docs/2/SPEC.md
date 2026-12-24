@@ -1,13 +1,15 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything is built except the [3D unit](#3d-unit) and the [link port](#link-port). The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything is built except the [link port](#link-port). The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
+
+**It bridges the SNES, the PlayStation and the PCs of the mid-1990s.** Imagine a high-end console that came out in 1995 or 1996 for $500, when the others cost about $200. It feels premium, but it is not a $3,000 PC. That is the yardstick for what it can do.
 
 **The rules carry over:**
 
 - One way to do each thing, uniform records, no hidden state.
-- The same cartridge, inputs and save give the same pictures and sound everywhere. The core uses integer math, except in the CPU's [floating-point instructions](#floating-point).
+- The same cartridge, inputs and save give the same pictures and sound everywhere. The core uses integer math, except in the CPU's [floating-point instructions](#floating-point) and in the 3D unit, which only use the parts that are the same everywhere.
 - Anything the spec does not define stops the machine with a report.
 
 ## At a glance
@@ -23,7 +25,7 @@ Game Slime 2 is a second console, not a new version of the first. [Game Slime](.
 | Screen | 128×128, 256 colors | 320×240, 32,768 colors |
 | Layers | 4 | 4, each can turn, scale and blend |
 | Sprites | 256, up to 32×32 | 512, up to 256×256, each can turn, scale and blend |
-| 3D | None | 2,000 textured triangles a frame |
+| 3D | None | 2,000 lit and textured triangles a frame |
 | Synth channels | 6 | 12, each with 4 operators for waves and FM |
 | Sample channels | 2, 8-bit | 8, 16-bit and smoothed |
 | Link | None | Up to 4 consoles |
@@ -111,6 +113,9 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF000E` | Both | `BACKDROP` | The color behind everything. Its top bit does nothing |
 | `$FF0010` | Write | `COPY` | The address of a [copy](#copier) to do, 4 bytes. Only `stp` works |
 | `$FF0014` | Read | `SPRITES_LOST` | How many [sprites](#sprites) did not fit in the last picture |
+| `$FF0018` | Write | `SCENE` | The address of a [list](#3d-unit) for the 3D unit to start on, 4 bytes. Only `stp` works |
+| `$FF001C` | Read | `SCENE_BUSY` | 1 while the 3D unit works on a list |
+| `$FF001E` | Read | `SCENE_TIME` | How long its last list takes, in lines, rounded up. 320 is a frame |
 | `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
 | `$FF0200` | Read | `PORT1` | [Controller port](#controllers) 1. The others follow at `$FF0220`, `$FF0240` and `$FF0260` |
 | `$FF0300` | Both | `SYNTH0` | [Synth channel](#synth-channels) 0. The other 11 follow, 32 bytes apart |
@@ -343,18 +348,276 @@ These stop the machine at the start of any visible line, for every sprite that i
 
 ## 3D unit
 
-The unit runs beside the CPU. It reads a list of commands and draws into a pixel buffer in video RAM, which a layer then shows. 2D layers and sprites can therefore go behind the 3D picture and in front of it.
+The unit runs beside the CPU. A game writes a list of commands to memory and its address to `SCENE`. The unit places, lights and draws what the list describes, and puts the finished picture in video RAM. A [layer](#layers) then shows it, so 2D layers and sprites can go behind it and in front of it.
 
-- **It transforms and lights as well as draws.** 2,000 triangles share about 1,000 corners. A corner costs the CPU about 190 cycles, as `games/2/knot.asm` measures, and a triangle would cost about 40. The work would fill two thirds of every frame, before any lighting. A Voodoo card did leave it to the PC's processor.
-- **Drawing features**, from the Voodoo: perspective-correct textures up to 256×256, nearest or smoothed; shading across each triangle; a 16-bit depth buffer; mixing and adding; clear texels; fog; and dithering to 16-bit color.
-- **Meshes:** 16-byte corners (position, normal, texture position, color) and 8-byte triangles (three corner numbers and a material).
-- **Commands:** clear, set the camera, set a light, set fog, set a material, draw a mesh with a matrix.
+```asm
+; Draw a red triangle in a picture of 320 × 240, for a layer with MODE_DIRECT to show.
+draw_red:
+        movp p0, #scene
+        stp  [SCENE], p0
+        ret
 
-### Budget
+scene:  .word SCENE_PICTURE, 1
+        .long picture, 0
+        .word SCENE_CAMERA, 1
+        .long camera, 0
+        .word SCENE_MATERIALS, 1
+        .long red, 0
+        .word SCENE_MESH, 1
+        .long shape, place
+        .word SCENE_END
 
-- A triangle costs 64 cycles and a covered pixel costs 1, whether or not something hides it. A frame's 409,600 cycles therefore draw 2,000 triangles covering 281,600 pixels: 3.7 screens.
-- A list that costs more takes longer and is ready in a later frame, as on real hardware. The game drops to 30 frames per second, and the console itself never slows down.
-- A register says when the picture is ready.
+picture:                              ; where, how large, and a dark blue sky
+        .long VIDEO
+        .word 320, 240, 320, PICTURE_DITHER, rgb(0, 0, 60), 0
+camera: .float 0.0, 0.0, 0.0          ; position
+        .word 0, 0, 0, 0              ; angles, which look ahead along z
+        .float 240.0, 1.0             ; zoom, and the nearest distance to draw
+        .word 160, 120                ; the middle of the picture
+red:    .word 0, 0                    ; no texture
+        .long 0
+        .word 0, 0, 0, 0, rgb(255, 0, 0), 0
+place:  .word 0, 0, 0, 0              ; no parent, not turned
+        .float 0.0, 0.0, 10.0         ; 10 ahead of the camera
+        .float 1.0, 1.0, 1.0
+shape:  .word 3, 1, 1, 0              ; 3 corners, 1 triangle, 1 part
+        .float 1.0, 0.0
+        .word 0, 3, 0, 0, 0, 0, 0, $FFFF
+        .word 3, -3, 0, 0, 0, 0, 0, $FFFF
+        .word -3, -3, 0, 0, 0, 0, 0, $FFFF
+        .word 0, 1, 2, 0
+```
+
+### Time
+
+- **The whole list and everything it points to are read when it starts**, so the game can change all of it in the next instruction.
+- **The pictures appear in video RAM all at once**, at the first vertical blank after the unit has finished, before its interrupt. They never tear, and a game needs only one buffer for each.
+- **`SCENE_BUSY`** is 1 until then. Writing to `SCENE` meanwhile stops the machine. A game that checks it first, and goes on without drawing if the unit is busy, keeps its own 60 steps per second when a picture takes longer than a frame.
+- **For 60 pictures per second**, a list must finish before the vertical blank after the one in which it starts. So the time that the CPU takes before it writes to `SCENE` counts too.
+- **A list that starts in vertical blank is seen one frame later** than the layers and sprites that a game moves at the same time. To line them up, move those a frame later too.
+
+| Work | Cycles |
+|---|---|
+| A command | 16 |
+| Starting a picture | 1 for every 16 of its pixels, rounded up |
+| Placing a part of a mesh | 64 |
+| Placing and lighting a corner | 24 |
+| A triangle | 8 |
+| One that is not turned away or outside of the picture | 44 more |
+| Each pixel that it covers, even if something hides it | 1 |
+
+A frame has 409,600 cycles. 1,000 corners and 2,000 triangles take 128,000 if all are drawn, which leaves 281,600 for pixels: 3.7 screens. `SCENE_TIME` says how much a list takes. More than 8 frames stops the machine.
+
+### Space
+
+- **x goes right, y goes up and z goes into the distance.** Coordinates and distances are floating-point numbers, and a game chooses what 1 stands for.
+- **Angles** are 65,536 to a full turn. A positive `ANGLE_X` turns the nose up, a positive `ANGLE_Y` turns it to the right, and a positive `ANGLE_Z` rolls to the right. The roll happens first, then x, then y. So `ANGLE_Y` is always the heading and `ANGLE_X` how far up or down something points.
+- **The front of a triangle** is where its corners go clockwise.
+
+With s and c for the sine and cosine of each angle, the steps from (x, y, z) are:
+
+| Angle | x | y | z |
+|---|---|---|---|
+| `ANGLE_Z` | x × c + y × s | y × c − x × s | z |
+| `ANGLE_X` | x | y × c + z × s | z × c − y × s |
+| `ANGLE_Y` | x × c + z × s | y | z × c − x × s |
+
+### Lists
+
+Each command is a record of `COMMAND_SIZE` (12) bytes. All addresses here are even and in ROM or work RAM, unless it says otherwise:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `COMMAND_CODE` | One of the codes below |
+| +2 | 2 | `COMMAND_COUNT` | How many records there are |
+| +4 | 4 | `COMMAND_RECORD` | Address of the first |
+| +8 | 4 | `COMMAND_PLACES` | For a mesh, the address of its [places](#places). 0 for the others |
+
+| Code | Name | Count | Effect |
+|---|---|---|---|
+| 0 | `SCENE_END` | | The list ends. Nothing has to follow this word |
+| 1 | `SCENE_PICTURE` | 1 | Finish the last picture and start a new [one](#pictures) |
+| 2 | `SCENE_CAMERA` | 1 | Look from this [camera](#cameras) |
+| 3 | `SCENE_LIGHTS` | 0–5 | Use these [lights](#lights) and no others. With 0 everything is fully lit, as at the start |
+| 4 | `SCENE_FOG` | 0 or 1 | Use this [fog](#fog), or with 0 none, as at the start |
+| 5 | `SCENE_MATERIALS` | Any | Use these [materials](#materials), counted from 0 |
+| 6 | `SCENE_MESH` | Any | Draw this many copies of one [mesh](#meshes) |
+
+Everything but the picture stays as it is until another command changes it. A list can have any number of pictures, so it can draw a split screen or a mirror. A picture can be a texture for the ones after it.
+
+### Pictures
+
+A record of `PICTURE_SIZE` (16) bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 4 | `PICTURE_IMAGE` | Even address in video RAM of its pixels, which are [direct](#color) |
+| +4 | 2 | `PICTURE_WIDTH` | Pixels across, 1–1,024 |
+| +6 | 2 | `PICTURE_HEIGHT` | Pixels down, 1–1,024 |
+| +8 | 2 | `PICTURE_STRIDE` | Pixels from one row to the next, at least the width |
+| +10 | 2 | `PICTURE_MODE` | A sum of the values below |
+| +12 | 2 | `PICTURE_COLOR` | The color to start with. 0 leaves it clear, so that the layers behind show |
+| +14 | 2 | | 0 |
+
+| Name | Value | Meaning |
+|---|---|---|
+| `PICTURE_DITHER` | 1 | Mix the 32 shades of a channel in a fine pattern, which hides steps in soft light. What needs no mixing stays exact |
+| `PICTURE_KEEP` | 2 | Start with what is in video RAM, and ignore `PICTURE_COLOR` |
+
+What is drawn is solid. A clear color still counts when something is [blended](#blending) with it, as if it were solid.
+
+### Cameras
+
+A record of `CAMERA_SIZE` (32) bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 12 | `CAMERA_X`, `CAMERA_Y`, `CAMERA_Z` | Its position, three numbers |
+| +12 | 6 | `CAMERA_ANGLE_X`, `CAMERA_ANGLE_Y`, `CAMERA_ANGLE_Z` | Its [angles](#space). At 0 it looks along z |
+| +18 | 2 | | 0 |
+| +20 | 4 | `CAMERA_ZOOM` | How many pixels something of size 1 takes at a distance of 1, 1–65,536 |
+| +24 | 4 | `CAMERA_NEAR` | The nearest distance to draw, 0.001–65,536 |
+| +28 | 2 | `CAMERA_CENTER_X` | The column that it looks at, −1,024 to 2,048 |
+| +30 | 2 | `CAMERA_CENTER_Y` | The line |
+
+- A zoom of half the picture's width sees 90° across, and one of its whole width 53°.
+- A camera that is far away with a large zoom shows things without perspective, such as a board seen from above.
+- There is no farthest distance.
+
+### Lights
+
+Each is a record of `LIGHT_SIZE` (20) bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `LIGHT_KIND` | One of the kinds below |
+| +2 | 2 | `LIGHT_COLOR` | Its color. The top bit does nothing |
+| +4 | 12 | `LIGHT_X`, `LIGHT_Y`, `LIGHT_Z` | Three numbers, by kind |
+| +16 | 4 | `LIGHT_REACH` | Only for a lamp |
+
+| Name | Value | Meaning |
+|---|---|---|
+| `LIGHT_BASE` | 0 | The same everywhere. The position is not used |
+| `LIGHT_SUN` | 1 | From far away. The position is the direction to it, of any length but 0 |
+| `LIGHT_LAMP` | 2 | From a point. It gets weaker evenly, down to nothing at a distance of `LIGHT_REACH`, which is at least 0.001 |
+
+A sun or a lamp counts with the cosine of the angle between the direction to it and the way that a surface faces, and not at all from behind. The light of all is added up for each channel, and is at most full.
+
+### Fog
+
+A record of `FOG_SIZE` (12) bytes. Fog begins at one distance and hides everything from another one on, evenly between them:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 4 | `FOG_START` | A distance straight ahead of the camera |
+| +4 | 4 | `FOG_FULL` | A larger one |
+| +8 | 2 | `FOG_COLOR` | Its color. The top bit does nothing |
+| +10 | 2 | | 0 |
+
+A material that adds or subtracts gets weaker instead, so that lights fade away.
+
+### Materials
+
+Each is a record of `MATERIAL_SIZE` (20) bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `MATERIAL_MODE` | See below |
+| +2 | 2 | `MATERIAL_PALETTE` | A [palette field](#color), for indexed pixels |
+| +4 | 4 | `MATERIAL_IMAGE` | Address in video RAM of its texture |
+| +8 | 2 | `MATERIAL_WIDTH` | Pixels across: 8, 16, 32, 64, 128 or 256 |
+| +10 | 2 | `MATERIAL_HEIGHT` | The same, down |
+| +12 | 2 | `MATERIAL_LEVELS` | How many [smaller copies](#textures) follow the texture |
+| +14 | 2 | `MATERIAL_ALPHA` | For [blending](#blending), 0–256 |
+| +16 | 2 | `MATERIAL_COLOR` | Everything is multiplied by this color. The top bit does nothing |
+| +18 | 2 | `MATERIAL_GLOW` | Light of its own that is added to the others, 0–256 |
+
+**`MATERIAL_MODE`** is a sum of these. The other bits are 0.
+
+| Name | Value | Meaning |
+|---|---|---|
+| | 0 | No texture. Only `MATERIAL_ALPHA`, `MATERIAL_COLOR` and `MATERIAL_GLOW` matter |
+| `MODE_INDEXED` | 2 | A texture of indexed pixels |
+| `MODE_DIRECT` | 3 | A texture of direct pixels |
+| `BLEND_MIX` | 32 | [Blending](#blending) |
+| `BLEND_ADD` | 64 | |
+| `BLEND_SUBTRACT` | 96 | |
+| `MATERIAL_SMOOTH` | 256 | Smooth the texture, in place of hard pixels |
+| `MATERIAL_CLAMP` | 512 | Past the texture's edges, go on with the pixels there, instead of repeating it |
+| `MATERIAL_FLAT` | 1024 | Give each triangle one light, from the way that it faces, for shapes with hard edges |
+| `MATERIAL_SHINY` | 2048 | Reflect the texture, which is a picture of the surroundings. See [below](#textures) |
+| `MATERIAL_BOTH_SIDES` | 4096 | Also draw triangles from behind |
+
+`MATERIAL_SMOOTH`, `MATERIAL_CLAMP` and `MATERIAL_SHINY` need a texture.
+
+**What blends is see-through:** it does not hide what is drawn after it. So draw those meshes last, from far to near.
+
+### Textures
+
+- **Places in a texture** are 0 at its left and top edge and 4,096 at the others, whatever its size. They follow the perspective, so textures do not bend.
+- **Clear pixels** leave what is behind them, at no lower cost.
+- **Smaller copies** keep a texture from shimmering in the distance. Each has half the width and height of the last one, but at least 1, and they are one after the other in memory. For a texture of 256 × 64, up to 8 copies go down to 1 × 1. The unit picks one for every 16 pixels of a line: the full size while one pixel of the picture is at most 1.5 of the texture, the next until 3, and so on.
+- **A shiny material** does not use the corners' own places. It shows the part of the texture that a mirror would reflect. The middle of the texture is what lies behind the camera, and its edge, a circle that touches all four sides, is what lies straight ahead. In between, a surface that faces the camera's left shows a point left of the middle.
+
+### Places
+
+A place is a record of `PLACE_SIZE` (32) bytes. Each copy of a mesh has one for each of its parts, one after the other, and then those of the next copy follow:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `PLACE_PARENT` | The part that it hangs on, which must come before it. 0 for part 0 |
+| +2 | 6 | `PLACE_ANGLE_X`, `PLACE_ANGLE_Y`, `PLACE_ANGLE_Z` | How it is [turned](#space) |
+| +8 | 12 | `PLACE_X`, `PLACE_Y`, `PLACE_Z` | Where its own 0 point is, three numbers |
+| +20 | 12 | `PLACE_SCALE_X`, `PLACE_SCALE_Y`, `PLACE_SCALE_Z` | Its size, three numbers. A negative one makes a mirror image |
+
+It is scaled, then turned, then moved. Part 0 stands in the world. The others move with their parents, as a hand does with an arm. Placing the hand means giving its joint's position on the arm, and its angles there.
+
+### Meshes
+
+A mesh starts with a header of `MESH_SIZE` (16) bytes. Its corners follow, and then its triangles. The assembler [makes them from OBJ files](ASM.md#models), which 3D programs write.
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `MESH_CORNERS` | How many corners it has |
+| +2 | 2 | `MESH_TRIANGLES` | How many triangles |
+| +4 | 2 | `MESH_PARTS` | How many parts, 1–16 |
+| +6 | 2 | | 0 |
+| +8 | 4 | `MESH_SCALE` | A number that the positions of corners are multiplied by |
+| +12 | 4 | `MESH_RADIUS` | How far the farthest corner is from part 0's own 0 point, after that. If the ball of this size is outside of the picture, the unit skips the mesh once it has placed its parts. 0 if it is not known, so that it is never skipped |
+
+A corner has `CORNER_SIZE` (16) bytes:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 6 | `CORNER_X`, `CORNER_Y`, `CORNER_Z` | Its position in its part, signed |
+| +6 | 3 | `CORNER_NORMAL` | The direction that the surface faces there: three signed bytes, of any length |
+| +9 | 1 | `CORNER_PART` | The part that it moves with |
+| +10 | 4 | `CORNER_U`, `CORNER_V` | Its place in the texture, across and down, signed. 4,096 is all of it |
+| +14 | 2 | `CORNER_COLOR` | Its color, which multiplies the others. The top bit does nothing |
+
+A triangle has `TRIANGLE_SIZE` (8) bytes: the numbers of its three corners and of its material, 2 bytes each.
+
+### How it draws
+
+Places, light and planes are worked out in floating point, rounded to the nearest after every step, and only by adding, subtracting, multiplying and dividing. The sines are the [CPU's](ISA.md#floating-point-1), and so is the square root. The core's code has the order of the steps.
+
+- **Corners** are placed on the picture in 16ths of a pixel. What is nearer than `CAMERA_NEAR` is cut off, and so is what is more than 2,048 pixels from the camera's center.
+- **A triangle covers a pixel** if the pixel's middle is inside of it. One exactly on a side belongs to the triangle on its right, or below it for a level side. So triangles that share a side never leave a gap or draw a pixel twice.
+- **Depth** is 1 ÷ the distance ahead, in 32 bits of floating point. A pixel is drawn if it is as near as what is there or nearer.
+- **Along a line**, the place in the texture and the fog are exact at the ends and at every 16th column. Between those they move evenly. Light moves evenly along the whole line.
+- **A pixel's color** is the texture's, or white, times the light. The light is worked out at the corners: all lights and `MATERIAL_GLOW`, together at most 1, times the corner's color and the material's. Fog comes next, then dithering or rounding to 5 bits for each channel, and then blending.
+- **Smoothing** mixes the four pixels whose middles are around the point, in 16ths. The nearest one decides whether the point is clear, and stands in for others that are clear, so edges stay sharp.
+
+### What a list must not do
+
+These stop the machine when the list starts, with the number of the command, counted from 0. Nothing is drawn then:
+
+- A field with a value that its table does not allow
+- A record or mesh that is not at an even address or not wholly in ROM or work RAM, or a picture or texture that is not wholly in video RAM
+- A mesh before the first picture or the first camera
+- A triangle whose corner or material does not exist, or a corner or place whose part does not
+- A position that gets too large for a floating-point number
+- More than 8 frames of work
 
 ## Sound
 
@@ -638,6 +901,10 @@ Each was a question in the draft, reviewed on 2026-12-24.
 | What happens past the sprite pixel limit? | Extra sprites are not drawn, and are counted | Stop with a report |
 | Who moves and lights 3D corners? | The 3D unit | The CPU: more like a Voodoo, but two thirds of each frame goes to it at 2,000 triangles |
 | What if a 3D picture is not ready in time? | It arrives in a later frame | Stop with a report |
+| Is 3D as wobbly as on the PlayStation? | No: corners are steady and textures do not bend | A switch for it |
+| Are textures smoothed? | Each material decides, and hard pixels are the default. Nothing in 2D is smoothed | Always, as on the Nintendo 64, or never |
+| How is a model posed? | The unit places up to 16 parts, each hanging on another. Every corner belongs to one, so joints stay closed | The CPU works out a matrix for each part, which would take most of its time for two soccer teams |
+| How large is a pixel's depth? | 32 bits of floating point, which holds for a cockpit and for the horizon | 16 bits, as on a Voodoo, which flickers when a view is that deep |
 | How close is FM to the YM2612? | Same structure, our own exact arithmetic | A faithful copy, quirks included, so its instruments sound the same |
 | How many sample channels? | 8 | 4, twice Game Slime's |
 | Is there an echo? | Yes, one | No |
@@ -654,11 +921,15 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
-5. **3D unit**, then a small 3D game.
+5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it.
 6. **Link port**: in the headless runner first, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 
-Games to make when the console can run them:
+Games that the console should be able to run. The first is next, and the others come later:
 
-- **A flight sim**, grown from the flight over islands. It needs the 3D unit for its land and planes.
+- **A space shooter in the way of Star Fox**, fully in 3D and at a steady 60 frames per second. It joins levels on rails with open missions like those of TIE Fighter, and a flight through a trench.
+- **A flight sim** that is a light version of Microsoft Flight Simulator, grown from the flight over islands.
+- **A turn-based strategy game with mechs**, like Front Mission.
+- **A soccer game** with the pace of FIFA from 2018 to 2022.
+- **A racing game** like Need for Speed.

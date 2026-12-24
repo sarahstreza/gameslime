@@ -1,13 +1,13 @@
 # Game Slime 2 programs
 
-Game Slime 2 has everything but its 3D unit and its link port so far. Build and run a program with:
+Game Slime 2 has everything but its link port so far. Build and run a program with:
 
 ```sh
 cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-[`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+[`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
 
 ## `squadron.asm`
 
@@ -52,6 +52,24 @@ Its parts are in [`squadron`](squadron), and [`scripts/draw-squadron.mjs`](../..
 | `sounds` | Drums, blasts and breaking glass, made by [`scripts/make-sounds.mjs`](../../scripts/make-sounds.mjs) |
 
 The comment at the top of each file explains how to use it. Slime Squadron's [songs](squadron/songs.asm) and [effects](squadron/sounds.asm) are examples. To listen to a program without a browser, `slime run` with `--wav sound.wav` writes what it plays.
+
+## `chrome.asm`
+
+A chrome slime hops among columns at sunset, while a golden snake and three lamps go around it. The left stick or the cross moves the camera, and A makes the slime hop. It shows what the 3D unit does:
+
+| Part | With |
+|---|---|
+| The slime and the snake | Shiny materials, which look up their reflection in a picture of the evening |
+| The snake's bends | One mesh with 16 parts, each hanging on the one before it |
+| Light on the floor, the columns and the snake | A base light, a sun and three lamps that move |
+| The haze in the distance | Fog in the color of the horizon |
+| The polished floor | Everything that stands on it is drawn upside down first, and then a floor that lets it shine through |
+| The glow around the lamps | Squares that face the camera, added to the picture |
+| Marble that does not shimmer far away | Smaller copies of its texture |
+
+Every picture is ready in time, 60 times per second, and the unit takes up to 299 of the 320 lines that a frame has. So this is about as much as it can draw at that speed.
+
+[`shared/scene.asm`](shared/scene.asm) has macros that write lists for the 3D unit, and a routine that starts them. It also keeps the longest time that a list took. [`scripts/draw-chrome.mjs`](../../scripts/draw-chrome.mjs) makes the models and textures.
 
 ## `islands.asm`
 

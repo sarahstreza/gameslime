@@ -1,8 +1,10 @@
 //! Why the machine stopped. Anything the specification does not define ends here.
 
 use crate::copier::CopyError;
+use crate::float;
 use crate::isa::{self, DecodeError, LONGEST};
 use crate::machine::Cpu;
+use crate::scene::SceneError;
 use crate::sound::SoundError;
 use crate::sprite::SpriteError;
 use crate::video::VideoError;
@@ -47,11 +49,18 @@ pub enum Stop {
         address: u32,
         value: u16,
     },
-    /// One word written to `COPY`, whose two words only work together.
-    HalfOfCopy,
+    /// One word written to a register whose two words only work together.
+    HalfOf(&'static str),
     Copy(CopyError),
     Video(VideoError),
     Sound(SoundError),
+    /// A list of commands for the 3D unit, before it had finished the last one.
+    SceneBusy,
+    /// Commands count from 0.
+    Scene {
+        command: u16,
+        problem: SceneError,
+    },
 }
 
 impl From<DecodeError> for Stop {
@@ -107,10 +116,12 @@ impl fmt::Display for Stop {
             Stop::ReadOnly(address) => write!(f, "wrote to the read-only register ${address:06X}"),
             Stop::WriteOnly(address) => write!(f, "read the write-only register ${address:06X}"),
             Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:06X}"),
-            Stop::HalfOfCopy => write!(f, "wrote half of `COPY`; use `stp`, which starts the copy"),
+            Stop::HalfOf(name) => write!(f, "wrote half of `{name}`; use `stp`, which starts it"),
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
             Stop::Video(error) => write!(f, "cannot draw {error}"),
             Stop::Sound(error) => write!(f, "cannot play {error}"),
+            Stop::SceneBusy => write!(f, "wrote to SCENE while the 3D unit works; wait until SCENE_BUSY is 0"),
+            Stop::Scene { command, problem } => write!(f, "3D command {command}: {problem}"),
         }
     }
 }
@@ -210,6 +221,42 @@ impl fmt::Display for SoundError {
             SoundError::Loop { channel, point, length } => {
                 write!(f, "sample channel {channel}: it loops to sample {point}, but has only {length}")
             }
+        }
+    }
+}
+
+impl fmt::Display for SceneError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            SceneError::Range { what, address, size } => {
+                write!(
+                    f,
+                    "its {what} at ${address:06X} (${size:X} bytes) is not all in ROM or work RAM, or its address is odd"
+                )
+            }
+            SceneError::Command(code) => write!(f, "{code} is not a command"),
+            SceneError::Field { what, field, value } => write!(f, "{field} of its {what} cannot be {value}"),
+            SceneError::Number { what, field, bits } => match float::check(bits) {
+                Ok(bits) => write!(f, "{field} of its {what} cannot be {}", float::text(bits)),
+                Err(_) => write!(f, "{field} of its {what} is ${bits:08X}, which is not a floating-point number"),
+            },
+            SceneError::Dark => write!(f, "a sun needs a direction, but its X, Y and Z are 0 or too large"),
+            SceneError::Missing(what) => write!(f, "a mesh needs a {what} earlier in the list"),
+            SceneError::Parent { part: 0, parent } => {
+                write!(f, "PARENT of part 0 is {parent}, but it stands in the world, so it must be 0")
+            }
+            SceneError::Parent { part, parent } => {
+                write!(f, "PARENT of part {part} is {parent}, but it must be a part before it")
+            }
+            SceneError::Pixels { what, address, size } => {
+                write!(
+                    f,
+                    "its {what} at ${address:06X} (${size:X} bytes) is not all in video RAM, or its address is odd"
+                )
+            }
+            SceneError::Past { what, value, count } => write!(f, "its mesh uses {what} {value}, but has only {count}"),
+            SceneError::TooLarge => write!(f, "a corner is too far away for a floating-point number"),
+            SceneError::TooLong => write!(f, "the list takes more than 8 frames"),
         }
     }
 }

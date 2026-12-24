@@ -279,7 +279,7 @@ impl Copy {
                         Type::Tilemap => "copy_map",
                         Type::Pcm => "copy_pcm",
                         Type::Data => "copy_data",
-                        Type::Indexed | Type::Direct => unreachable!("only on Game Slime 2"),
+                        Type::Indexed | Type::Direct | Type::Mesh => unreachable!("only on Game Slime 2"),
                     };
                     return problem(
                         format!("`{}` cannot copy `{name}`, a `{}` asset", self.name, info.kind.name()),

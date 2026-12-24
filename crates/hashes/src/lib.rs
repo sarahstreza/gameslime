@@ -29,6 +29,7 @@ pub const CASES: &[Case] = &[
     ("Game Slime 2: sprites", console2::sprites),
     ("Game Slime 2: pads", console2::pads),
     ("Game Slime 2: sounds", console2::sounds),
+    ("Game Slime 2: scenes", console2::scenes),
 ];
 
 /// The number of cases, for the WASM host.

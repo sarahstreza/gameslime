@@ -154,11 +154,11 @@ fn bad_copies_stop_and_change_nothing() {
 #[test]
 fn copy_takes_a_whole_address_of_a_record() {
     for address in [0xFF_0010, 0xFF_0012] {
-        assert_eq!(try_set(&mut new(), address, 0).unwrap_err().reason, Stop::HalfOfCopy);
+        assert_eq!(try_set(&mut new(), address, 0).unwrap_err().reason, Stop::HalfOf("COPY"));
     }
     // A pair that covers one half of it.
     for address in [0xFF_000E, 0xFF_0012] {
-        assert_eq!(try_set_long(&mut new(), address, 0).unwrap_err().reason, Stop::HalfOfCopy);
+        assert_eq!(try_set_long(&mut new(), address, 0).unwrap_err().reason, Stop::HalfOf("COPY"));
     }
     for record in [0x80_0001, 0x87_FFEE, 0x90_0000, 0xFF_0000, 0x3FFE, 0x100_0000] {
         let report = try_set_long(&mut new(), COPY, record).unwrap_err();

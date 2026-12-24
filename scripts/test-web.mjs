@@ -58,16 +58,17 @@ test("every game in the directory starts, and has what its entry shows", async (
   }
 });
 
-// Compares pixels, because versions of Node may compress the same picture differently.
+/** What a PNG holds. Versions of Node may compress the same picture differently. */
+const pixels = (png) => {
+  const parts = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    const [type, data] = [png.toString("latin1", at + 4, at + 8), png.subarray(at + 8, at + 8 + png.readUInt32BE(at))];
+    parts.push(type, type === "IDAT" ? inflateSync(data) : data);
+  }
+  return parts;
+};
+
 for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]]) test(`the art of ${name} is what its script draws`, (t) => {
-  const pixels = (png) => {
-    const parts = [];
-    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
-      const [type, data] = [png.toString("latin1", at + 4, at + 8), png.subarray(at + 8, at + 8 + png.readUInt32BE(at))];
-      parts.push(type, type === "IDAT" ? inflateSync(data) : data);
-    }
-    return parts;
-  };
   const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
   t.after(() => rmSync(drawn, { recursive: true }));
   execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
@@ -78,6 +79,19 @@ for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]])
   const names = pictures(drawn);
   assert.deepEqual(pictures(kept), names);
   for (const name of names.filter((name) => name.endsWith(".png"))) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
+});
+
+test("the models and textures of chrome are what their script makes", (t) => {
+  const made = mkdtempSync(join(tmpdir(), "chrome-"));
+  t.after(() => rmSync(made, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL("draw-chrome.mjs", import.meta.url)), made]);
+  const kept = fileURLToPath(new URL("../games/2/chrome", import.meta.url));
+  assert.deepEqual(readdirSync(kept).sort(), readdirSync(made).sort());
+  for (const name of readdirSync(made)) {
+    const [a, b] = [kept, made].map((folder) => readFileSync(join(folder, name)));
+    if (name.endsWith(".obj")) assert.equal(a.toString(), b.toString(), name);
+    else assert.deepEqual(pixels(a), pixels(b), name);
+  }
 });
 
 test("the drums and blasts are what their script makes", (t) => {

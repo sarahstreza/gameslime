@@ -23,6 +23,7 @@ mod expr;
 mod instruction;
 mod lexer;
 mod map;
+mod mesh;
 pub mod names;
 pub mod names2;
 mod output;

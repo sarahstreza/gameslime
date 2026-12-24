@@ -1,4 +1,4 @@
-//! Floating point: the only part of the core that may use it.
+//! Floating point: the CPU's instructions for it. Only this, `geometry` and `raster` may use it.
 //!
 //! Every platform must give the same results. IEEE 754 fixes the result of adding,
 //! subtracting, multiplying, dividing and converting down to the last bit, and both WASM

@@ -460,3 +460,115 @@ pub fn sounds() -> u64 {
     }
     hash.0
 }
+
+/// Bytes of a record with fields of different sizes.
+#[derive(Default)]
+struct Record(Vec<u8>);
+
+impl Record {
+    fn words(&mut self, words: impl IntoIterator<Item = u16>) -> &mut Record {
+        self.0.extend(words.into_iter().flat_map(u16::to_le_bytes));
+        self
+    }
+
+    fn longs(&mut self, longs: impl IntoIterator<Item = u32>) -> &mut Record {
+        self.0.extend(longs.into_iter().flat_map(u32::to_le_bytes));
+        self
+    }
+
+    /// Whole numbers, stored as floating-point ones after dividing them by 64.
+    fn numbers(&mut self, numbers: impl IntoIterator<Item = i32>) -> &mut Record {
+        let sixtyfour = float::from_integer(64);
+        self.longs(numbers.into_iter().map(|number| {
+            float::math(Math::Div, float::from_integer(number as u32), sixtyfour).expect("it is a number")
+        }))
+    }
+}
+
+/// 60 random scenes of the 3D unit, with every kind of light, material and texture.
+pub fn scenes() -> u64 {
+    const SIDE: u16 = 160;
+    const PICTURE: u32 = VIDEO + 0x10_0000;
+    let (mut hash, mut data) = (Hash::new(), Data(19));
+    // `vsync`, then `jmp` back to it.
+    let mut m = boot(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
+    for address in (VIDEO..VIDEO + 0x4000).chain(PALETTES..PALETTES + 0x400) {
+        // Nine out of ten colors are solid, so that there is something to see.
+        let solid = address % 2 == 1 && data.byte() < 230;
+        m.poke(address, data.byte() | u8::from(solid) << 7);
+    }
+    let mut drawn = 0;
+    for _ in 0..60 {
+        let mut around = |range: i32| i32::from(data.word() as i16) * range / 512;
+        let mut records: [Record; 7] = Default::default();
+        let [picture, camera, lights, fog, materials, mesh, places] = &mut records;
+        camera.numbers([(); 3].map(|()| around(2)));
+        let turns = [(); 3].map(|()| around(8) as u16);
+        camera.words(turns).words([0]).numbers([120 * 64, 32]).words([SIDE / 2, SIDE / 2]);
+        lights.words([0, 0x1CE7]).longs([0; 4]);
+        for kind in [1, 2, 2, 2] {
+            lights.words([kind, around(500) as u16]).numbers([around(5), around(5), around(5) | 1, 900]);
+        }
+        fog.numbers([300, 1200]).words([around(500) as u16, 0]);
+        for number in 0..8u16 {
+            // Every kind of texture, and each blend mode with and without.
+            let kind = [0, 2, 3, 3][usize::from(number % 4)];
+            let extra = if kind == 0 { 0x1400 } else { 0x1F00 };
+            let mode = kind | around(500) as u16 & (0x60 | extra);
+            let texture = VIDEO + (around(8) as u32 & 0xFFE);
+            materials.words([mode, 0x010]).longs([texture]);
+            let alpha = around(500) as u16 % 257;
+            materials.words([64, 16, number % 7, alpha, around(500) as u16 | 0x4210, around(500) as u16 & 63]);
+        }
+        const CORNERS: u16 = 60;
+        const TRIANGLES: u16 = 100;
+        const PARTS: u16 = 4;
+        mesh.words([CORNERS, TRIANGLES, PARTS, 0]).numbers([1, 0]);
+        for _ in 0..CORNERS {
+            mesh.words([(); 3].map(|()| around(4) as u16));
+            let part = around(500) as u16 % PARTS;
+            mesh.words([around(500) as u16, around(500) as u16 & 0xFF | part << 8]);
+            mesh.words([around(100) as u16, around(100) as u16, around(500) as u16 | 0x4210]);
+        }
+        for _ in 0..TRIANGLES {
+            mesh.words([(); 3].map(|()| around(500) as u16 % CORNERS)).words([around(500) as u16 % 8]);
+        }
+        for part in 0..PARTS {
+            places.words([part / 2]).words([(); 3].map(|()| around(500) as u16));
+            let ahead = if part == 0 { 400 } else { 0 };
+            places.numbers([around(1), around(1), around(1) + ahead]);
+            places.numbers([(); 3].map(|()| 64 + around(1) / 2));
+        }
+        picture.longs([PICTURE]).words([SIDE, SIDE, SIDE, around(500) as u16 & 1, around(500) as u16, 0]);
+
+        let (mut list, mut at) = (Record::default(), RAM + 0x100);
+        for (code, record) in (1..).zip(&records[..6]) {
+            let count = [1, 1, 5, 1, 8, 1][usize::from(code - 1)];
+            let places = if code == 6 { at + record.0.len() as u32 } else { 0 };
+            list.words([code, count]).longs([at, places]);
+            for (address, &byte) in (at..).zip(&record.0) {
+                m.poke(address, byte);
+            }
+            at += record.0.len() as u32;
+        }
+        for (address, &byte) in (at..).zip(&records[6].0) {
+            m.poke(address, byte);
+        }
+        list.words([0]);
+        for (address, &byte) in (RAM..).zip(&list.0) {
+            m.poke(address, byte);
+        }
+        // stp [SCENE], p0
+        with_p0(&mut m, [0x35, 0], 0xFF_0018, RAM).expect("everything can be drawn");
+        // ldw r0, [SCENE_TIME]
+        with_p0(&mut m, [0x12, 0], 0xFF_001E, 0).expect("it can be read");
+        hash.bytes(m.cpu.r[0].to_le_bytes());
+        drawn += u32::from(m.cpu.r[0] > 20);
+        m.cpu.pc = START;
+        m.run_frames(9).expect("nothing here can stop it");
+        let size = u32::from(SIDE) * u32::from(SIDE) * 2;
+        hash.bytes((PICTURE..PICTURE + size).filter_map(|address| m.peek(address)));
+    }
+    assert!(drawn > 40, "most scenes should show a lot, but only {drawn} do");
+    hash.0
+}
