@@ -59,7 +59,8 @@ A chrome slime hops among columns at sunset, while a golden snake and three lamp
 
 | Part | With |
 |---|---|
-| The slime and the snake | Shiny materials, which look up their reflection in a picture of the evening |
+| The slime and the snake | Shiny materials, which reflect a picture of the sky, the columns and the floor. It stands still while the camera and the slime move |
+| The lamps in the chrome | That picture is drawn anew each time, with the lamps where they are now |
 | The snake's bends | One mesh with 16 parts, each hanging on the one before it |
 | Light on the floor, the columns and the snake | A base light, a sun and three lamps that move |
 | The haze in the distance | Fog in the color of the horizon |
@@ -67,7 +68,7 @@ A chrome slime hops among columns at sunset, while a golden snake and three lamp
 | The glow around the lamps | Squares that face the camera, added to the picture |
 | Marble that does not shimmer far away | Smaller copies of its texture |
 
-Every picture is ready in time, 60 times per second, and the unit takes up to 299 of the 320 lines that a frame has. So this is about as much as it can draw at that speed.
+Every picture is ready in time, 60 times per second, and the unit takes up to 303 of the 320 lines that a frame has. So this is about as much as it can draw at that speed.
 
 [`shared/scene.asm`](shared/scene.asm) has macros that write lists for the 3D unit, and a routine that starts them. It also keeps the longest time that a list took. [`scripts/draw-chrome.mjs`](../../scripts/draw-chrome.mjs) makes the models and textures.
 
