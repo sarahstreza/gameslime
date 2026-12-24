@@ -250,15 +250,18 @@ impl Program<'_> {
             ("faraddr", _) => wrong("a `.far` routine"),
             (_, What::Asset(index)) => {
                 let info = self.asset_info(*index)?;
-                use crate::asset::Type::{Direct, Indexed, Pcm, Tilemap};
+                use crate::asset::Type::{Direct, Indexed, Pcm, Sprites, Tilemap};
+                let two = self.console == Console::Two;
                 match (function, info.kind) {
                     ("count", _) => Ok(info.count() as i64),
                     ("rate", Pcm) => Ok(info.rate.into()),
                     ("loop", Pcm) => Ok(info.loop_point.into()),
                     ("width", Tilemap | Indexed | Direct) => Ok(info.width.into()),
+                    ("width", Sprites) if two => Ok(info.width.into()),
                     ("height", Tilemap | Indexed | Direct) => Ok(info.height.into()),
+                    ("height", Sprites) if two => Ok(info.height.into()),
                     ("rate" | "loop", _) => wrong("a `pcm` asset"),
-                    _ if self.console == Console::Two => wrong("a `tilemap`, `indexed` or `direct` asset"),
+                    _ if two => wrong("a `sprites`, `tilemap`, `indexed` or `direct` asset"),
                     _ => wrong("a `tilemap` asset"),
                 }
             }

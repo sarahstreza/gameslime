@@ -311,7 +311,7 @@ impl Copy {
                     (record.from_stride, record.to_stride) = (map_width * 2, 64);
                     size = (height - 1) * 64 + width * 2;
                 } else if self.name == "draw_image" {
-                    let side = info.size as i64;
+                    let side = info.image[0] as i64;
                     record.dest = VIDEO;
                     record.mode = RECTANGLE | SKIP_0;
                     record.first = number("first", 0, 0, count - 1)?;

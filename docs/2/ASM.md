@@ -113,6 +113,7 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | Type | Options | Contents | One element |
 |---|---|---|---|
 | `tiles` | None | PNG or `.art`, cut into 8×8 tiles | A tile, 64 bytes |
+| `sprites` | `width=`, `height=` in pixels, 1–256; required | PNG or `.art`, cut into images of that size | An image, a byte for each pixel |
 | `indexed` | None | PNG or `.art`, for a layer of `MODE_INDEXED` | A pixel, 1 byte |
 | `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
 | `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
@@ -120,7 +121,8 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | `data` | None | Any file, byte for byte, or data | A byte |
 
 - `file="name"`, `.art` and `.endasset` work as [on Game Slime](../ASM.md#assets).
-- `count(name)` is the number of elements. `width(name)` and `height(name)` give the size of an `indexed` or `direct` picture in pixels, and of a `tilemap` in tiles.
+- `count(name)` is the number of elements. `width(name)` and `height(name)` give the size of an `indexed` or `direct` picture or of one `sprites` image in pixels, and of a `tilemap` in tiles.
+- **A `sprites` asset is a sheet of images**, taken from left to right and then from top to bottom. Image n starts at `n * width(name) * height(name)`, in the asset and in its copy in video RAM. For a sprite with direct pixels, use a `direct` asset that is one image wide, with its images one below the other.
 
 ```asm
         .asset sky_colors, palette
@@ -158,7 +160,7 @@ load_sky:
 ```
 
 - **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
-- **`palette=name`** is required for `tiles` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
+- **`palette=name`** is required for `tiles`, `sprites` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
 - `base=n` counts the palette's colors from index n in place of 0. Load it there too.
 
 ## Macros for copies
@@ -251,5 +253,5 @@ The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-- Assets for sounds arrive with the sound hardware, and a type for sprites with the sprites.
+- Assets for sounds arrive with the sound hardware.
 - Quest files arrive with the first game that needs them. Until then including a `.yaml` file is an error.

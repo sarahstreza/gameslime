@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Pixels on a side of Game Slime 2's largest layer.
 const LARGEST_LAYER: i64 = 4096;
+/// Pixels on a side of its largest sprite.
+const LARGEST_SPRITE: i64 = 256;
 
 pub enum What {
     Constant(Expr),
@@ -410,10 +412,10 @@ impl<'a> Program<'a> {
             let Some((option, value)) = args::named(part) else {
                 return problem(format!("`{}` is not an option", to_text(part)), FORM);
             };
-            let Some(option) = kind.options().iter().find(|known| **known == option) else {
+            let Some(option) = kind.options(self.console).iter().find(|known| **known == option) else {
                 return problem(
                     format!("a `{}` asset has no option `{option}`", kind.name()),
-                    format!("its options are: {}", kind.options().join(" ")),
+                    format!("its options are: {}", kind.options(self.console).join(" ")),
                 );
             };
             if options.contains_key(option)
@@ -438,8 +440,8 @@ impl<'a> Program<'a> {
             }
         }
         let needed: &[&str] = match kind {
-            Type::Sprites => &["size"],
-            Type::Tilemap => &["width", "height"],
+            Type::Sprites if self.console == Console::One => &["size"],
+            Type::Sprites | Type::Tilemap => &["width", "height"],
             Type::Pcm if file.is_none() => &["rate"],
             _ => &[],
         };
@@ -647,14 +649,18 @@ impl<'a> Program<'a> {
             Some(expr) => self.eval_within(expr, Place::Size, &format!("`{name}`"), min, max).map(Some),
             None => Ok(None),
         };
-        let size = match asset.kind {
-            Type::Tiles => 8,
-            Type::Indexed | Type::Direct => 1, // not cut up
+        let most = if asset.kind == Type::Sprites { LARGEST_SPRITE } else { 0xFFFF };
+        let (width, height) = (option("width", 1, most)?.unwrap_or(0), option("height", 1, most)?.unwrap_or(0));
+        // A whole picture is not cut into images.
+        let whole = matches!(asset.kind, Type::Indexed | Type::Direct);
+        let image = match asset.kind {
+            Type::Tiles => [8, 8],
+            Type::Sprites if self.console == Console::Two => [width as usize, height as usize],
             Type::Sprites => match option("size", 4, 32)? {
-                Some(size @ (4 | 8 | 16 | 32)) => size as usize,
+                Some(size @ (4 | 8 | 16 | 32)) => [size as usize; 2],
                 size => return problem(format!("`size` is {}", size.unwrap_or_default()), "use 4, 8, 16 or 32"),
             },
-            _ => 0,
+            _ => [1, 1],
         };
         let length = match &asset.contents {
             Contents::Data(parts) => {
@@ -666,20 +672,20 @@ impl<'a> Program<'a> {
                 length
             }
             Contents::Art { picture, .. } if picture.pixels.is_empty() => 0,
-            Contents::Art { picture, .. } => picture.check_size(size).map(|()| picture.pixels.len())?,
+            Contents::Art { picture, .. } => picture.check_size(image).map(|()| picture.pixels.len())?,
             Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
                 Console::One => picture.pixels.len() * 4,
                 Console::Two => asset::colors16(picture)?.len(),
             },
             Contents::Picture(picture) if asset.kind == Type::Direct => picture.pixels.len() * 2,
-            Contents::Picture(picture) => picture.check_size(size).map(|()| picture.pixels.len())?,
+            Contents::Picture(picture) => picture.check_size(image).map(|()| picture.pixels.len())?,
             Contents::Sound(_, bytes) | Contents::File(bytes) => bytes.len(),
         };
         if length == 0 {
             return problem(format!("the asset `{}` is empty", asset.name), "add its contents, then `.endasset`");
         }
         let element = match asset.kind {
-            Type::Tiles | Type::Sprites => size * size,
+            Type::Tiles | Type::Sprites => image[0] * image[1],
             Type::Palette if self.console == Console::One => 4,
             Type::Palette | Type::Direct => 2,
             Type::Tilemap if self.console == Console::One => 2,
@@ -696,7 +702,6 @@ impl<'a> Program<'a> {
         if asset.kind == Type::Palette && count > 256 {
             return problem(format!("the palette has {count} colors"), "use at most 256");
         }
-        let (width, height) = (option("width", 1, 0xFFFF)?.unwrap_or(0), option("height", 1, 0xFFFF)?.unwrap_or(0));
         if asset.kind == Type::Tilemap && width * height != count as i64 {
             return problem(
                 format!("the map is {width}x{height}, which is {} entries, but it has {count}", width * height),
@@ -707,11 +712,11 @@ impl<'a> Program<'a> {
             );
         }
         let (width, height) = match &asset.contents {
-            Contents::Picture(Picture { width, pixels }) if size == 1 => (*width as i64, (pixels.len() / width) as i64),
-            Contents::Art { picture, .. } if size == 1 => (picture.width as i64, picture.height() as i64),
+            Contents::Picture(Picture { width, pixels }) if whole => (*width as i64, (pixels.len() / width) as i64),
+            Contents::Art { picture, .. } if whole => (picture.width as i64, picture.height() as i64),
             _ => (width, height),
         };
-        if size == 1 && width.max(height) > LARGEST_LAYER {
+        if whole && width.max(height) > LARGEST_LAYER {
             return problem(
                 format!("the picture is {width}x{height} pixels"),
                 format!("make it at most {LARGEST_LAYER} on each side, which is as large as a layer can be"),
@@ -726,7 +731,7 @@ impl<'a> Program<'a> {
             kind: asset.kind,
             length,
             element,
-            size,
+            image,
             rate,
             loop_point: loop_point.map_or(asset::NO_LOOP, |sample| sample as u16),
             width: width as u16,
