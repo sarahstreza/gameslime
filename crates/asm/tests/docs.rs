@@ -84,6 +84,7 @@ fn the_quest_examples_make_a_quest_file() {
 
 #[test]
 fn every_example_for_game_slime_2_assembles() {
+    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40]))];
     let mut count = 0;
     let mut failures = Vec::new();
     for (document, text) in DOCS2 {
@@ -91,14 +92,14 @@ fn every_example_for_game_slime_2_assembles() {
             count += 1;
             let complete = example.contains(".reset");
             let (source, first) = if complete { (example, 1) } else { (format!("{PROLOGUE2}{example}"), 6) };
-            if let Err(errors) = build_with(&source, &[]) {
+            if let Err(errors) = build_with(&source, &files) {
                 let (offset, errors) = (line - first, errors.join("\n"));
                 failures.push(format!("{document}, add {offset} to these line numbers:\n{errors}"));
             }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
-    assert!(count >= 9, "only {count} examples were found");
+    assert!(count >= 12, "only {count} examples were found");
 }
 
 /// Every register is in the SPEC with its address, and every built-in name is in the assembler's page.

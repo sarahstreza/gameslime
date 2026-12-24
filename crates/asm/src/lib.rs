@@ -16,6 +16,7 @@ mod args;
 mod asset;
 pub mod console;
 mod copy;
+mod copy2;
 pub mod error;
 mod eval;
 mod expr;

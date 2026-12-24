@@ -65,7 +65,7 @@ pub fn check(console: Console, name: &str) -> Result<()> {
         "an instruction"
     } else if console.looks_like_register(name) {
         "a register"
-    } else if console == Console::One && copy::find(name).is_some() {
+    } else if copy::find(console, name).is_some() {
         "a built-in macro"
     } else if console.name(name).is_some() {
         "a built-in name"

@@ -1,7 +1,9 @@
 //! Asset types, and turning pictures and sounds into their bytes.
 
+use crate::console::Console;
 use crate::error::{Result, problem};
 use crate::names;
+use std::collections::HashSet;
 use std::io::Cursor;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -12,27 +14,39 @@ pub enum Type {
     Tilemap,
     Pcm,
     Data,
+    // Only on Game Slime 2.
+    Indexed,
+    Direct,
 }
 
 impl Type {
-    pub const ALL: [(&'static str, Type); 6] = [
-        ("tiles", Type::Tiles),
-        ("sprites", Type::Sprites),
-        ("palette", Type::Palette),
-        ("tilemap", Type::Tilemap),
-        ("pcm", Type::Pcm),
-        ("data", Type::Data),
-    ];
+    /// The types that a console has.
+    pub fn all(console: Console) -> &'static [Type] {
+        use Type::*;
+        match console {
+            Console::One => &[Tiles, Sprites, Palette, Tilemap, Pcm, Data],
+            Console::Two => &[Tiles, Indexed, Direct, Palette, Tilemap, Data],
+        }
+    }
 
     pub fn name(self) -> &'static str {
-        Self::ALL[self as usize - 1].0
+        match self {
+            Type::Tiles => "tiles",
+            Type::Sprites => "sprites",
+            Type::Palette => "palette",
+            Type::Tilemap => "tilemap",
+            Type::Pcm => "pcm",
+            Type::Data => "data",
+            Type::Indexed => "indexed",
+            Type::Direct => "direct",
+        }
     }
 
     pub fn options(self) -> &'static [&'static str] {
         match self {
-            Type::Tiles => &["file", "palette", "base"],
+            Type::Tiles | Type::Indexed => &["file", "palette", "base"],
             Type::Sprites => &["size", "file", "palette", "base"],
-            Type::Palette | Type::Data => &["file"],
+            Type::Palette | Type::Data | Type::Direct => &["file"],
             Type::Tilemap => &["width", "height"],
             Type::Pcm => &["file", "rate", "loop"],
         }
@@ -40,7 +54,7 @@ impl Type {
 
     /// Whether the contents are a picture made of palette indexes.
     pub fn is_picture(self) -> bool {
-        matches!(self, Type::Tiles | Type::Sprites)
+        matches!(self, Type::Tiles | Type::Sprites | Type::Indexed)
     }
 }
 
@@ -199,6 +213,58 @@ pub fn colors(picture: &Picture<[u8; 4]>) -> Result<Vec<u8>> {
     (0..picture.pixels.len()).try_for_each(|at| check_opaque(picture, at))?;
     Ok(picture.pixels.iter().flat_map(|[r, g, b, _]| [*r, *g, *b, 0]).collect())
 }
+
+/// A solid 16-bit color, whose channels are the nearest that it can hold.
+pub fn color16(channels: [u8; 3]) -> u16 {
+    let [r, g, b] = channels.map(|channel| (u16::from(channel) * 31 + 127) / 255);
+    COLOR_SOLID | b << 10 | g << 5 | r
+}
+
+/// How a 16-bit color looks with 8 bits per channel. `None` if it is clear.
+pub fn shown(color: u16) -> Option<[u8; 3]> {
+    let channel = |shift: u16| {
+        let value = (color >> shift & 31) as u8;
+        value << 3 | value >> 2
+    };
+    (color & COLOR_SOLID != 0).then(|| [channel(0), channel(5), channel(10)])
+}
+
+/// A picture with the colors that Game Slime 2 shows for its own.
+pub fn round(picture: &Picture<[u8; 4]>) -> Picture<[u8; 4]> {
+    let pixels = picture.pixels.iter().map(|&[r, g, b, alpha]| {
+        let [r, g, b] = shown(color16([r, g, b])).expect("it is solid");
+        [r, g, b, alpha]
+    });
+    Picture { width: picture.width, pixels: pixels.collect() }
+}
+
+/// A picture's pixels as 16-bit colors. Transparent ones are 0.
+pub fn direct(picture: &Picture<[u8; 4]>) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(picture.pixels.len() * 2);
+    for (at, &[r, g, b, alpha]) in picture.pixels.iter().enumerate() {
+        if alpha != 0 {
+            check_opaque(picture, at)?;
+        }
+        bytes.extend(if alpha == 0 { [0; 2] } else { color16([r, g, b]).to_le_bytes() });
+    }
+    Ok(bytes)
+}
+
+/// The palette of a picture: a clear color, then each different one in reading order.
+pub fn colors16(picture: &Picture<[u8; 4]>) -> Result<Vec<u8>> {
+    let mut colors = vec![[0; 2]];
+    let mut known = HashSet::from([[0; 2]]);
+    colors.extend(direct(picture)?.as_chunks::<2>().0.iter().filter(|color| known.insert(**color)));
+    if colors.len() > 256 {
+        return problem(
+            format!("the picture has {} different colors", colors.len() - 1),
+            "a palette holds 255 and a clear one; use fewer colors, or a `direct` asset",
+        );
+    }
+    Ok(colors.concat())
+}
+
+const COLOR_SOLID: u16 = 0x8000;
 
 /// The characters of text art and their palette indexes, from a line such as `.=0 g=46`.
 pub fn read_legend(text: &str) -> Result<Vec<(char, u8)>> {

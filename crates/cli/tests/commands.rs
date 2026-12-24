@@ -44,8 +44,14 @@ fn runs_game_slime_2_cartridges() {
     let (_, output, _) = slime(&folder, &["run", "a.slime", "--save-in", "a.save"]);
     assert!(output.contains("r0=$0082"), "{output}");
 
-    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--png", "a.png"]);
-    assert!(!worked && errors.starts_with("`--png` does not work with Game Slime 2 cartridges yet"), "{errors}");
+    // A picture, even without a program that draws one.
+    assert!(slime(&folder, &["run", "a.slime", "--png", "a.png"]).0);
+    let file = std::io::BufReader::new(std::fs::File::open(folder.join("a.png")).unwrap());
+    let reader = png::Decoder::new(file).read_info().unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (320, 240));
+
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--wav", "a.wav"]);
+    assert!(!worked && errors.starts_with("`--wav` does not work with Game Slime 2 cartridges yet"), "{errors}");
 
     std::fs::write(folder.join("a.asm"), format!("{source}@bad: brk").replace("jmp @loop", "nop")).unwrap();
     assert!(slime(&folder, &["asm", "a.asm"]).0);

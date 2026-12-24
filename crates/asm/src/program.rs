@@ -14,6 +14,9 @@ use crate::source::{Line, Read, Source, relative_to, split_label};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+/// Pixels on a side of Game Slime 2's largest layer.
+const LARGEST_LAYER: i64 = 4096;
+
 pub enum What {
     Constant(Expr),
     Variable(usize),
@@ -216,15 +219,13 @@ impl<'a> Program<'a> {
             }
             [Token::Directive(name), rest @ ..] => self.directive(index, name, rest, state),
             [Token::Name(name), rest @ ..] => {
-                let copy = if self.console == Console::One { copy::find(name) } else { None };
-                let code = if let Some(builtin) = copy {
-                    Code::Copy(copy::parse(builtin, rest)?)
+                let code = if let Some(builtin) = copy::find(self.console, name) {
+                    Code::Copy(copy::parse(self.console, builtin, rest)?)
                 } else if self.console.is_instruction(name) {
                     self.check_return(name, state)?;
                     Code::Instruction(instruction::parse(self.console, name, rest)?)
                 } else {
-                    let builtins = if self.console == Console::One { &copy::BUILTINS[..] } else { &[] };
-                    let builtins = builtins.iter().map(|builtin| builtin.name.to_string());
+                    let builtins = copy::builtins(self.console).iter().map(|builtin| builtin.name.to_string());
                     return instruction::unknown(
                         self.console,
                         visible_name(name),
@@ -393,8 +394,8 @@ impl<'a> Program<'a> {
         let (Some([Token::Name(name)]), Some([Token::Name(kind)])) = (parts.first(), parts.get(1)) else {
             return problem("an asset needs a name and a type", FORM);
         };
-        let types = || Type::ALL.iter().map(|(name, _)| *name);
-        let Some((_, kind)) = Type::ALL.into_iter().find(|(known, _)| known == kind) else {
+        let types = || Type::all(self.console).iter().map(|kind| kind.name());
+        let Some(&kind) = Type::all(self.console).iter().find(|known| known.name() == kind) else {
             return problem(
                 format!("there is no asset type `{kind}`"),
                 format!("use one of: {}", types().collect::<Vec<_>>().join(" ")),
@@ -438,6 +439,15 @@ impl<'a> Program<'a> {
             Type::Pcm if file.is_none() => &["rate"],
             _ => &[],
         };
+        if kind == Type::Direct && file.is_none() {
+            return problem("a `direct` asset needs a picture", "add `file=` and the name of a PNG");
+        }
+        if self.console == Console::Two && kind.is_picture() && file.is_some() && palette.is_none() {
+            return problem(
+                "a PNG needs a palette to look its colors up in",
+                "add `palette=name`, the name of a `palette` asset; it can come from the same PNG",
+            );
+        }
         if let Some(missing) = needed.iter().find(|option| !options.contains_key(**option)) {
             return problem(
                 format!("this `{}` asset needs `{missing}=`", kind.name()),
@@ -466,7 +476,9 @@ impl<'a> Program<'a> {
                     )
                 })?;
                 match kind {
-                    Type::Tiles | Type::Sprites | Type::Palette => Contents::Picture(asset::read_png(&bytes)?),
+                    Type::Tiles | Type::Sprites | Type::Palette | Type::Indexed | Type::Direct => {
+                        Contents::Picture(asset::read_png(&bytes)?)
+                    }
                     Type::Pcm => {
                         let (rate, samples) = asset::read_wav(&bytes)?;
                         Contents::Sound(rate, samples)
@@ -527,12 +539,12 @@ impl<'a> Program<'a> {
                 }
             }
             ([Token::Directive(name), rest @ ..], contents)
-                if Console::One.data_directives().contains(&name.as_str()) =>
+                if self.console.data_directives().contains(&name.as_str()) =>
             {
                 match contents {
                     Contents::Data(parts) => {
                         scoped(rest, &State { bank: 0, scope: None, open: None }).and_then(|rest| {
-                            parts.extend(data(Console::One, name, &rest)?.map(|data| (index, data)));
+                            parts.extend(data(self.console, name, &rest)?.map(|data| (index, data)));
                             Ok(())
                         })
                     }
@@ -633,6 +645,7 @@ impl<'a> Program<'a> {
         };
         let size = match asset.kind {
             Type::Tiles => 8,
+            Type::Indexed | Type::Direct => 1, // not cut up
             Type::Sprites => match option("size", 4, 32)? {
                 Some(size @ (4 | 8 | 16 | 32)) => size as usize,
                 size => return problem(format!("`size` is {}", size.unwrap_or_default()), "use 4, 8, 16 or 32"),
@@ -641,15 +654,20 @@ impl<'a> Program<'a> {
         };
         let length = match &asset.contents {
             Contents::Data(parts) => {
-                let mut length = 0;
+                let mut length = 0usize;
                 for (line, data) in parts {
+                    length = length.next_multiple_of(self.alignment(data));
                     length += self.data_size(data).map_err(|problem| self.report(*line, problem))?;
                 }
                 length
             }
             Contents::Art { picture, .. } if picture.pixels.is_empty() => 0,
             Contents::Art { picture, .. } => picture.check_size(size).map(|()| picture.pixels.len())?,
-            Contents::Picture(picture) if asset.kind == Type::Palette => picture.pixels.len() * 4,
+            Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
+                Console::One => picture.pixels.len() * 4,
+                Console::Two => asset::colors16(picture)?.len(),
+            },
+            Contents::Picture(picture) if asset.kind == Type::Direct => picture.pixels.len() * 2,
             Contents::Picture(picture) => picture.check_size(size).map(|()| picture.pixels.len())?,
             Contents::Sound(_, bytes) | Contents::File(bytes) => bytes.len(),
         };
@@ -658,9 +676,11 @@ impl<'a> Program<'a> {
         }
         let element = match asset.kind {
             Type::Tiles | Type::Sprites => size * size,
-            Type::Palette => 4,
-            Type::Tilemap => 2,
-            Type::Pcm | Type::Data => 1,
+            Type::Palette if self.console == Console::One => 4,
+            Type::Palette | Type::Direct => 2,
+            Type::Tilemap if self.console == Console::One => 2,
+            Type::Tilemap => 4,
+            Type::Pcm | Type::Data | Type::Indexed => 1,
         };
         if !length.is_multiple_of(element) {
             return problem(
@@ -676,7 +696,21 @@ impl<'a> Program<'a> {
         if asset.kind == Type::Tilemap && width * height != count as i64 {
             return problem(
                 format!("the map is {width}x{height}, which is {} entries, but it has {count}", width * height),
-                "write one `.word` entry per tile, or correct the size",
+                format!(
+                    "write one `{}` entry per tile, or correct the size",
+                    if self.console == Console::One { ".word" } else { ".long" }
+                ),
+            );
+        }
+        let (width, height) = match &asset.contents {
+            Contents::Picture(Picture { width, pixels }) if size == 1 => (*width as i64, (pixels.len() / width) as i64),
+            Contents::Art { picture, .. } if size == 1 => (picture.width as i64, picture.height() as i64),
+            _ => (width, height),
+        };
+        if size == 1 && width.max(height) > LARGEST_LAYER {
+            return problem(
+                format!("the picture is {width}x{height} pixels"),
+                format!("make it at most {LARGEST_LAYER} on each side, which is as large as a layer can be"),
             );
         }
         let rate = match &asset.contents {
@@ -694,6 +728,14 @@ impl<'a> Program<'a> {
             width: width as u16,
             height: height as u16,
         })
+    }
+
+    /// The number of an asset, and its address on Game Slime 2.
+    pub fn asset_address(&self, name: &str) -> Result<(usize, i64)> {
+        let index = self.asset_index(name)?;
+        // The assets come last, before the end.
+        let addresses = &self.addresses[&0];
+        Ok((index, addresses[addresses.len() - 1 - self.assets.len() + index] as i64))
     }
 
     /// The address of a label.
