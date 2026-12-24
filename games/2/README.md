@@ -1,6 +1,6 @@
 # Game Slime 2 programs
 
-Game Slime 2 has everything but its sound, its 3D unit and its link port so far. Build and run a program with:
+Game Slime 2 has everything but its 3D unit and its link port so far. Build and run a program with:
 
 ```sh
 cargo run --release -p slime-cli -- asm games/2/islands.asm
@@ -19,6 +19,7 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 | A or R2 | Fire, for as long as it is held |
 | B or L2 | Drop a bomb: it hurts every foe and dissolves all the salt in the air |
 | START | Pause |
+| SELECT | Turn the music off or on |
 
 A blue bubble with goo in it makes the shots stronger, one with a bomb is a bomb, and the mill leaves a life. Another life comes at every 30,000 points. Losing a life makes the shots weaker by one step. Only the golden core in the slime can be hit: salt may touch the rest of the ship. It is hit when a grain meets the core on the screen. The best score stays when the console is off.
 
@@ -32,10 +33,25 @@ It is built from what the console does by itself:
 | A foe turning white when it is hit | Another palette for the same picture |
 | Clouds, mountains and ground, each line at its own speed | One line table for each layer |
 | Day, evening, night and storm | Palettes that fade from one to the next |
+| Brass, bass, strings and bells | FM on 7 synth channels, with the echo |
+| Drums | Sample channels |
+| Effects | 4 synth and 4 sample channels of their own, louder on the side where something happens |
 
 The game changes only a copy of the sprite table and copies it to the hardware at the start of the vertical blank. So it can work through the whole frame, not only the blank. The fullest sky takes a third of that.
 
 Its parts are in [`squadron`](squadron), and [`scripts/draw-squadron.mjs`](../../scripts/draw-squadron.mjs) draws its art.
+
+## Sound for any game
+
+| File in [`shared`](shared) | Has |
+|---|---|
+| `notes.asm` | The names of the notes |
+| `sound.asm` | Macros for instruments, and effects that come from a place on the screen |
+| `instruments.asm` | A brass lead, a soft lead, a bass, a pluck, strings, a bell and an electric piano |
+| `music.asm` | A player for songs with up to 8 voices, and drums |
+| `sounds` | Drums, blasts and breaking glass, made by [`scripts/make-sounds.mjs`](../../scripts/make-sounds.mjs) |
+
+The comment at the top of each file explains how to use it. Slime Squadron's [songs](squadron/songs.asm) and [effects](squadron/sounds.asm) are examples. To listen to a program without a browser, `slime run` with `--wav sound.wav` writes what it plays.
 
 ## `islands.asm`
 

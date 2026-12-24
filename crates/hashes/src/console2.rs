@@ -407,3 +407,56 @@ pub fn pads() -> u64 {
     }
     hash.0
 }
+
+/// 200 frames of random notes and samples on every channel, all playable, with the echo.
+pub fn sounds() -> u64 {
+    const RECORD: u32 = RAM + 0x2000;
+    let (mut hash, mut data) = (Hash::new(), Data(18));
+    // `vsync`, then `jmp` back to it.
+    let mut m = boot(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
+    for address in RAM..RAM + 0x1000 {
+        m.poke(address, data.byte());
+    }
+    // stw [address], r0
+    let set = |m: &mut Machine, address, value: u16| {
+        with_p0(m, [0x15, 0], address, value.into()).expect("everything can be played");
+    };
+    for (address, value) in [(0xFF_0604, 180), (0xFF_0606, 160), (0xFF_0608, 90), (0xFF_060A, 200), (0xFF_060C, 256)] {
+        set(&mut m, address, value);
+    }
+    for frame in 0..200u32 {
+        let at = 0xFF_0300 + frame % 12 * 0x20;
+        let mut record = vec![data.word() & 7, data.word() & 7, 0, (RAM >> 16) as u16];
+        for _ in 0..4 {
+            record.extend([data.word() % 6, data.word() % 257, data.word() % 4097, data.word() & 0x3FF]);
+            record.extend([data.word() & 0xFF, data.word() & 0x3F, data.word() & 0x1FF, data.word() & 0xFF]);
+            record.extend([data.word() & 0x7FF, data.word() & 0x1FF]);
+        }
+        for (address, byte) in (RECORD..).zip(record.into_iter().flat_map(u16::to_le_bytes)) {
+            m.poke(address, byte);
+        }
+        let timbre = (data.word() % 511).wrapping_sub(255);
+        let words = [data.word() & 0x7FFF, RECORD as u16, (RECORD >> 16) as u16];
+        let volumes = [(); 3].map(|()| data.word() % 257);
+        for (address, value) in (at + 2..).step_by(2).zip(words.into_iter().chain(volumes).chain([timbre])) {
+            set(&mut m, address, value);
+        }
+        set(&mut m, at, 1);
+        // Let go of one that began five frames ago.
+        set(&mut m, 0xFF_0300 + (frame + 7) % 12 * 0x20, 0);
+
+        let at = 0xFF_0500 + frame % 8 * 0x20;
+        let words = [data.word() & 3, data.word() & 0x7FE, (RAM >> 16) as u16, 1 + (data.word() & 0x1FF), 0];
+        let once = data.byte() < 128;
+        let repeat = if once { [0xFFFF; 2] } else { [0; 2] };
+        let rest = [data.word() % 48_001].into_iter().chain([(); 3].map(|()| data.word() % 257));
+        for (address, value) in (at + 2..).step_by(2).zip(words.into_iter().chain(repeat).chain(rest)) {
+            set(&mut m, address, value);
+        }
+        set(&mut m, at, 1);
+        m.cpu.pc = START;
+        m.run_frames(1).expect("nothing here can stop it");
+        hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes));
+    }
+    hash.0
+}

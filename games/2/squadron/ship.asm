@@ -209,7 +209,8 @@ volleys:
         .var volley, 4                ; the next shot
         .var volley_left, 2
 
-shoot:  ldw  r0, [power]
+shoot:  effect_here sound_shot
+        ldw  r0, [power]
         sub  r0, #1
         mov  r1, #VOLLEY_SIZE
         mul  p0, r0, r1
@@ -253,6 +254,8 @@ shoot:  ldw  r0, [power]
 
 ; A wave of goo hurts every foe and dissolves every grain of salt.
 drop_bomb:
+        effect_here sound_wave
+        effect_here sound_blast
         mov  r0, #goo_ring - looks
         mov  r1, #64
         mov  r2, #72
@@ -381,6 +384,7 @@ hit_ship:
 
 ; In: p7 = the prize.
 catch_prize:
+        effect_here sound_catch
         mov  r0, #0
         ldw  r8, [p7 + OB_KIND]
         stw  [p7 + OB_KIND], r0
@@ -441,6 +445,9 @@ leave_prize:
 
 ; The jar breaks. In: p7 = the ship.
 break_ship:
+        effect_here sound_glass
+        effect_here sound_break
+        effect_here sound_fall
         mov  r0, #0
         stw  [p7 + OB_KIND], r0
         stw  [flame_part + OB_KIND], r0

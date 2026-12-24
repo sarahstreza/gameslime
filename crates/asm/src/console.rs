@@ -27,6 +27,14 @@ impl Console {
         [None, Some(Console::One), Some(Console::Two)].get(usize::try_from(number).ok()?).copied()?
     }
 
+    /// The value of `LOOP_NONE`.
+    pub fn no_loop(self) -> i64 {
+        match self {
+            Console::One => crate::names::LOOP_NONE,
+            Console::Two => 0xFFFF_FFFF,
+        }
+    }
+
     /// Every instruction, in the order of its opcodes.
     pub fn shapes(self) -> &'static [Shape] {
         static ONE: LazyLock<Vec<Shape>> = LazyLock::new(|| {

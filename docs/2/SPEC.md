@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything up to the [3D unit](#3d-unit) is built, and so are the [controllers](#controllers). The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything is built except the [3D unit](#3d-unit) and the [link port](#link-port). The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -24,7 +24,7 @@ Game Slime 2 is a second console, not a new version of the first. [Game Slime](.
 | Layers | 4 | 4, each can turn, scale and blend |
 | Sprites | 256, up to 32×32 | 512, up to 256×256, each can turn, scale and blend |
 | 3D | None | 2,000 textured triangles a frame |
-| Synth channels | 6 | 12, each a wave or 4-operator FM |
+| Synth channels | 6 | 12, each with 4 operators for waves and FM |
 | Sample channels | 2, 8-bit | 8, 16-bit and smoothed |
 | Link | None | Up to 4 consoles |
 
@@ -48,6 +48,7 @@ What follows from it:
 - **2,000 triangles is affordable. Unlimited pixels are not.** Covering the screen many times over costs more than the triangles do, so the 3D unit needs a budget for pixels as well.
 - **The CPU can be generous.** Its share of the frame is small.
 - **The phone does everything at once in 7.9 ms**, with 3D over 3.3 screens: under half a frame. The rest is room for slower phones and for what the trial left out.
+- **Sound became more than the trial**, with a volume, an echo and a full envelope for everything. With all 48 operators and 8 stereo samples playing, it takes about 0.6 ms on a server as a native build. That is still small.
 - **WASM's vector instructions did not clearly help** when the compiler was left to use them, so the design does not count on them.
 
 WebGL would be faster, but its results differ between devices, which would break the rule that every platform draws the same picture.
@@ -76,7 +77,7 @@ The [CPU reference](ISA.md) documents all 123 opcodes. In short:
 
 - 60 frames per second, 320 lines of 1,280 cycles. Lines 0–239 are visible and 80 are blank: a quarter of the frame.
 - The two interrupts are vertical blank, at the start of line 240, and one chosen line. Each takes 5 cycles to start.
-- A frame has 409,600 cycles and 800 sound samples, so a sample is exactly 512 cycles.
+- A frame has 409,600 cycles and 800 sound samples, so a sample is 512 cycles. They are made [at the start of each line](#sound).
 
 ## Memory
 
@@ -94,7 +95,7 @@ One flat map. Loads, stores and the copier use the same addresses.
 
 Everything else is unmapped and stops the machine, and so does writing to ROM. Bytes work in every kind of memory, but the registers only take whole words.
 
-At reset all RAM and registers are 0, except that `PC` comes from the cartridge, `SP` is `$880000` and save RAM holds the saved data.
+At reset all RAM and registers are 0, except that `PC` comes from the cartridge, `SP` is `$880000`, save RAM holds the saved data and both master volumes are 256.
 
 ### Timing and other registers
 
@@ -112,6 +113,9 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF0014` | Read | `SPRITES_LOST` | How many [sprites](#sprites) did not fit in the last picture |
 | `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
 | `$FF0200` | Read | `PORT1` | [Controller port](#controllers) 1. The others follow at `$FF0220`, `$FF0240` and `$FF0260` |
+| `$FF0300` | Both | `SYNTH0` | [Synth channel](#synth-channels) 0. The other 11 follow, 32 bytes apart |
+| `$FF0500` | Both | `SAMPLE0` | [Sample channel](#sample-channels) 0. The other 7 follow, 32 bytes apart |
+| `$FF0600` | Both | `MASTER_LEFT` | The first register of the [echo and mixer](#echo-and-mixer) |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
 
@@ -354,12 +358,186 @@ The unit runs beside the CPU. It reads a list of commands and draws into a pixel
 
 ## Sound
 
-Stereo, 48 kHz. Every channel has its own left and right volume.
+Stereo, 48,000 samples per second: 12 synth channels, 8 sample channels, and an echo that any of them can feed. A synth channel plays an [instrument](#instruments), which is a record in memory with four operators that work as on the YM2612. A sample channel plays recorded sound from ROM or work RAM.
 
-- **12 identical synth channels.** Each plays one of Game Slime's six waves, or 4-operator FM.
-- **FM** follows the YM2612: the same eight ways to connect four operators, feedback on the first, and for each operator a frequency multiple, detune, level and envelope. The arithmetic is our own and will be exactly defined. Instruments made for a Mega Drive can be converted, but will not sound identical.
-- **8 sample channels:** 16-bit or 8-bit, mono or stereo, any rate up to 48,000 Hz, smoothed between samples, with loop points.
-- **One echo,** which any channel can feed.
+A game that plays a note writes a pitch, two volumes, the address of an instrument and then 1 to `GATE`:
+
+```asm
+        movp p0, #organ
+        stp  [SYNTH0_INSTRUMENT], p0
+        mov  r0, #128                 ; half the full volume
+        stw  [SYNTH0_LEFT], r0
+        stw  [SYNTH0_RIGHT], r0
+        mov  r0, #69 * 256            ; the A at 440 Hz
+        stw  [SYNTH0_PITCH], r0
+        mov  r0, #1
+        stw  [SYNTH0_GATE], r0
+        ret
+
+organ:  .word 7, 0                    ; every operator is heard, no feedback
+        .long 0                       ; no custom wave
+        ; wave, pulse, multiple, detune, level, attack, decay, sustain, fade, release
+        .word WAVE_SINE, 0, 256, 0, 240, 5, 0, 255, 0, 60
+        .word WAVE_SINE, 0, 512, 0, 224, 5, 0, 255, 0, 60
+        .word WAVE_SINE, 0, 768, 0, 208, 5, 0, 255, 0, 60
+        .word WAVE_PULSE, 128, 256, 6, 176, 5, 400, 0, 0, 60
+```
+
+**The unit works at the start of each line.** It then makes three samples if the line's number is even and two if it is odd, which is 800 in a frame. So a change to a register is heard from the next line on, 52 microseconds later at most. All samples of a line use the same registers.
+
+### Synth channels
+
+`SYNTH0` to `SYNTH11` are the addresses of their registers:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `GATE` | Writing 1 starts the instrument, also if one is playing. Writing 0 lets go of it |
+| +2 | 2 | `PITCH` | A MIDI note × 256, 0 to $7FFF. 69 × 256 is 440 Hz, and 1/256 is the smallest part of a semitone |
+| +4 | 4 | `INSTRUMENT` | The address of an [instrument](#instruments) in ROM or work RAM |
+| +8 | 2 | `LEFT` | Volume on the left, 0–256 |
+| +10 | 2 | `RIGHT` | Volume on the right |
+| +12 | 2 | `ECHO` | How much of that also goes into the [echo](#echo-and-mixer), 0–256 |
+| +14 | 2 | `TIMBRE` | −255 to 255, 0 to play the instrument as it is. See below |
+| +16 | 2 | `PLAYING` | Read only: 1 until every operator that is heard has finished |
+
+- **The instrument is read when `GATE` becomes 1.** Changing the record or its address later does not affect a note that has begun. Only the bytes of a custom wave are read as it plays, like those of a sample. The other registers work at any time.
+- **`TIMBRE` changes the sound of a note while it plays.** It is added to the `LEVEL` of every operator that is not heard itself, so more is brighter. It is also added to every `PULSE`. Both stay within what those fields can hold.
+
+### Instruments
+
+An instrument is a record of 88 bytes at an even address:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `INSTRUMENT_CONNECTION` | How the operators are connected, 0–7 |
+| +2 | 2 | `INSTRUMENT_FEEDBACK` | How much operator 1 changes its own phase, 0–7. 0 is not at all |
+| +4 | 4 | `INSTRUMENT_WAVE` | The address of a custom wave: 32 signed bytes in ROM or work RAM. Only read if an operator uses it |
+| +8 | 80 | `INSTRUMENT_OPERATORS` | Operators 1 to 4, each `OPERATOR_SIZE` (20) bytes |
+
+And each operator:
+
+| Offset | Name | Meaning |
+|---|---|---|
+| +0 | `OPERATOR_WAVE` | `WAVE_PULSE`, `WAVE_TRIANGLE`, `WAVE_SAW`, `WAVE_SINE`, `WAVE_NOISE` or `WAVE_CUSTOM`, 0–5 |
+| +2 | `OPERATOR_PULSE` | How much of a pulse wave is high, 0–256. 128 is a square wave |
+| +4 | `OPERATOR_MULTIPLE` | Its frequency as a multiple of the channel's, in 8.8 fixed point, 0–4096. 256 is the same frequency |
+| +6 | `OPERATOR_DETUNE` | Added to `PITCH` for this operator: 256 is a semitone, and it can be negative |
+| +8 | `OPERATOR_LEVEL` | Its loudness, 0–255. 255 is full, each step below is 0.376 decibels less, and 0 is off |
+| +10 | `OPERATOR_ATTACK` | Milliseconds from silence to `LEVEL` |
+| +12 | `OPERATOR_DECAY` | Milliseconds from there down to `SUSTAIN` |
+| +14 | `OPERATOR_SUSTAIN` | A loudness like `LEVEL`, compared with it: 255 does not decay at all |
+| +16 | `OPERATOR_FADE` | Milliseconds from `SUSTAIN` down to silence, while the note is held. 0 stays at `SUSTAIN` |
+| +18 | `OPERATOR_RELEASE` | Milliseconds down to silence, after `GATE` becomes 0 |
+
+An operator is either heard, or it moves the phase of others and so changes how they sound. That is FM. `CONNECTION` says which does what:
+
+| | Connection | Heard | Good for |
+|---|---|---|---|
+| 0 | 1 → 2 → 3 → 4 | 4 | Harsh leads, distortion |
+| 1 | (1 + 2) → 3 → 4 | 4 | Rough basses |
+| 2 | (1 + (2 → 3)) → 4 | 4 | Basses, strings |
+| 3 | ((1 → 2) + 3) → 4 | 4 | Plucked strings |
+| 4 | (1 → 2) + (3 → 4) | 2, 4 | Pianos, bells, two sounds in one |
+| 5 | 1 → 2, 1 → 3, 1 → 4 | 2, 3, 4 | Brass |
+| 6 | (1 → 2) + 3 + 4 | 2, 3, 4 | Organs with a click |
+| 7 | 1 + 2 + 3 + 4 | All | Organs, chords, several waves at once |
+
+- **A plain wave is an instrument with one operator.** Use connection 7 and leave the `LEVEL` of the others at 0. Two or three slightly detuned saws sound much fuller.
+- **Loudness is in decibels**, so a decay sounds even. Falling to silence is 96 decibels, and most of that is too quiet to hear: a `FADE` of 3,000 sounds like about one second.
+- **Any operator can use any wave.** On the YM2612 they are all sines.
+- **To convert an instrument from a Mega Drive**, a `LEVEL` is 255 − 2 × its total level. The connections and the feedback are the same numbers. Envelopes need their rates turned into times, and it will not sound identical.
+- **[`games/2/shared/sound.asm`](../../games/2/shared/sound.asm) has macros that write these records**, and [`instruments.asm`](../../games/2/shared/instruments.asm) next to it has seven to start from.
+
+### Sample channels
+
+`SAMPLE0` to `SAMPLE7` are the addresses of their registers:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `PLAY` | Writing 1 starts from the first sample, writing 0 stops. Reads as 1 while it plays |
+| +2 | 2 | `FORMAT` | A sum of `FORMAT_16` (1) for 16-bit samples and `FORMAT_STEREO` (2). 0 is 8-bit and mono |
+| +4 | 4 | `START` | The address of the samples in ROM or work RAM, even for 16-bit ones |
+| +8 | 4 | `LENGTH` | How many samples. In stereo, a left and a right one count as one |
+| +12 | 4 | `LOOP` | The sample to go on from after the last one, or `LOOP_NONE` |
+| +16 | 2 | `RATE` | Samples per second, 0–48,000. 0 holds still |
+| +18 | 2 | `LEFT` | Volume on the left, 0–256 |
+| +20 | 2 | `RIGHT` | Volume on the right |
+| +22 | 2 | `ECHO` | How much of that also goes into the echo, 0–256 |
+| +24 | 2 | `RELEASE` | Milliseconds to fade out after `PLAY` becomes 0. 0 stops at once |
+| +28 | 4 | `POSITION` | Read only: the sample it is at |
+
+- Samples are signed, and 16-bit ones have their low byte first. In stereo, left comes before right.
+- **`FORMAT`, `START`, `LENGTH` and `LOOP` are read when `PLAY` becomes 1.** The others work at any time, so a channel can bend its pitch as it plays.
+- When the sound ends, or if `LENGTH` is 0, `PLAY` reads 0. `POSITION` is 0 while nothing plays.
+- Between two samples, the sound moves along a straight line from one to the next. After the last sample of a sound without a loop it moves to 0.
+
+### Echo and mixer
+
+| Address | Name | Meaning |
+|---|---|---|
+| `$FF0600` | `MASTER_LEFT` | Volume of everything on the left, 0–256. It is 256 at reset |
+| `$FF0602` | `MASTER_RIGHT` | The same on the right |
+| `$FF0604` | `ECHO_DELAY` | Milliseconds until the echo is heard, 0–500. 0 turns it off and empties it |
+| `$FF0606` | `ECHO_FEEDBACK` | How much of the echo echoes again, 0–255 |
+| `$FF0608` | `ECHO_DAMP` | How much duller each echo is than the last, 0–255 |
+| `$FF060A` | `ECHO_LEFT` | Volume of the echo on the left, 0–256 |
+| `$FF060C` | `ECHO_RIGHT` | The same on the right |
+
+One channel at full volume reaches a quarter of the full range, so four can play at full volume without distortion. An instrument whose connection has several heard operators is louder: each of them can reach that quarter.
+
+### Exact arithmetic
+
+Two correct implementations must make the same samples, so every step is defined. All values are integers. ÷ drops the part after the point, and >> shifts right, copying the sign. The tables are in `crates/core2/src/tables.rs`.
+
+**Pitch.** Each operator has a 32-bit phase. In each line, P is `PITCH` + `DETUNE`, no less than 0 and no more than $7FFF, and n and f are its high and low bytes. The step is `OCTAVE_STEP[n mod 12]` × `FINE_STEP[f]` >> (26 − n ÷ 12), and then × `MULTIPLE` >> 8.
+- `OCTAVE_STEP`, 12 entries: 2³² × frequency ÷ 48,000 of the notes 120–131, rounded to nearest. Note 69 is 440 Hz.
+- `FINE_STEP`, 256 entries: 65,536 × 2^(f ÷ 3072), rounded to nearest.
+
+**Waves.** An operator's modulation m is the sum of the samples of the operators that lead to it, or 0. Its wave comes from p = phase + m × 2¹⁹, which wraps, so a full modulator moves it by 4 cycles. Then the step is added to the phase, which wraps too.
+
+| Wave | Value |
+|---|---|
+| Pulse | 32,767 if p >> 24 is less than `PULSE` + `TIMBRE`, otherwise −32,767 |
+| Triangle | With t = p >> 15 (0–131,071): t − 32,768 if t is less than 65,536, otherwise 98,303 − t |
+| Saw | (p >> 16) − 32,768 |
+| Sine | 32,767 × sin(2π × (p >> 20) ÷ 4096), rounded to nearest. `QUARTER_SINE` holds the first quarter |
+| Noise | 32,767 if bit 0 of the noise register is 1, otherwise −32,767. It ignores m |
+| Custom | 256 × the signed byte p >> 27 of the wave |
+
+**Noise** works [as on Game Slime](../SPEC.md#exact-arithmetic): the register is 15 bits, starts at $7FFF, and steps once each time adding the step to the phase carries into bit 28. The frequency already contains `MULTIPLE`.
+
+**Feedback.** For operator 1, m is the sum of its own last two samples >> (9 − `FEEDBACK`), or 0 if `FEEDBACK` is 0. Both are 0 when the instrument starts.
+
+**Envelope.** Starting an instrument sets each phase to 0 and begins the attack of every operator whose `LEVEL` is not 0. The others are finished. Two numbers follow from the stage, with t as the number of samples since it began and T as its length, which is its milliseconds × 48:
+
+| Stage | Rise, 65,536 at most | Fall, in steps of 1/64 of a halving | Next |
+|---|---|---|---|
+| Attack | 65,536 × t ÷ T | 0 | Decay |
+| Decay | 65,536 | S × t ÷ T | Fade, or if `FADE` is 0, stay |
+| Fade | 65,536 | S + (1024 − S) × t ÷ T | Finished |
+| Release | As it was | F + (1024 − F) × t ÷ T, where F is the fall when release began | Finished |
+
+S is what `SUSTAIN` is below full: 1024 if it is 0, otherwise (255 − `SUSTAIN`) × 4. An operator that stays has a fall of S, and one that reaches 1024 by its decay is finished. A stage of 0 milliseconds is skipped. Release begins from the rise and fall that the operator's next sample would have had. It does nothing if the operator is already releasing or finished. After each sample t goes up by 1, and a stage that has reached T gives way to the next.
+
+**Strength.** The steps below full are b = the fall + (255 − level) × 4, where the level is `LEVEL`, and for an operator that is not heard `LEVEL` + `TIMBRE`, 0–255. A level of 0 is silent, and so is a b of 1024 or more. Otherwise the strength is `STRENGTH[b mod 64]` >> (b ÷ 64), then × rise >> 16. `STRENGTH` has 64 entries: 65,535 × 2^(−i ÷ 64), rounded to nearest. The operator's sample is wave × strength >> 16, and the channel's is the sum of the operators that are heard. A channel stops completely when all of those have finished.
+
+**Sample channels.** With a as the sample at the position, b as the next one, and c as a counter that starts at 0, the value is a + (b − a) × c ÷ 48,000, rounded down. 8-bit samples count × 256. Then c goes up by `RATE`, and if it is at least 48,000, it drops by 48,000 and the position moves on by one. While a channel fades out, its value is also × (65,536 × (T − t) ÷ T) >> 16.
+
+**Mixing.** For each side:
+1. A channel gives v = its value × volume to the direct sum, and v × `ECHO` >> 8 to the echo's.
+2. e is what went into the echo `ECHO_DELAY` × 48 samples ago. d is what the last sample left in it, and becomes e + (d − e) × `ECHO_DAMP` ÷ 256.
+3. (echo's sum >> 10) + d × `ECHO_FEEDBACK` ÷ 256 goes into the echo, limited to −32,768 to 32,767.
+4. The output is ((direct sum >> 10) + (d × echo volume >> 8)) × master volume >> 8, with the same limits.
+
+While `ECHO_DELAY` is 0, nothing goes into the echo and d is 0.
+
+### What stops the machine
+
+- Starting an instrument that is at an odd address, not all in ROM or work RAM, or has a field with too large a value. The same goes for a custom wave that is not all there, if an operator with a `LEVEL` above 0 uses it.
+- Starting samples that are not all in ROM or all in work RAM, 16-bit samples at an odd address, or a `LOOP` that is not less than `LENGTH` and not `LOOP_NONE`.
+- Writing to a register that can only be read, or a value that a register does not take.
+
+Each is found by the instruction that writes the register.
 
 ## Link port
 
@@ -475,7 +653,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
-4. **Sound.**
+4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
 5. **3D unit**, then a small 3D game.
 6. **Link port**: in the headless runner first, then on the page.
 

@@ -118,6 +118,7 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
 | `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
 | `tilemap` | `width=`, `height=` in tiles; required | Data, one `.long` per [entry](SPEC.md#layers) | An entry, 4 bytes |
+| `pcm` | `rate=` in Hz, required for data; `format=` for data, a sum of `FORMAT_16` and `FORMAT_STEREO`; `loop=` a sample number or `none` | WAV or data | A sample, with both sides of a stereo one |
 | `data` | None | Any file, byte for byte, or data | A byte |
 
 - `file="name"`, `.art` and `.endasset` work as [on Game Slime](../ASM.md#assets).
@@ -162,6 +163,39 @@ load_sky:
 - **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
 - **`palette=name`** is required for `tiles`, `sprites` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
 - `base=n` counts the palette's colors from index n in place of 0. Load it there too.
+
+### Sounds
+
+A `pcm` asset is a sound for a [sample channel](SPEC.md#sample-channels). The WAV can have 8 or 16 bits, be mono or stereo, and have any rate up to 48,000 Hz. It is stored as it is. Samples play from ROM, so there is nothing to copy:
+
+```asm
+        .asset jump, pcm, file="jump.wav"
+
+        .asset hum, pcm, rate=8000, format=FORMAT_16, loop=0
+        .word 0, 12000, 0, -12000
+        .endasset
+
+play_hum:
+        mov  r0, #format(hum)
+        stw  [SAMPLE0_FORMAT], r0
+        movp p0, #hum
+        stp  [SAMPLE0_START], p0
+        movp p0, #count(hum)
+        stp  [SAMPLE0_LENGTH], p0
+        movp p0, #loop(hum)
+        stp  [SAMPLE0_LOOP], p0
+        mov  r0, #rate(hum)
+        stw  [SAMPLE0_RATE], r0
+        mov  r0, #160
+        stw  [SAMPLE0_LEFT], r0
+        stw  [SAMPLE0_RIGHT], r0
+        mov  r0, #1
+        stw  [SAMPLE0_PLAY], r0
+        ret
+```
+
+- `rate(name)`, `format(name)` and `loop(name)` are what the registers of those names need. `loop(name)` is `LOOP_NONE` for a sound that plays once.
+- Without `format=`, data is 8-bit and mono, one `.byte` for each sample.
 
 ## Macros for copies
 
@@ -224,6 +258,19 @@ draw_block:
 | `PORT_SIZE` | 32, from one port's registers to the next |
 | `TYPE_NONE` `TYPE_PAD` | 0 and 1, the values of `PORT_TYPE` |
 | `PAD_UP` `PAD_DOWN` `PAD_LEFT` `PAD_RIGHT` `PAD_A` `PAD_B` `PAD_X` `PAD_Y` `PAD_L` `PAD_R` `PAD_START` `PAD_SELECT` `PAD_L2` `PAD_R2` | The buttons in `PORT_HELD`, `PORT_PRESSED` and `PORT_RELEASED` |
+| `SYNTH0` to `SYNTH11` | Addresses of the registers of each [synth channel](SPEC.md#synth-channels) |
+| `SYNTH0_GATE` and the like | The address of one register: `SYNTH` and a number, then the name in the SPEC |
+| `SYNTH_GATE` and the like | The offset of a register in its channel |
+| `SAMPLE0` to `SAMPLE7` | Addresses of the registers of each [sample channel](SPEC.md#sample-channels) |
+| `SAMPLE0_PLAY` and the like | The address of one register |
+| `SAMPLE_PLAY` and the like | The offset of a register in its channel |
+| `SYNTH_COUNT` `SAMPLE_COUNT` `SYNTH_SIZE` `SAMPLE_SIZE` | 12 and 8 channels, and the 32 bytes from one channel's registers to the next |
+| `INSTRUMENT_CONNECTION` `INSTRUMENT_FEEDBACK` `INSTRUMENT_WAVE` `INSTRUMENT_OPERATORS` `INSTRUMENT_SIZE` | Offsets in an [instrument](SPEC.md#instruments), and its size, 88 |
+| `OPERATOR_WAVE` `OPERATOR_PULSE` `OPERATOR_MULTIPLE` `OPERATOR_DETUNE` `OPERATOR_LEVEL` `OPERATOR_ATTACK` `OPERATOR_DECAY` `OPERATOR_SUSTAIN` `OPERATOR_FADE` `OPERATOR_RELEASE` `OPERATOR_SIZE` | Offsets in one of its operators, and its size, 20 |
+| `WAVE_PULSE` `WAVE_TRIANGLE` `WAVE_SAW` `WAVE_SINE` `WAVE_NOISE` `WAVE_CUSTOM` | 0 to 5, the values of `OPERATOR_WAVE` |
+| `FORMAT_16` `FORMAT_STEREO` | 1 and 2, the parts of `SAMPLE_FORMAT` |
+| `LOOP_NONE` | $FFFFFFFF, the `SAMPLE_LOOP` of a sound that plays once |
+| `MASTER_LEFT` `MASTER_RIGHT` `ECHO_DELAY` `ECHO_FEEDBACK` `ECHO_DAMP` `ECHO_LEFT` `ECHO_RIGHT` | Addresses of the registers of the [echo and mixer](SPEC.md#echo-and-mixer) |
 | `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
 | `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
 | `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
@@ -245,7 +292,7 @@ game.asm:8: error: unknown register `w0` in `movp w0, #message`
 
 ## Running it
 
-`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--wav` is an error until there is sound.
+`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, `--png` saves the last picture and `--wav` saves the sound.
 
 `--input` plays with a script of buttons, as on Game Slime. For a game with `.sticks` it also knows `+l2`, `+r2` and the sticks: `60 port1 left=256,0 +a` pushes the left stick to the right from frame 60, and `left=0,0` lets go.
 
@@ -253,5 +300,4 @@ The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-- Assets for sounds arrive with the sound hardware.
 - Quest files arrive with the first game that needs them. Until then including a `.yaml` file is an error.

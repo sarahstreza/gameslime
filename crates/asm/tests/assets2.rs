@@ -1,7 +1,7 @@
 //! Game Slime 2's assets, and the records of its built-in copy macros.
 
 mod common;
-use common::{FRAGMENT2, Files, PROLOGUE2, build_with, png};
+use common::{FRAGMENT2, Files, PROLOGUE2, build_with, png, wav};
 use slime_asm::Output;
 
 fn build(source: &str, files: Files) -> Output {
@@ -161,8 +161,8 @@ fn errors_say_what_to_do() {
     ];
     for (source, expected) in [
         (
-            ".asset a, pcm",
-            "1: there is no asset type `pcm` / use one of: tiles sprites indexed direct palette tilemap data",
+            ".asset a, music",
+            "1: there is no asset type `music` / use one of: tiles sprites indexed direct palette tilemap pcm data",
         ),
         (
             ".asset a, indexed, file=\"a.png\"",
@@ -239,4 +239,43 @@ fn errors_say_what_to_do() {
     ] {
         assert_eq!(error(&format!("{source}\n{ASSETS}"), &files), expected, "{source}");
     }
+}
+
+#[test]
+fn sounds_keep_their_format() {
+    let hum = ".asset hum, pcm, rate=8000, format=FORMAT_16 | FORMAT_STEREO, loop=1\n.word 1, -2, 3, -4\n.endasset";
+    assert_eq!(asset(hum, &[], "hum", 8), words(&[1, 0xFFFE, 3, 0xFFFC]));
+    let about = |source: &str, name: &str, files| {
+        let rom = build(
+            &format!("{source}\nx: .word rate({name}), format({name})\n.long count({name}), loop({name})"),
+            files,
+        );
+        rom.rom[FRAGMENT2..][..12].to_vec()
+    };
+    assert_eq!(about(hum, "hum", &[]), words(&[8000, 3, 2, 0, 1, 0]));
+    let files = [("a.wav", wav(48_000, &[128, 129, 127]))];
+    let file = ".asset a, pcm, file=\"a.wav\"";
+    assert_eq!(asset(file, &files, "a", 3), [0, 1, 255]);
+    assert_eq!(about(file, "a", &files), words(&[48_000, 0, 3, 0, 0xFFFF, 0xFFFF]));
+    assert_eq!(about(&format!("{file}, loop=2"), "a", &files)[8..], words(&[2, 0]));
+
+    for (source, expected) in [
+        (".asset a, pcm\n.byte 1\n.endasset", "1: this `pcm` asset needs `rate=` / add `rate=` and a number"),
+        (&format!("{file}, format=1"), "1: the format comes from the WAV file / remove `format=`"),
+        (
+            ".asset a, pcm, rate=1, format=1\n.byte 1, 2, 3\n.endasset",
+            "1: the asset is 3 bytes, but one element of a `pcm` asset is 2 / complete the last element",
+        ),
+        (
+            ".asset a, data\n.byte 1\n.endasset\n.word format(a)",
+            "4: `format( )` needs a `pcm` asset, but `a` is an asset / name a `pcm` asset instead",
+        ),
+    ] {
+        assert!(error(source, &files).starts_with(expected), "{}", error(source, &files));
+    }
+    assert!(
+        error(&format!("{file}, loop=3"), &files).contains("0 to 2"),
+        "{}",
+        error(&format!("{file}, loop=3"), &files)
+    );
 }

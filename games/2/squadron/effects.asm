@@ -69,6 +69,11 @@ light_up:
 ; Something bursts. In: p7 = what, r0 = the size of the blast, r1 = the look of its pieces.
 burst:  pushp p5
         movp p5, p0
+        effect_here sound_burst
+        cmp  r0, #500
+        jltu @small
+        effect_here sound_blast
+@small:
         mov  r1, r10
         mov  r0, #fire_glow - looks
         mov  r2, #7

@@ -177,6 +177,7 @@ run_mill:
 @end:   mov  r0, #0
         stw  [p7 + OB_KIND], r0
         stw  [foes + OB_SIZE + OB_KIND], r0
+        effect_here sound_break
         mov  r0, #160
         stw  [flash], r0
         mov  r0, #1000
@@ -197,6 +198,8 @@ run_mill:
         call leave_prize
         movp p0, #won_text
         call say
+        movp p0, #won_song
+        call play_tune
         jmp  end_round
 won_text:   .byte "SWEPT AWAY!", 0
 
@@ -210,4 +213,5 @@ break_mill:
         stp  [p7 + OB_VX], p0
         movp p0, #12_000
         stp  [p7 + OB_VY], p0
+        effect_here sound_blast
         jmp  dissolve_grains

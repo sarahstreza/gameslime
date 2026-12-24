@@ -1,6 +1,6 @@
 //! Gives everything an address, then writes the cartridge and its map.
 
-use crate::asset::{self, Type};
+use crate::asset::{self, Sound, Type};
 use crate::console::Console;
 use crate::copy;
 use crate::copy2;
@@ -467,7 +467,7 @@ impl Program<'_> {
                 Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(image))
             }
             Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(image)),
-            Contents::Sound(_, bytes) | Contents::File(bytes) => Ok(bytes.clone()),
+            Contents::Sound(Sound { samples: bytes, .. }) | Contents::File(bytes) => Ok(bytes.clone()),
         }
     }
 

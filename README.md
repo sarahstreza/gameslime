@@ -27,7 +27,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 ## Game Slime 2
 
-A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its sound, 3D graphics and link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page, and so does a [flight over islands](https://sarahstreza.github.io/gameslime/#islands). There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
+A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its 3D graphics and link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page, and so does a [flight over islands](https://sarahstreza.github.io/gameslime/#islands). There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
 
 ## Make a game
 

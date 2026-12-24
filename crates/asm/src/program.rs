@@ -1,7 +1,7 @@
 //! Collects what the source defines: names, code, data, variables and assets.
 
 use crate::args;
-use crate::asset::{self, Info, Picture, Type};
+use crate::asset::{self, Info, Picture, Sound, Type};
 use crate::console::Console;
 use crate::copy::{self, Copy};
 use crate::error::{Error, Problem, Result, closest, problem};
@@ -88,7 +88,7 @@ pub enum Contents {
         picture: Picture<u8>,
     },
     Picture(Picture<[u8; 4]>),
-    Sound(u16, Vec<u8>),
+    Sound(Sound),
     File(Vec<u8>),
 }
 
@@ -460,8 +460,9 @@ impl<'a> Program<'a> {
                 format!("add `{missing}=` and a number"),
             );
         }
-        if file.is_some() && options.contains_key("rate") {
-            return problem("the rate comes from the WAV file", "remove `rate=`");
+        if let Some(option) = ["rate", "format"].iter().find(|option| file.is_some() && options.contains_key(**option))
+        {
+            return problem(format!("the {option} comes from the WAV file"), format!("remove `{option}=`"));
         }
         if options.contains_key("base") && palette.is_none() {
             return problem(
@@ -485,10 +486,7 @@ impl<'a> Program<'a> {
                     Type::Tiles | Type::Sprites | Type::Palette | Type::Indexed | Type::Direct => {
                         Contents::Picture(asset::read_png(&bytes)?)
                     }
-                    Type::Pcm => {
-                        let (rate, samples) = asset::read_wav(&bytes)?;
-                        Contents::Sound(rate, samples)
-                    }
+                    Type::Pcm => Contents::Sound(asset::read_wav(&bytes, self.console)?),
                     _ => Contents::File(bytes),
                 }
             }
@@ -679,18 +677,23 @@ impl<'a> Program<'a> {
             },
             Contents::Picture(picture) if asset.kind == Type::Direct => picture.pixels.len() * 2,
             Contents::Picture(picture) => picture.check_size(image).map(|()| picture.pixels.len())?,
-            Contents::Sound(_, bytes) | Contents::File(bytes) => bytes.len(),
+            Contents::Sound(Sound { samples: bytes, .. }) | Contents::File(bytes) => bytes.len(),
         };
         if length == 0 {
             return problem(format!("the asset `{}` is empty", asset.name), "add its contents, then `.endasset`");
         }
+        let (rate, format) = match &asset.contents {
+            Contents::Sound(Sound { rate, format, .. }) => (*rate, *format),
+            _ => (option("rate", 1, 48_000)?.unwrap_or(0) as u16, option("format", 0, 3)?.unwrap_or(0) as u16),
+        };
         let element = match asset.kind {
             Type::Tiles | Type::Sprites => image[0] * image[1],
             Type::Palette if self.console == Console::One => 4,
             Type::Palette | Type::Direct => 2,
             Type::Tilemap if self.console == Console::One => 2,
             Type::Tilemap => 4,
-            Type::Pcm | Type::Data | Type::Indexed => 1,
+            Type::Pcm => asset::sample_size(format),
+            Type::Data | Type::Indexed => 1,
         };
         if !length.is_multiple_of(element) {
             return problem(
@@ -722,18 +725,15 @@ impl<'a> Program<'a> {
                 format!("make it at most {LARGEST_LAYER} on each side, which is as large as a layer can be"),
             );
         }
-        let rate = match &asset.contents {
-            Contents::Sound(rate, _) => *rate,
-            _ => option("rate", 1, 48_000)?.unwrap_or(0) as u16,
-        };
-        let loop_point = option("loop", 0, (count as i64 - 1).min(0xFFFE))?;
+        let loop_point = option("loop", 0, (count as i64 - 1).min(self.console.no_loop() - 1))?;
         Ok(Info {
             kind: asset.kind,
             length,
             element,
             image,
             rate,
-            loop_point: loop_point.map_or(asset::NO_LOOP, |sample| sample as u16),
+            loop_point: loop_point.map(|sample| sample as u32),
+            format,
             width: width as u16,
             height: height as u16,
         })

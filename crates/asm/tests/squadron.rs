@@ -10,6 +10,7 @@ const UP: u16 = 1;
 const A: u16 = 16;
 const B: u16 = 32;
 const START: u16 = 1024;
+const SELECT: u16 = 2048;
 
 // The pools of objects, as in `objects.asm`.
 const OBJECT_SIZE: u32 = 48;
@@ -30,6 +31,10 @@ struct Pilot {
     /// Every change of the pad, and the frame it took effect.
     changes: Vec<(u64, Pad)>,
     frames: u64,
+    /// The loudest sample so far.
+    loudest: u16,
+    /// The songs that have played, in order.
+    songs: Vec<String>,
 }
 
 struct Object {
@@ -48,7 +53,7 @@ impl Pilot {
                 panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
             });
         let machine = Machine::new(Cart::load(output.rom).unwrap());
-        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0 }
+        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0, loudest: 0, songs: vec![] }
     }
 
     /// Start a game after some frames on the title. The wait decides the random numbers.
@@ -72,6 +77,15 @@ impl Pilot {
             let before = self.get("scene_time");
             self.machine.run_frames(1).unwrap_or_else(|report| panic!("frame {}: {report}", self.frames));
             self.frames += 1;
+            let sound = self.machine.take_samples();
+            let loudest = sound.iter().flatten().map(|sample| sample.unsigned_abs()).max();
+            self.loudest = self.loudest.max(loudest.unwrap());
+            let song = self.long("song");
+            let label = |(_, address, name): &&(u8, u32, String)| *address == song && name.ends_with("_song");
+            let song = self.map.labels.iter().find(label).map_or("none".into(), |(_, _, name)| name.clone());
+            if self.songs.last() != Some(&song) {
+                self.songs.push(song);
+            }
             // The game counts its pictures, unless it is paused.
             let missed = self.get("scene_time") == before && self.get("paused") == 0;
             assert!(!missed || self.frames < 3, "frame {} is not ready in time", self.frames);
@@ -192,6 +206,9 @@ fn a_round_can_be_won() {
         assert!(pilot.frames < 60 * 300, "still in the first round after 5 minutes");
     }
     assert!(pilot.score() > 30_000, "{}", pilot.score());
+    assert_eq!(pilot.songs, ["title_song", "stage_song", "mill_song", "won_song", "stage_song"]);
+    // Loud, but never cut off at the limit.
+    assert!((16_000..32_000).contains(&pilot.loudest), "{}", pilot.loudest);
     if let Ok(path) = std::env::var("SQUADRON_INPUT") {
         std::fs::write(path, pilot.script()).unwrap();
         println!("{} frames, {} points", pilot.frames, pilot.score());
@@ -216,6 +233,7 @@ fn a_game_ends_and_the_best_score_stays() {
     let (score, best) = (pilot.score(), pilot.long("best"));
     assert!(score > 0);
     assert_eq!(best, score);
+    assert_eq!(pilot.songs, ["title_song", "stage_song", "lost_song", "title_song"]);
 
     let mut again = Pilot::new();
     again.machine.load_save(pilot.machine.save());
@@ -335,5 +353,59 @@ fn only_the_core_can_be_hit() {
             assert_eq!([0, 2].map(|at| i32::from(pilot.word(sprite + at)) + 6), core);
         }
         pilot.set_word(grain + 16, 0);
+    }
+}
+
+#[test]
+fn select_turns_only_the_music_off() {
+    let mut pilot = Pilot::playing(0);
+    pilot.hold(SELECT, [0, 0], 1);
+    // The last notes and their echo end.
+    pilot.hold(0, [0, 0], 240);
+    pilot.loudest = 0;
+    pilot.hold(0, [0, 0], 5);
+    assert_eq!((pilot.songs.last().unwrap().as_str(), pilot.loudest / 64), ("none", 0));
+    pilot.hold(A, [0, 0], 10);
+    assert!(pilot.loudest > 500, "a shot is only {}", pilot.loudest);
+    // On again, with what would play now.
+    pilot.hold(SELECT, [0, 0], 1);
+    pilot.hold(0, [0, 0], 1);
+    assert_eq!(pilot.songs.last().unwrap(), "stage_song");
+}
+
+/// Otherwise the voices would drift apart when a song repeats.
+#[test]
+fn every_voice_of_a_song_is_equally_long() {
+    let pilot = Pilot::new();
+    let long = |at: u32| u32::from(pilot.word(at)) | u32::from(pilot.word(at + 2)) << 16;
+    let label = |name: &str| pilot.map.labels.iter().find(|(_, _, label)| label == name).unwrap().1;
+    // The steps of a list of patterns, and where it goes on.
+    let steps = |list: u32| {
+        let (mut at, mut steps) = (list, 0);
+        while long(at) != 0 {
+            let notes = (long(at)..).step_by(2).map(|note| u32::from(pilot.machine.peek(note + 1).unwrap()));
+            steps += notes.take_while(|length| *length > 0).sum::<u32>();
+            at += 4;
+        }
+        (steps, long(at + 4))
+    };
+    for name in ["title_song", "stage_song", "mill_song", "won_song", "lost_song"] {
+        let song = label(name);
+        let voices = u32::from(pilot.word(song + 2));
+        let lists = (0..voices).map(|voice| long(song + 12 + voice * 16 + 12)).chain([long(song + 4)]);
+        let lists: Vec<_> = lists.filter(|list| *list != 0).map(|list| (list, steps(list))).collect();
+        let repeats = lists.iter().any(|(_, (_, next))| *next != label("silence"));
+        // Bars of 16 steps, and as long as the longest or a part of it.
+        let longest = lists.iter().map(|(_, (steps, _))| *steps).max().unwrap();
+        for (list, (length, next)) in &lists {
+            assert_eq!(length % 16, 0, "{name}: a list of {length} steps");
+            if repeats {
+                assert_ne!(*next, label("silence"), "{name}: a voice that ends");
+                let around = steps(*next).0;
+                assert_eq!(longest % around, longest % steps(lists[0].1.1).0, "{name}: {around} steps");
+                assert_eq!((longest - length) % around, 0, "{name}: {length} of {longest}, then {around}");
+                assert!(*next >= *list, "{name}: a list that goes on in another");
+            }
+        }
     }
 }

@@ -84,7 +84,7 @@ fn the_quest_examples_make_a_quest_file() {
 
 #[test]
 fn every_example_for_game_slime_2_assembles() {
-    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40]))];
+    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40])), ("jump.wav", wav(11_025, &[128; 500]))];
     let mut count = 0;
     let mut failures = Vec::new();
     for (document, text) in DOCS2 {
@@ -120,7 +120,9 @@ fn the_names_of_game_slime_2_are_documented() {
     let mut table = |from: &str, to: &str, prefix: &str| {
         for row in section(DOCS2[2].1, from, to).lines().filter(|line| line.starts_with("| +")) {
             let cells: Vec<&str> = row.split('|').map(str::trim).collect();
-            let (offset, name) = (cells[1].parse().unwrap(), format!("{prefix}{}", spans(cells[3])[0]));
+            // Tables of words have no column of sizes.
+            let name = [cells[2], cells[3]].into_iter().find(|cell| cell.starts_with('`')).unwrap();
+            let (offset, name) = (cells[1].parse().unwrap(), format!("{prefix}{}", spans(name)[0]));
             assert_eq!(names2::value(&name), Some(offset), "{name}");
             fields += 1;
         }
@@ -130,7 +132,10 @@ fn the_names_of_game_slime_2_are_documented() {
     table("### Line tables", "All are signed", "");
     table("## Sprites", "**A sprite's `MODE`**", "SPRITE_");
     table("## Controllers", "| Button |", "PORT_");
-    assert_eq!(fields, 7 + 22 + 4 + 13 + 8);
+    table("### Synth channels", "### Instruments", "SYNTH_");
+    table("### Instruments", "| | Connection |", "");
+    table("### Sample channels", "### Echo and mixer", "SAMPLE_");
+    assert_eq!(fields, 7 + 22 + 4 + 13 + 8 + 8 + 14 + 11);
     let buttons = section(DOCS2[2].1, "| Button |", "- **Input");
     for (name, value) in spans(buttons).into_iter().zip(buttons.split('|').filter_map(|cell| cell.trim().parse().ok()))
     {
@@ -146,14 +151,14 @@ fn the_names_of_game_slime_2_are_documented() {
     let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
     for name in names2::all() {
         // The page describes the numbered blocks and their fields together.
-        let known = ["LAYER", "SPRITE", "PORT"].iter().any(|block| {
+        let known = ["LAYER", "SPRITE", "PORT", "SYNTH", "SAMPLE"].iter().any(|block| {
             name.strip_prefix(block).is_some_and(|rest| {
                 let field = rest.trim_start_matches(|c: char| c.is_ascii_digit());
                 let numbered = field.len() < rest.len();
                 field.is_empty() || numbered && names2::value(&format!("{block}{field}")).is_some()
             })
         });
-        let in_spec = ["LAYER_", "SPRITE_", "PORT_"]
+        let in_spec = ["LAYER_", "SPRITE_", "PORT_", "SYNTH_", "SAMPLE_"]
             .iter()
             .any(|block| name.strip_prefix(block).is_some_and(|field| spans(DOCS2[2].1).contains(&field)));
         assert!(listed.contains(&name) || known || in_spec, "`{name}` is not in docs/2/ASM.md");

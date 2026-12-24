@@ -25,7 +25,7 @@ impl Type {
         use Type::*;
         match console {
             Console::One => &[Tiles, Sprites, Palette, Tilemap, Pcm, Data],
-            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Data],
+            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Pcm, Data],
         }
     }
 
@@ -49,6 +49,7 @@ impl Type {
             Type::Sprites => &["size", "file", "palette", "base"],
             Type::Palette | Type::Data | Type::Direct => &["file"],
             Type::Tilemap => &["width", "height"],
+            Type::Pcm if console == Console::Two => &["file", "rate", "loop", "format"],
             Type::Pcm => &["file", "rate", "loop"],
         }
     }
@@ -70,7 +71,9 @@ pub struct Info {
     /// Pixels across and down a tile or sprite image.
     pub image: [usize; 2],
     pub rate: u16,
-    pub loop_point: u16,
+    pub loop_point: Option<u32>,
+    /// Game Slime 2's `FORMAT`.
+    pub format: u16,
     pub width: u16,
     pub height: u16,
 }
@@ -86,7 +89,7 @@ impl Info {
         match self.kind {
             Type::Sprites => [self.image[0].ilog2() as u8 - 2, 0, 0, 0],
             Type::Tilemap => two(self.width, self.height),
-            Type::Pcm => two(self.rate, self.loop_point),
+            Type::Pcm => two(self.rate, self.loop_point.map_or(names::LOOP_NONE as u16, |sample| sample as u16)),
             _ => [0; 4],
         }
     }
@@ -311,11 +314,31 @@ pub fn read_row(row: &str, legend: &[(char, u8)]) -> Result<Vec<u8>> {
     row.chars().map(index).collect()
 }
 
-/// Read a WAV file: its rate and its samples as signed bytes.
-pub fn read_wav(bytes: &[u8]) -> Result<(u16, Vec<u8>)> {
-    const FIX: &str = "save it as mono, uncompressed, 8-bit or 16-bit, up to 48,000 Hz";
+/// Recorded sound, as the console plays it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Sound {
+    pub rate: u16,
+    /// A sum of `FORMAT_16` and `FORMAT_STEREO`.
+    pub format: u16,
+    pub samples: Vec<u8>,
+}
+
+pub const FORMAT_16: u16 = 1;
+pub const FORMAT_STEREO: u16 = 2;
+
+/// Bytes in one sample, with both sides of a stereo one.
+pub fn sample_size(format: u16) -> usize {
+    1 << (format & FORMAT_16) << ((format & FORMAT_STEREO) / FORMAT_STEREO)
+}
+
+/// Read a WAV file. The first console only has mono sound, and keeps the high byte of 16-bit samples.
+pub fn read_wav(bytes: &[u8], console: Console) -> Result<Sound> {
+    let fix = match console {
+        Console::One => "save it as mono, uncompressed, 8-bit or 16-bit, up to 48,000 Hz",
+        Console::Two => "save it as mono or stereo, uncompressed, 8-bit or 16-bit, up to 48,000 Hz",
+    };
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return problem("this is not a WAV file", FIX);
+        return problem("this is not a WAV file", fix);
     }
     let (mut format, mut data) = (None, None);
     let mut rest = &bytes[12..];
@@ -330,30 +353,33 @@ pub fn read_wav(bytes: &[u8]) -> Result<(u16, Vec<u8>)> {
         rest = after.get(size + size % 2..).unwrap_or(&[]);
     }
     let (Some(format), Some(data)) = (format.filter(|format| format.len() >= 16), data) else {
-        return problem("the WAV file has no format or no samples", FIX);
+        return problem("the WAV file has no format or no samples", fix);
     };
     let word = |at: usize| u16::from_le_bytes([format[at], format[at + 1]]);
     // $FFFE is an extended header, which holds the real encoding further on.
     let encoding = if word(0) == 0xFFFE && format.len() >= 26 { word(24) } else { word(0) };
     let rate = u32::from_le_bytes([format[4], format[5], format[6], format[7]]);
     if encoding != 1 {
-        return problem("the WAV file is compressed or uses floating point", FIX);
+        return problem("the WAV file is compressed or uses floating point", fix);
     }
-    if word(2) != 1 {
-        return problem(format!("the WAV file has {} channels", word(2)), FIX);
-    }
+    let stereo = match (word(2), console) {
+        (1, _) => 0,
+        (2, Console::Two) => FORMAT_STEREO,
+        (channels, _) => return problem(format!("the WAV file has {channels} channels"), fix),
+    };
     let Some(rate) = u16::try_from(rate).ok().filter(|rate| (1..=48_000).contains(rate)) else {
-        return problem(format!("the WAV file's rate is {rate} Hz"), FIX);
+        return problem(format!("the WAV file's rate is {rate} Hz"), fix);
     };
-    let samples = match word(14) {
-        8 => data.iter().map(|sample| sample ^ 0x80).collect(),
-        16 => data.as_chunks::<2>().0.iter().map(|[_, high]| *high).collect(),
-        bits => return problem(format!("the WAV file has {bits}-bit samples"), FIX),
+    let (format, mut samples) = match (word(14), console) {
+        (8, _) => (stereo, data.iter().map(|sample| sample ^ 0x80).collect()),
+        (16, Console::One) => (0, data.as_chunks::<2>().0.iter().map(|[_, high]| *high).collect()),
+        (16, Console::Two) => (stereo | FORMAT_16, data.to_vec()),
+        (bits, _) => return problem(format!("the WAV file has {bits}-bit samples"), fix),
     };
-    Ok((rate, samples))
+    // Part of a sample at the end is nothing to play.
+    samples.truncate(samples.len() / sample_size(format) * sample_size(format));
+    Ok(Sound { rate, format, samples })
 }
-
-pub const NO_LOOP: u16 = names::LOOP_NONE as u16;
 
 #[cfg(test)]
 mod tests {
@@ -382,8 +408,19 @@ mod tests {
 
     #[test]
     fn wav_samples_become_signed_bytes() {
-        assert_eq!(read_wav(&wav(1, 8000, 8, &[0, 128, 255])).unwrap(), (8000, vec![0x80, 0, 0x7F]));
-        assert_eq!(read_wav(&wav(1, 48_000, 16, &[0xFF, 0x7F, 0x00, 0x80])).unwrap(), (48_000, vec![0x7F, 0x80]));
+        let read = |file: Vec<u8>, console| {
+            let Sound { rate, format, samples } = read_wav(&file, console).unwrap();
+            (rate, format, samples)
+        };
+        for console in [Console::One, Console::Two] {
+            assert_eq!(read(wav(1, 8000, 8, &[0, 128, 255]), console), (8000, 0, vec![0x80, 0, 0x7F]));
+        }
+        let words = [0xFF, 0x7F, 0x00, 0x80];
+        assert_eq!(read(wav(1, 48_000, 16, &words), Console::One), (48_000, 0, vec![0x7F, 0x80]));
+        // The second console keeps everything, except half a sample.
+        assert_eq!(read(wav(1, 48_000, 16, &words), Console::Two), (48_000, 1, words.to_vec()));
+        assert_eq!(read(wav(2, 48_000, 16, &[1, 2, 3, 4, 5, 6]), Console::Two), (48_000, 3, vec![1, 2, 3, 4]));
+        assert_eq!(read(wav(2, 9, 8, &[128, 129, 130]), Console::Two), (9, 2, vec![0, 1]));
     }
 
     #[test]
@@ -397,7 +434,7 @@ mod tests {
             (wav(1, 8000, 8, &[1, 2, 3])[..57].to_vec(), "cut short"),
             (b"RIFF".to_vec(), "not a WAV"),
         ] {
-            let error = read_wav(&file).unwrap_err();
+            let error = read_wav(&file, Console::One).unwrap_err();
             assert!(error.message.contains(part), "{} / {part}", error.message);
         }
     }

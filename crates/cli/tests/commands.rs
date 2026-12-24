@@ -50,8 +50,10 @@ fn runs_game_slime_2_cartridges() {
     let reader = png::Decoder::new(file).read_info().unwrap();
     assert_eq!((reader.info().width, reader.info().height), (320, 240));
 
-    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--wav", "a.wav"]);
-    assert!(!worked && errors.starts_with("`--wav` does not work with Game Slime 2 cartridges yet"), "{errors}");
+    // Its sound, which is silence here, but as long as it should be: 800 samples for each frame.
+    assert!(slime(&folder, &["run", "a.slime", "--frames", "3", "--wav", "a.wav"]).0);
+    let file = std::fs::read(folder.join("a.wav")).unwrap();
+    assert_eq!((file.len(), &file[..4]), (44 + 3 * 800 * 4, &b"RIFF"[..]));
 
     std::fs::write(folder.join("a.asm"), format!("{source}@bad: brk").replace("jmp @loop", "nop")).unwrap();
     assert!(slime(&folder, &["asm", "a.asm"]).0);

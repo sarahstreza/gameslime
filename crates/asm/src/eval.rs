@@ -255,12 +255,17 @@ impl Program<'_> {
                 match (function, info.kind) {
                     ("count", _) => Ok(info.count() as i64),
                     ("rate", Pcm) => Ok(info.rate.into()),
-                    ("loop", Pcm) => Ok(info.loop_point.into()),
+                    ("loop", Pcm) => Ok(info.loop_point.map_or(self.console.no_loop(), i64::from)),
+                    ("format", Pcm) if two => Ok(info.format.into()),
+                    ("format", _) if !two => problem(
+                        "`format( )` is only on Game Slime 2",
+                        "remove it: every sound is 8-bit and mono on this console",
+                    ),
                     ("width", Tilemap | Indexed | Direct) => Ok(info.width.into()),
                     ("width", Sprites) if two => Ok(info.width.into()),
                     ("height", Tilemap | Indexed | Direct) => Ok(info.height.into()),
                     ("height", Sprites) if two => Ok(info.height.into()),
-                    ("rate" | "loop", _) => wrong("a `pcm` asset"),
+                    ("rate" | "loop" | "format", _) => wrong("a `pcm` asset"),
                     _ if two => wrong("a `sprites`, `tilemap`, `indexed` or `direct` asset"),
                     _ => wrong("a `tilemap` asset"),
                 }

@@ -10,7 +10,7 @@ pub const SKIP_0: i64 = 1;
 pub const SKIP_CLEAR: i64 = 2;
 pub const FILL: i64 = 3;
 
-const SINGLE: [(&str, i64); 76] = [
+const SINGLE: [(&str, i64); 112] = [
     ("LINE", 0xFF_0000),
     ("LINE_TARGET", 0xFF_0002),
     ("FRAME", 0xFF_0004),
@@ -87,6 +87,42 @@ const SINGLE: [(&str, i64); 76] = [
     ("PAD_SELECT", 0x800),
     ("PAD_L2", 0x1000),
     ("PAD_R2", 0x2000),
+    ("SYNTH_COUNT", 12),
+    ("SYNTH_SIZE", CHANNEL_SIZE),
+    ("SAMPLE_COUNT", 8),
+    ("SAMPLE_SIZE", CHANNEL_SIZE),
+    ("MASTER_LEFT", 0xFF_0600),
+    ("MASTER_RIGHT", 0xFF_0602),
+    ("ECHO_DELAY", 0xFF_0604),
+    ("ECHO_FEEDBACK", 0xFF_0606),
+    ("ECHO_DAMP", 0xFF_0608),
+    ("ECHO_LEFT", 0xFF_060A),
+    ("ECHO_RIGHT", 0xFF_060C),
+    ("WAVE_PULSE", 0),
+    ("WAVE_TRIANGLE", 1),
+    ("WAVE_SAW", 2),
+    ("WAVE_SINE", 3),
+    ("WAVE_NOISE", 4),
+    ("WAVE_CUSTOM", 5),
+    ("FORMAT_16", 1),
+    ("FORMAT_STEREO", 2),
+    ("LOOP_NONE", 0xFFFF_FFFF),
+    ("INSTRUMENT_CONNECTION", 0),
+    ("INSTRUMENT_FEEDBACK", 2),
+    ("INSTRUMENT_WAVE", 4),
+    ("INSTRUMENT_OPERATORS", 8),
+    ("INSTRUMENT_SIZE", 88),
+    ("OPERATOR_WAVE", 0),
+    ("OPERATOR_PULSE", 2),
+    ("OPERATOR_MULTIPLE", 4),
+    ("OPERATOR_DETUNE", 6),
+    ("OPERATOR_LEVEL", 8),
+    ("OPERATOR_ATTACK", 10),
+    ("OPERATOR_DECAY", 12),
+    ("OPERATOR_SUSTAIN", 14),
+    ("OPERATOR_FADE", 16),
+    ("OPERATOR_RELEASE", 18),
+    ("OPERATOR_SIZE", 20),
 ];
 
 const LAYERS: i64 = 0xFF_0100;
@@ -151,15 +187,45 @@ const PORT_FIELDS: [(&str, i64); 8] = [
     ("RIGHT_Y", 14),
 ];
 
+const SYNTHS: i64 = 0xFF_0300;
+const SAMPLES: i64 = 0xFF_0500;
+/// Bytes from the registers of one sound channel to those of the next.
+const CHANNEL_SIZE: i64 = 0x20;
+const SYNTH_FIELDS: [(&str, i64); 8] = [
+    ("GATE", 0),
+    ("PITCH", 2),
+    ("INSTRUMENT", 4),
+    ("LEFT", 8),
+    ("RIGHT", 10),
+    ("ECHO", 12),
+    ("TIMBRE", 14),
+    ("PLAYING", 16),
+];
+const SAMPLE_FIELDS: [(&str, i64); 11] = [
+    ("PLAY", 0),
+    ("FORMAT", 2),
+    ("START", 4),
+    ("LENGTH", 8),
+    ("LOOP", 12),
+    ("RATE", 16),
+    ("LEFT", 18),
+    ("RIGHT", 20),
+    ("ECHO", 22),
+    ("RELEASE", 24),
+    ("POSITION", 28),
+];
+
 /// Blocks of registers: name, first address, bytes apart, first number, how many, fields.
 type Block = (&'static str, i64, i64, i64, i64, &'static [(&'static str, i64)]);
 
 static NAMES: LazyLock<BTreeMap<String, i64>> = LazyLock::new(|| {
     let mut names: BTreeMap<String, i64> = SINGLE.iter().map(|(name, value)| (name.to_string(), *value)).collect();
-    let blocks: [Block; 3] = [
+    let blocks: [Block; 5] = [
         ("LAYER", LAYERS, LAYER_SIZE, 0, 4, &LAYER_FIELDS),
         ("SPRITE", SPRITES.into(), SPRITE_SIZE, 0, 512, &SPRITE_FIELDS),
         ("PORT", PORTS, PORT_SIZE, 1, 4, &PORT_FIELDS),
+        ("SYNTH", SYNTHS, CHANNEL_SIZE, 0, 12, &SYNTH_FIELDS),
+        ("SAMPLE", SAMPLES, CHANNEL_SIZE, 0, 8, &SAMPLE_FIELDS),
     ];
     for (block, address, size, first, count, fields) in blocks {
         names.extend(fields.iter().map(|(field, offset)| (format!("{block}_{field}"), *offset)));

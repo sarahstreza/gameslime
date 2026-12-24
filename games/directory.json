@@ -44,7 +44,8 @@
     "game": "2/squadron",
     "about": "A slime in a jam jar takes on the whole fleet of the salt. The first game for Game Slime 2, the next console.",
     "controls": [
-      ["◀ ▶ ▲ ▼", "Fly"], ["A", "Fire"], ["B", "Bomb"], ["START", "Pause"], ["SELECT + START", "Leave"]
+      ["◀ ▶ ▲ ▼", "Fly"], ["A", "Fire"], ["B", "Bomb"], ["START", "Pause"], ["SELECT", "Music"],
+      ["SELECT + START", "Leave"]
     ],
     "pictureFrame": 2950
   },
