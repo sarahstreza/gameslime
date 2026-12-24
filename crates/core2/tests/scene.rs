@@ -684,32 +684,48 @@ fn textures_do_not_bend() {
     assert!(wrong < 98 * 256 / 50, "{wrong} pixels are wrong");
 }
 
-#[test]
-fn reflections_look_around() {
-    // Left half red, right half green; the top line blue.
+/// The two halves of the surroundings, each with a color for left and right, far and near.
+const AROUND: [[u16; 4]; 2] = [[0x8001, 0x8002, 0x8003, 0x8004], [0x8005, 0x8006, 0x8007, 0x8008]];
+
+/// What a mirror shows in its middle, 16 from a camera with a heading.
+fn mirrored(heading: u16, angles: [u16; 3], mode: u16) -> u16 {
     let mut list = List::new();
-    let pixels: Vec<u16> = (0..64)
-        .map(|at| {
-            if at < 8 {
-                BLUE
-            } else if at % 8 < 4 {
-                RED
-            } else {
-                GREEN
-            }
-        })
-        .collect();
+    let pixels: Vec<u16> = (0..64).map(|at| AROUND[at / 32][at / 16 % 2 * 2 + at % 8 / 4]).collect();
     colors(&mut list.m, VIDEO, &pixels);
-    let material = textured(DIRECT | SHINY | CLAMP);
-    let mirror = |list: &mut List, angles| {
-        list.picture().camera(CAMERA).materials(&[material]);
-        list.square(Place { angles, ..place(0.0, 0.0, 16.0) }, [-4, 4, 4, -4], 0).draw().at(16, 16)
-    };
-    // Turned an eighth to the right, its front looks to the left.
-    assert_eq!(mirror(&mut list, [0, 0x1000, 0]), RED);
-    assert_eq!(mirror(&mut list, [0, 0xF000, 0]), GREEN);
-    // Its front goes up with a pitch below 0. The top line is for what faces more than 49° up.
-    assert_eq!(mirror(&mut list, [0xDA00, 0, 0]), BLUE);
+    // The mirror stays in one place, and the camera goes around it.
+    let z = if heading == 0 { 0.0 } else { 32.0 };
+    let camera = Camera { at: [0.0, 0.0, z], angles: [0, heading, 0], ..CAMERA };
+    list.picture().camera(camera).materials(&[textured(DIRECT | SHINY | mode)]);
+    list.square(Place { angles, ..place(0.0, 0.0, 16.0) }, [-4, 4, 4, -4], 0).draw().at(16, 16)
+}
+
+/// A look ahead turns by twice as much as the mirror is turned.
+#[test]
+fn reflections_show_the_surroundings() {
+    let [[left_far, right_far, left_near, right_near], below] = AROUND;
+    for mode in [0, FLAT] {
+        // Faces 22.5° up and a little to the left: it shows what is 45° up, behind the camera on the left.
+        assert_eq!(mirrored(0, [0xF000, 0x0800, 0], mode), left_near);
+        assert_eq!(mirrored(0, [0xF000, 0xF800, 0], mode), right_near);
+        // Faces 60° up: 120° up is 60° up on the far side.
+        assert_eq!(mirrored(0, [0xD555, 0x0800, 0], mode), left_far);
+        assert_eq!(mirrored(0, [0xD555, 0xF800, 0], mode), right_far);
+        // The same, down.
+        assert_eq!(mirrored(0, [0x1000, 0x0800, 0], mode), below[2]);
+        assert_eq!(mirrored(0, [0x1000, 0xF800, 0], mode), below[3]);
+        assert_eq!(mirrored(0, [0x2AAB, 0x0800, 0], mode), below[0]);
+        assert_eq!(mirrored(0, [0x2AAB, 0xF800, 0], mode), below[1]);
+    }
+}
+
+#[test]
+fn reflections_stay_where_they_are_when_the_camera_moves() {
+    // The camera and the mirror go half a turn around, so the mirror shows the other side of the world.
+    let [[left_far, right_far, left_near, right_near], _] = AROUND;
+    assert_eq!(mirrored(0x8000, [0xF000, 0x8800, 0], 0), right_far);
+    assert_eq!(mirrored(0x8000, [0xF000, 0x7800, 0], 0), left_far);
+    assert_eq!(mirrored(0x8000, [0xD555, 0x8800, 0], 0), right_near);
+    assert_eq!(mirrored(0x8000, [0xD555, 0x7800, 0], 0), left_near);
 }
 
 #[test]

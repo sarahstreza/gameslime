@@ -557,7 +557,10 @@ Each is a record of `MATERIAL_SIZE` (20) bytes:
 - **Places in a texture** are 0 at its left and top edge and 4,096 at the others, whatever its size. They follow the perspective, so textures do not bend.
 - **Clear pixels** leave what is behind them, at no lower cost.
 - **Smaller copies** keep a texture from shimmering in the distance. Each has half the width and height of the last one, but at least 1, and they are one after the other in memory. For a texture of 256 × 64, up to 8 copies go down to 1 × 1. The unit picks one for every 16 pixels of a line: the full size while one pixel of the picture is at most 1.5 of the texture, the next until 3, and so on.
-- **A shiny material** does not use the corners' own places. It shows the part of the texture that a mirror would reflect. The middle of the texture is what lies behind the camera, and its edge, a circle that touches all four sides, is what lies straight ahead. In between, a surface that faces the camera's left shows a point left of the middle.
+- **A shiny material** does not use the corners' own places. It shows the part of the texture that a mirror would reflect. The texture is a picture of the surroundings, which stand still while cameras and models move:
+  - **The upper half shows what is above the horizon**, with straight up in its middle, and the lower half what is below, with straight down in its middle. In both, the right side is towards larger x and the upper side towards larger z.
+  - **The horizon is a circle** around the middle, three quarters of the way to the sides. A direction with angle a to the middle's is tan(a ÷ 2) of the way from the middle to that circle. What is outside of the circle is past the horizon, and triangles that reach across it need it too.
+  - **Things that move show up in it** if the game draws them there, as in any [picture](#pictures).
 
 ### Places
 
@@ -903,6 +906,7 @@ Each was a question in the draft, reviewed on 2026-12-24.
 | What if a 3D picture is not ready in time? | It arrives in a later frame | Stop with a report |
 | Is 3D as wobbly as on the PlayStation? | No: corners are steady and textures do not bend | A switch for it |
 | Are textures smoothed? | Each material decides, and hard pixels are the default. Nothing in 2D is smoothed | Always, as on the Nintendo 64, or never |
+| What do shiny materials reflect? | A picture of the world around them, so reflections pass by as the camera and models move | One that moves with the camera, as on most machines of the time: simpler to paint, but it stands still when the camera circles something round |
 | How is a model posed? | The unit places up to 16 parts, each hanging on another. Every corner belongs to one, so joints stay closed | The CPU works out a matrix for each part, which would take most of its time for two soccer teams |
 | How large is a pixel's depth? | 32 bits of floating point, which holds for a cockpit and for the horizon | 16 bits, as on a Voodoo, which flickers when a view is that deep |
 | How close is FM to the YM2612? | Same structure, our own exact arithmetic | A faithful copy, quirks included, so its instruments sound the same |

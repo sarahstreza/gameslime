@@ -214,6 +214,15 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
 }
 
 {
+  // A flat square in front of the camera.
+  const flat = new Model();
+  flat.material("ABOVE");
+  const corner = (x, y) => flat.corner([x, y, 0], { normal: [0, 0, -1], place: [(x + 1) / 2, (1 - y) / 2] });
+  flat.face(corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1));
+  flat.save("flat");
+}
+
+{
   // Three lamps, and the glow around each. Part 0 has nothing, because the others hang on it.
   const [lamps, glows] = [new Model(), new Model()];
   lamps.part("JOINT0");
@@ -226,7 +235,7 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
     lamps.lathe(ball(5, 0.15), 7);
     glows.part(`JOINT${lamp}`);
     glows.material(`GLOW${lamp}`);
-    const corner = (x, y) => glows.corner([x * 1.1, y * 1.1, 0], { normal: [0, 0, -1], place: [(x + 1) / 2, (1 - y) / 2] });
+    const corner = (x, y) => glows.corner([x * 0.95, y * 0.95, 0], { normal: [0, 0, -1], place: [(x + 1) / 2, (1 - y) / 2] });
     glows.face(corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1));
   }
   lamps.save("lamps");
@@ -302,24 +311,33 @@ picture("glow", 32, (u, v) => {
   return Array(3).fill(255 * clamp(1 - far) ** 2.2);
 });
 {
-  // What chrome reflects. The spec says which direction each place is: with n for the direction that the
-  // surface faces, it is the reflection of a look straight ahead.
-  const marble = (x, z) => ((floor(x) + floor(z)) & 1 ? [60, 44, 78] : [176, 150, 160]);
-  picture("chrome", 128, (u, v) => {
-    let [x, y] = [u * 2 - 1, 1 - v * 2];
-    const far = hypot(x, y);
-    if (far > 0.995) [x, y] = [(x / far) * 0.995, (y / far) * 0.995];
-    const n = sqrt(1 - x * x - y * y);
-    const [right, up, ahead] = [2 * n * x, 2 * n * y, 1 - 2 * n * n];
-    const around = Math.atan2(right, ahead) / TURN;
-    if (up < 0) {
-      const color = marble((right / -up) * 0.9 + 0.5, (ahead / -up) * 0.9);
-      return mix(sky(0), color, clamp(-up * 2.4 - 0.05));
+  // What stands around the slime, for shiny materials. The spec says which direction each place is. One
+  // picture is for what is above the horizon and one for what is below.
+  const HEIGHT = 0.9; // of the slime's middle
+  const COLUMNS = [[8, 3.2], [3.2, 8], [-3.2, 8], [-8, 3.2], [-8, -3.2], [-3.2, -8], [3.2, -8], [8, -3.2]];
+  const color = (x, up, z) => {
+    const flat = max(hypot(x, z), 1e-6);
+    for (const [cx, cz] of COLUMNS) {
+      const far = hypot(cx, cz);
+      const aside = (x * cz - z * cx) / far / flat * far; // from the middle of the column
+      const height = HEIGHT + (up / flat) * far;
+      if (x * cx + z * cz < 0 || height < 0 || height > 4.6) continue;
+      const wide = height > 4.1 || height < 0.35 ? 0.85 : 0.58;
+      if (abs(aside) < wide) return mix([150, 92, 104], [70, 40, 78], (abs(aside) / wide) ** 2);
     }
-    // Columns stand around, darker than the sky behind them.
-    const column = abs(((around * 8 + 8.5) % 1) - 0.5);
-    if (up < 0.42 && column < (up > 0.36 ? 0.17 : 0.11)) return mix([70, 40, 78], [150, 92, 104], clamp(column * 6) * 0.6);
-    const sun = clamp(1 - hypot(around + 0.36, (up - 0.3) * 0.7) * 6);
+    if (up < 0) {
+      const [right, ahead] = [(x / -up) * HEIGHT, (z / -up) * HEIGHT];
+      const dark = (floor(right / 1.5) + floor(-ahead / 1.5)) & 1;
+      return mix(dark ? [60, 44, 78] : [176, 150, 160], sky(0), clamp((hypot(right, ahead) - 5) / 14));
+    }
+    const sun = clamp(1 - hypot(x / flat + 0.514, z / flat - 0.857, (up - 0.26) * 1.6) * 1.9);
     return mix(sky(up).map((c) => c * 1.12 + 18), [255, 250, 225], ease(clamp(sun * 1.8)));
-  });
+  };
+  for (const [name, side] of [["above", 1], ["below", -1]]) {
+    picture(name, 128, (u, v) => {
+      const [x, z] = [(u * 2 - 1) * 4 / 3, (1 - v * 2) * 4 / 3];
+      const square = x * x + z * z;
+      return color(2 * x / (1 + square), side * (1 - square) / (1 + square), 2 * z / (1 + square));
+    });
+  }
 }

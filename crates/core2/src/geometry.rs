@@ -356,13 +356,10 @@ impl Camera {
         ahead + radius < self.near || past(-x, left) || past(x, right) || past(y, top) || past(-y, bottom)
     }
 
-    /// The place in a picture of the surroundings that a surface reflects.
-    fn reflection(&self, view: Vector, facing: Vector) -> [f32; 2] {
-        let (ahead, facing) = (normal(view).0, self.turn(facing));
-        let away = sub(ahead, scale(facing, 2.0 * dot(ahead, facing)));
-        // Halfway between the reflection and the way back to the camera.
-        let half = normal([away[0], away[1], away[2] - 1.0]).0;
-        [0.5 + half[0] * 0.5, 0.5 - half[1] * 0.5]
+    /// The way that a look from the camera goes on when a surface reflects it.
+    fn reflection(&self, at: Vector, facing: Vector) -> Vector {
+        let ahead = normal(sub(at, self.at)).0;
+        sub(ahead, scale(facing, 2.0 * dot(ahead, facing)))
     }
 
     fn project(&self, corner: &Cut) -> Point {
@@ -414,10 +411,14 @@ impl Camera {
             (facing, shine(lights, middle(at), facing))
         });
         for (cut, corner) in list.iter_mut().zip(corners) {
-            let (facing, light) = one.unwrap_or((corner.facing, corner.light));
+            let light = one.map_or(corner.light, |(_, light)| light);
             cut.light = shade.brightness(light, corner.color);
-            if shade.shiny {
-                cut.place = self.reflection(corner.view, facing);
+        }
+        if shade.shiny {
+            let ways =
+                corners.map(|corner| self.reflection(corner.at, one.map_or(corner.facing, |(facing, _)| facing)));
+            for (cut, place) in list.iter_mut().zip(surroundings(ways)) {
+                cut.place = place;
             }
         }
         let mut count = 3;
@@ -445,6 +446,27 @@ impl Camera {
         if size == 0 || size < 0 && !shade.both_sides { 0 } else { count }
     }
 }
+
+/// The places in a picture of the surroundings for three ways to look. Its upper half shows what is above
+/// the horizon and its lower half what is below. A triangle uses one half, the one that its middle needs,
+/// so each half shows a little past the horizon.
+fn surroundings(ways: [Vector; 3]) -> [[f32; 2]; 3] {
+    let (side, half) = if ways[0][1] + ways[1][1] + ways[2][1] < 0.0 { (-1.0, 0.75) } else { (1.0, 0.25) };
+    ways.map(|[x, y, z]| {
+        // 1 at the horizon, and less towards the middle. Looking far past the horizon stops at the edge.
+        let depth = 1.0 + y * side;
+        let reach = |along: f32| {
+            let most = depth * EDGE;
+            let along = if along < -most { -most } else { along };
+            if along > most { most } else { along }
+        };
+        let place = if depth > 0.0 { [reach(x) / depth, reach(z) / depth] } else { [0.0, EDGE] };
+        [0.5 + place[0] * 0.5 / EDGE, half - place[1] * 0.25 / EDGE]
+    })
+}
+
+/// How far the edges of a half of the surroundings are from its middle. The horizon is at 1.
+const EDGE: f32 = 4.0 / 3.0;
 
 /// Cut off what is on the wrong side of a plane.
 fn cut_side(corners: &[Cut], inside: &dyn Fn(Vector) -> f32) -> ([Cut; MOST_CORNERS], usize) {

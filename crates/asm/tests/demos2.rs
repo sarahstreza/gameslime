@@ -189,7 +189,7 @@ fn the_chrome_demo_never_drops_a_picture() {
     };
     assert_eq!((word("scene_skipped"), word("time")), (0, 1700));
     let longest = word("scene_longest");
-    assert!((200..=300).contains(&longest), "the longest list took {longest} lines of 320");
+    assert!((200..=310).contains(&longest), "the longest list took {longest} lines of 320");
 }
 
 /// The triangle is 6 wide and 6 high, 10 away, and a zoom of 240 makes that 144 pixels.

@@ -13,12 +13,17 @@
 ; ---- What is in video RAM ----
 
 PICTURE   = VIDEO
-CHROME_AT = PICTURE + SCREEN_WIDTH * SCREEN_HEIGHT * 2
-MARBLE_AT = CHROME_AT + count(chrome_art) * 2
+; What chrome reflects: above and then below the horizon. The first half is drawn anew for every picture,
+; because the lamps move. Below the floor everything is upside down, so there chrome starts with BELOW_AT.
+BELOW_AT  = PICTURE + SCREEN_WIDTH * SCREEN_HEIGHT * 2
+CHROME_AT = BELOW_AT + count(below_art) * 2
+ABOVE_AT  = CHROME_AT + (count(above_art) + count(below_art)) * 2
+MARBLE_AT = ABOVE_AT + count(above_art) * 2
 STONE_AT  = MARBLE_AT + count(marble_art) * 2
 GLOW_AT   = STONE_AT + count(stone_art) * 2
 
-        .asset chrome_art, direct, file="chrome/chrome.png", levels=3
+        .asset above_art, direct, file="chrome/above.png"
+        .asset below_art, direct, file="chrome/below.png"
         .asset marble_art, direct, file="chrome/marble.png", levels=7
         .asset stone_art, direct, file="chrome/stone.png", levels=6
         .asset glow_art, direct, file="chrome/glow.png"
@@ -38,6 +43,8 @@ LAMP3  = 8
 GLOW1  = 9
 GLOW2  = 10
 GLOW3  = 11
+ABOVE  = 12
+MATERIALS = 13
 
 JOINT0  = 0
 JOINT1  = 1
@@ -65,6 +72,7 @@ LAMP_PARTS  = 4                       ; one for the place that they go around, a
         .asset sky, mesh, file="chrome/sky.obj"
         .asset lamps, mesh, file="chrome/lamps.obj", parts=1
         .asset glows, mesh, file="chrome/glows.obj", parts=1
+        .asset flat, mesh, file="chrome/flat.obj"
 
 LAMP1_COLOR = rgb(255, 190, 90)
 LAMP2_COLOR = rgb(70, 230, 255)
@@ -83,13 +91,19 @@ HORIZON     = rgb(255, 140, 90)       ; the first color of the sky
         .word 0, 0, 0, 0, \color, \glow
         .endm
 
-SHINY = MODE_DIRECT | MATERIAL_SHINY | MATERIAL_SMOOTH | MATERIAL_CLAMP
+        .macro shiny around, color, glow
+        .word MODE_DIRECT | MATERIAL_SHINY | MATERIAL_SMOOTH | MATERIAL_CLAMP, 0
+        .long \around
+        .word width(above_art), 2 * height(above_art), 0, 0, \color, \glow
+        .endm
+
 GLOWS = MODE_DIRECT | MATERIAL_SMOOTH | MATERIAL_CLAMP | BLEND_ADD
 
-materials:
-        texture SHINY, CHROME_AT, chrome_art, rgb(255, 255, 255), 0, 215
-        texture SHINY, CHROME_AT, chrome_art, rgb(255, 200, 70), 0, 200
-        texture SHINY, CHROME_AT, chrome_art, rgb(70, 60, 80), 0, 200
+; All of them, with the picture that chrome reflects.
+        .macro all_materials around
+        shiny \around, rgb(255, 255, 255), 215
+        shiny \around, rgb(255, 200, 70), 200
+        shiny \around, rgb(70, 60, 80), 200
         texture MODE_DIRECT, STONE_AT, stone_art, rgb(255, 255, 255), 0, 0
         texture MODE_DIRECT | MATERIAL_SMOOTH | BLEND_MIX, MARBLE_AT, marble_art, rgb(255, 255, 255), 176, 0
         plain 0, rgb(255, 255, 255), 256
@@ -99,15 +113,28 @@ materials:
         texture GLOWS, GLOW_AT, glow_art, LAMP1_COLOR, 200, 256
         texture GLOWS, GLOW_AT, glow_art, LAMP2_COLOR, 200, 256
         texture GLOWS, GLOW_AT, glow_art, LAMP3_COLOR, 200, 256
-materials_end:
+        texture MODE_DIRECT, ABOVE_AT, above_art, rgb(255, 255, 255), 0, 256
+        .endm
+
+materials:
+        all_materials CHROME_AT
+mirrored_materials:
+        all_materials BELOW_AT
 
 ; ---- The list ----
 
-; Things are drawn once below the floor as in a mirror, then comes the floor, which lets them shine
+; First comes the picture of what is above the horizon, with the lamps in it, for chrome to reflect.
+; Then things are drawn once below the floor as in a mirror, then comes the floor, which lets them shine
 ; through, and then they are drawn above it.
-scene:  draw_picture picture
+scene:  draw_picture above
+        use_camera above_camera
+        use_materials materials, MATERIALS
+        draw_mesh flat, ahead
+        draw_mesh glows, reflected_lamps
+        draw_mesh glows, reflected_lamps    ; twice, to make them brighter
+        draw_picture picture
         use_camera camera
-        use_materials materials, (materials_end - materials) / MATERIAL_SIZE
+        use_materials mirrored_materials, MATERIALS
         draw_mesh sky, sky_place
         use_lights mirrored_lights, LIGHTS
         use_fog haze
@@ -117,6 +144,7 @@ scene:  draw_picture picture
         draw_mesh lamps, mirrored_lamps
         draw_mesh glows, mirrored_glows
         use_lights lights, LIGHTS
+        use_materials materials, MATERIALS
         draw_mesh ground, still
         draw_mesh slime, slime_place
         draw_mesh snake, snake_places
@@ -129,11 +157,28 @@ picture:
         .long PICTURE
         .word SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_WIDTH, PICTURE_DITHER, HORIZON, 0
 
+; The picture of what is above the horizon fits a square that is 1 ahead and goes from -1 to 1.
+above:  .long CHROME_AT
+        .word width(above_art), height(above_art), width(above_art), 0, 0, 0
+above_camera:
+        .float 0.0, 0.0, 0.0
+        .word 0, 0, 0, 0
+        .float 64.0, 0.25
+        .word width(above_art) / 2, height(above_art) / 2
+ahead:  .word 0, 0, 0, 0
+        .float 0.0, 0.0, 1.0, 1.0, 1.0, 1.0
+
 haze:   .float 9.0, 21.0
         .word HORIZON, 0
 
 still:  .word 0, 0, 0, 0
         .float 0.0, 0.0, 0.0, 1.0, 1.0, 1.0
+
+; Where the lamps start in the picture that chrome reflects: just before the square.
+small:  .word 0, 0, 0, 0
+        .float 0.0, 0.0, 0.99, 1.0, 1.0, 1.0
+        .word 0, 0, 0, 0
+        .float 0.0, 0.0, 0.0, 0.16, 0.16, 1.0
 
 COLUMNS = 8
 
@@ -191,6 +236,7 @@ LAMP_REACH = 7.5
         .var lamp_places, LAMP_PARTS * PLACE_SIZE
         .var mirrored_lamps, LAMP_PARTS * PLACE_SIZE
         .var glow_places, LAMP_PARTS * PLACE_SIZE
+        .var reflected_lamps, LAMP_PARTS * PLACE_SIZE
         .var mirrored_glows, LAMP_PARTS * PLACE_SIZE
 
         .var time, 2                  ; frames
@@ -202,7 +248,9 @@ LAMP_REACH = 7.5
         .var stretch, 4               ; how much taller it is than at rest
         .var stretch_speed, 4
 
-start:  copy_asset chrome_art, CHROME_AT
+start:  copy_asset above_art, ABOVE_AT
+        copy_asset below_art, BELOW_AT
+        copy_asset below_art, BELOW_AT + (count(below_art) + count(above_art)) * 2
         copy_asset marble_art, MARBLE_AT
         copy_asset stone_art, STONE_AT
         copy_asset glow_art, GLOW_AT
@@ -214,6 +262,8 @@ start:  copy_asset chrome_art, CHROME_AT
         copy_bytes still, glow_places, PLACE_SIZE
         copy_rows still, lamp_places + PLACE_SIZE, PLACE_SIZE, LAMP_PARTS - 1, 0, PLACE_SIZE
         copy_rows still, glow_places + PLACE_SIZE, PLACE_SIZE, LAMP_PARTS - 1, 0, PLACE_SIZE
+        copy_bytes small, reflected_lamps, PLACE_SIZE
+        copy_rows small + PLACE_SIZE, reflected_lamps + PLACE_SIZE, PLACE_SIZE, LAMP_PARTS - 1, 0, PLACE_SIZE
         copy_rows still, snake_places, PLACE_SIZE, SNAKE_PARTS, 0, PLACE_SIZE
         call hang_snake
 
@@ -246,6 +296,7 @@ start:  copy_asset chrome_art, CHROME_AT
         call move_slime
         call move_snake
         call move_lamps
+        call reflect_lamps
         call mirror
         movp p0, #scene
         call start_scene
@@ -459,7 +510,7 @@ move_snake:
 
 ; ---- The lamps ----
 
-LAMP_WAY = 4.4
+LAMP_WAY = 4.0
 
 move_lamps:
         movp p5, #lights + 2 * LIGHT_SIZE
@@ -498,6 +549,44 @@ move_lamps:
         add  r8, #65536 / 3
         add  r9, #$4800
         sub  r1, #1
+        jne  @lamp
+        ret
+
+; Find where chrome reflects each lamp, as if all of the slime was at its middle. The spec tells where a
+; direction is in a picture of the surroundings.
+MIDDLE  = 0.9                         ; how high the slime's middle is
+HORIZON_AT = 0.75                     ; how far the horizon is from the middle of the picture
+
+reflect_lamps:
+        movp p5, #lamp_places + PLACE_SIZE
+        movp p6, #reflected_lamps + PLACE_SIZE
+        mov  r8, #3
+@lamp:  ldp  p0, [p5 + PLACE_X]
+        ldp  p1, [p5 + PLACE_Z]
+        ldp  p2, [p5 + PLACE_Y]
+        subf p2, #MIDDLE
+        ldp  p3, [height]
+        subf p2, p3
+        ; The distance plus the height, for a direction's 1 plus its height.
+        movp p3, p0
+        mulf p3, p0
+        movp p7, p1
+        mulf p7, p1
+        addf p3, p7
+        movp p7, p2
+        mulf p7, p2
+        addf p3, p7
+        sqrt p3, p3
+        addf p3, p2
+        divf p0, p3
+        divf p1, p3
+        mulf p0, #HORIZON_AT
+        mulf p1, #HORIZON_AT
+        stp  [p6 + PLACE_X], p0
+        stp  [p6 + PLACE_Y], p1
+        addp p5, #PLACE_SIZE
+        addp p6, #PLACE_SIZE
+        sub  r8, #1
         jne  @lamp
         ret
 
