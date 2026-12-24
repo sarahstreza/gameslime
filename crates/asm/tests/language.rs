@@ -100,8 +100,8 @@ fn includes_carry_the_bank_in_and_out() {
 fn the_map_names_labels_variables_and_lines() {
     let source = "a: nop\n@x: movw w0, #1\n.bank 1\n.far f: retf\n.var pair, 2\n.var lives, 1";
     let map = fragment_with(source, &[]).unwrap().map;
-    assert_eq!(map.describe(0, START).unwrap(), "a, game.asm:5");
-    assert_eq!(map.describe(1, START + 2).unwrap(), "a@x+1, game.asm:6");
+    assert_eq!(map.describe(0, START.into()).unwrap(), "a, game.asm:5");
+    assert_eq!(map.describe(1, u32::from(START) + 2).unwrap(), "a@x+1, game.asm:6");
     assert_eq!(map.describe(1, 0x4000).unwrap(), "f, game.asm:8");
     assert_eq!(map.variables, [(0x8000, 2, "pair".into()), (0x8002, 1, "lives".into())]);
 }

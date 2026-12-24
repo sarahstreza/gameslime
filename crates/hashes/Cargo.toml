@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 slime-core = { path = "../core" }
+slime-core2 = { path = "../core2" }
 
 # Not the workspace lints: exporting a function to WASM counts as unsafe code.
 [lints.clippy]

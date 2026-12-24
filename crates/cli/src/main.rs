@@ -132,11 +132,11 @@ fn read_script(options: &Options) -> Result<Script, String> {
     }
 }
 
-fn read_save(path: &str) -> Result<Vec<u8>, String> {
+fn read_save(path: &str, size: usize) -> Result<Vec<u8>, String> {
     let save = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    if save.len() != SAVE_SIZE {
+    if save.len() != size {
         return Err(format!(
-            "{path}: error: a save is {SAVE_SIZE} bytes, and this file has {}\n  fix: use a file written by `--save-out`, or leave out `--save-in` to start with zeros",
+            "{path}: error: a save is {size} bytes, and this file has {}\n  fix: use a file written by `--save-out`, or leave out `--save-in` to start with zeros",
             save.len()
         ));
     }
@@ -148,9 +148,12 @@ fn read_save(path: &str) -> Result<Vec<u8>, String> {
 fn run(options: &Options) -> Result<(), String> {
     let path = options.path;
     let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    if slime_core2::cart::is_for_this_console(&rom) {
+        return run2(options, rom);
+    }
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
     if let Some(path) = options.save_in {
-        machine.load_save(&read_save(path)?);
+        machine.load_save(&read_save(path, SAVE_SIZE)?);
     }
     machine.set_pad(0, Some(0));
     let script = read_script(options)?;
@@ -174,11 +177,37 @@ fn run(options: &Options) -> Result<(), String> {
     if let Some(path) = options.save_out {
         std::fs::write(path, machine.save()).map_err(|error| format!("{path}: {error}"))?;
     }
-    result.map_err(|report| {
-        let map = std::fs::read_to_string(Path::new(path).with_extension("map")).ok();
-        let source = map.and_then(|text| Map::parse(&text)?.describe(report.cpu.bank, report.cpu.pc));
-        format!("{report}{}", source.map_or(String::new(), |source| format!("\nsource: {source}")))
-    })?;
+    result.map_err(|report| with_source(path, &report, report.cpu.bank, report.cpu.pc.into()))?;
     println!("{}", machine.cpu);
     Ok(())
+}
+
+/// The same for Game Slime 2, which has no picture, sound or pads yet.
+fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
+    let path = options.path;
+    for (option, value) in [("--input", options.input), ("--png", options.png), ("--wav", options.wav)] {
+        if value.is_some() {
+            return Err(format!("`{option}` does not work with Game Slime 2 cartridges yet\n  fix: leave it out"));
+        }
+    }
+    let cart = slime_core2::Cart::load(rom).map_err(|error| format!("{path}: {error}"))?;
+    let mut machine = slime_core2::Machine::new(cart);
+    if let Some(path) = options.save_in {
+        machine.load_save(&read_save(path, machine.save().len())?);
+    }
+    let result = machine.run_frames(options.frames);
+    println!("{}", String::from_utf8_lossy(machine.log()));
+    if let Some(path) = options.save_out {
+        std::fs::write(path, machine.save()).map_err(|error| format!("{path}: {error}"))?;
+    }
+    result.map_err(|report| with_source(path, &report, 0, report.cpu.pc))?;
+    println!("{}", machine.cpu);
+    Ok(())
+}
+
+/// A stop report, with the source line if the cartridge's map is next to it.
+fn with_source(path: &str, report: &impl std::fmt::Display, bank: u8, address: u32) -> String {
+    let map = std::fs::read_to_string(Path::new(path).with_extension("map")).ok();
+    let source = map.and_then(|text| Map::parse(&text)?.describe(bank, address));
+    format!("{report}{}", source.map_or(String::new(), |source| format!("\nsource: {source}")))
 }

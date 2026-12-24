@@ -13,6 +13,8 @@ pub enum Token {
     Parameter(String),
     /// A number, and how it was written.
     Number(i64, String),
+    /// A number with a decimal point, as it was written.
+    Decimal(String),
     Text(String),
     Symbol(&'static str),
 }
@@ -30,7 +32,7 @@ impl fmt::Display for Token {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Token::Name(name) => f.write_str(visible_name(name)),
-            Token::Directive(text) | Token::Number(_, text) => f.write_str(text),
+            Token::Directive(text) | Token::Number(_, text) | Token::Decimal(text) => f.write_str(text),
             Token::Parameter(name) => write!(f, "\\{name}"),
             Token::Text(text) => write!(f, "{text:?}"),
             Token::Symbol(symbol) => f.write_str(symbol),
@@ -83,8 +85,9 @@ pub fn lex(line: &str) -> Result<Vec<Token>> {
         let after = &rest[first.len_utf8()..];
         let second = after.chars().next().unwrap_or(' ');
         // `%` is an operator after a value, and starts a binary number elsewhere.
-        let after_value = matches!(tokens.last(), Some(Token::Name(_) | Token::Number(..) | Token::Parameter(_)))
-            || tokens.last().is_some_and(|token| token.is(")"));
+        let after_value =
+            matches!(tokens.last(), Some(Token::Name(_) | Token::Number(..) | Token::Decimal(_) | Token::Parameter(_)))
+                || tokens.last().is_some_and(|token| token.is(")"));
         match first {
             ';' => break,
             '.' | '@' if is_name_start(second) => {
@@ -106,8 +109,20 @@ pub fn lex(line: &str) -> Result<Vec<Token>> {
                 tokens.push(number("%", take(&mut rest, is_name_part), 2)?);
             }
             '0'..='9' => {
+                let start = rest;
                 let digits = take(&mut rest, is_name_part);
-                tokens.push(decimal(digits)?);
+                let after_point =
+                    rest.strip_prefix('.').filter(|after| after.starts_with(|c: char| c.is_ascii_digit()));
+                tokens.push(if let Some(after) = after_point {
+                    rest = after;
+                    let fraction = take(&mut rest, is_name_part);
+                    decimal_point(&start[..digits.len() + 1 + fraction.len()])?
+                } else {
+                    decimal(digits)?
+                });
+            }
+            '.' if second.is_ascii_digit() => {
+                return problem("a number cannot start with its decimal point", "write a 0 before it, as in `0.5`");
             }
             '"' => {
                 let (text, left) = quoted(after, '"')?;
@@ -163,6 +178,13 @@ fn decimal(digits: &str) -> Result<Token> {
     problem(format!("`{digits}` is not a number"), fix)
 }
 
+fn decimal_point(written: &str) -> Result<Token> {
+    if written.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'_' | b'.')) {
+        return Ok(Token::Decimal(written.into()));
+    }
+    problem(format!("`{written}` is not a number"), "write all of its digits, as in `0.0015`")
+}
+
 /// Read up to the closing quote. Returns the text and what follows the quote.
 fn quoted(source: &str, quote: char) -> Result<(String, &str)> {
     let mut text = String::new();
@@ -200,6 +222,17 @@ mod tests {
             numbers(r"123, $7f, $7F, %1010_0001, 48_000, 'A', '\n', '\''"),
             [123, 127, 127, 161, 48_000, 65, 10, 39]
         );
+    }
+
+    #[test]
+    fn decimal_points() {
+        let tokens = lex("1.5, 0.000_1").unwrap();
+        assert_eq!(tokens, [Token::Decimal("1.5".into()), Token::Symbol(","), Token::Decimal("0.000_1".into())]);
+        for (written, fix) in
+            [("1.5e3", "write all of its digits, as in `0.0015`"), (".5", "write a 0 before it, as in `0.5`")]
+        {
+            assert_eq!(lex(written).unwrap_err().fix, fix);
+        }
     }
 
     #[test]

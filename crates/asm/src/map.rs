@@ -6,12 +6,12 @@ const FIRST_LINE: &str = "Game Slime map 1";
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Map {
-    /// Bank, address and name.
-    pub labels: Vec<(u8, u16, String)>,
+    /// Bank, address and name. The bank is always 0 on Game Slime 2.
+    pub labels: Vec<(u8, u32, String)>,
     /// Address, size in bytes and name.
-    pub variables: Vec<(u16, u16, String)>,
+    pub variables: Vec<(u32, u32, String)>,
     /// Bank, address, size in bytes, and `file:line`.
-    pub lines: Vec<(u8, u16, u16, String)>,
+    pub lines: Vec<(u8, u32, u32, String)>,
 }
 
 impl fmt::Display for Map {
@@ -33,7 +33,7 @@ impl fmt::Display for Map {
 impl Map {
     /// Read a map file. Returns `None` if it is not one.
     pub fn parse(text: &str) -> Option<Map> {
-        let hex = |text: &str| u16::from_str_radix(text.strip_prefix('$')?, 16).ok();
+        let hex = |text: &str| u32::from_str_radix(text.strip_prefix('$')?, 16).ok();
         let mut map = Map::default();
         let mut lines = text.lines();
         if lines.next()? != FIRST_LINE {
@@ -53,13 +53,13 @@ impl Map {
     }
 
     /// The address of a variable.
-    pub fn variable(&self, name: &str) -> Option<u16> {
+    pub fn variable(&self, name: &str) -> Option<u32> {
         self.variables.iter().find(|(_, _, variable)| variable == name).map(|(address, _, _)| *address)
     }
 
-    /// Where an address comes from, such as `print+3, game.asm:16`.
-    pub fn describe(&self, shown_bank: u8, address: u16) -> Option<String> {
-        let bank = if address < 0x4000 { 0 } else { shown_bank };
+    /// Where an address comes from, such as `print+3, game.asm:16`. `bank` is the one in the ROM window.
+    pub fn describe(&self, bank: u8, address: u32) -> Option<String> {
+        let bank = if address < 0x4000 { 0 } else { bank };
         let (_, _, _, line) =
             self.lines.iter().find(|(b, start, size, _)| *b == bank && (*start..start + size).contains(&address))?;
         let label =

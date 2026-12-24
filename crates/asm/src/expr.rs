@@ -6,6 +6,7 @@ use crate::lexer::Token;
 #[derive(Clone, PartialEq, Debug)]
 pub enum Expr {
     Number(i64),
+    Decimal(f64),
     Name(String),
     /// A function of an expression: `lo` or `hi`.
     Half(&'static str, Box<Expr>),
@@ -104,6 +105,9 @@ impl<'a> Cursor<'a> {
         let here = self.here();
         match self.next() {
             Some(Token::Number(value, _)) => Ok(Expr::Number(*value)),
+            Some(Token::Decimal(text)) => {
+                Ok(Expr::Decimal(text.replace('_', "").parse().expect("the lexer checked its digits")))
+            }
             Some(Token::Name(name)) if self.eat("(") => self.function(name),
             Some(Token::Name(name)) => Ok(Expr::Name(name.clone())),
             Some(Token::Parameter(name)) => {
@@ -154,6 +158,22 @@ pub fn calculate(operator: &str, a: i64, b: i64) -> Result<i64> {
         Some(result) => Ok(result),
         None => problem(format!("{a} {operator} {b} is too large to work out"), "use smaller numbers"),
     }
+}
+
+/// Work out an operator on numbers of which at least one has a decimal point.
+pub fn calculate_decimal(operator: &str, a: f64, b: f64) -> Result<f64> {
+    let result = match operator {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" if b == 0.0 => return problem("this divides by 0", "check the value after the operator"),
+        "/" => a / b,
+        _ => return problem(format!("`{operator}` only works on whole numbers"), "use `+`, `-`, `*` or `/`"),
+    };
+    if result.is_finite() {
+        return Ok(result);
+    }
+    problem(format!("{a} {operator} {b} is too large to work out"), "use smaller numbers")
 }
 
 #[cfg(test)]

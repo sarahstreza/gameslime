@@ -86,7 +86,7 @@ impl Player {
     }
 
     fn at(&self, name: &str) -> u16 {
-        self.map.variable(name).unwrap_or_else(|| panic!("no variable {name}"))
+        self.map.variable(name).unwrap_or_else(|| panic!("no variable {name}")) as u16
     }
 
     fn peek(&self, address: u16) -> u8 {

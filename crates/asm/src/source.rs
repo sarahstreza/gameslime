@@ -1,6 +1,7 @@
 //! Reads the source files and expands includes and macros into one list of lines.
 
 use crate::args;
+use crate::console::Console;
 use crate::error::{Error, Location, Problem, Result, closest, problem};
 use crate::lexer::{Token, lex};
 use crate::quests;
@@ -33,6 +34,7 @@ struct Macro {
 
 /// The expanded program. Each error comes with the number of the line it precedes.
 pub struct Source {
+    pub console: Console,
     pub lines: Vec<Line>,
     pub errors: Vec<(usize, Error)>,
     /// Where each macro is defined.
@@ -43,6 +45,9 @@ pub struct Source {
 
 struct Expander<'a> {
     read: Read<'a>,
+    console: Console,
+    /// Where the program says which console it is for.
+    console_line: Option<Location>,
     lines: Vec<Line>,
     errors: Vec<(usize, Error)>,
     macros: HashMap<String, Macro>,
@@ -53,8 +58,11 @@ struct Expander<'a> {
 }
 
 pub fn expand(path: &str, read: Read) -> Source {
+    let (console, console_line) = find_console(path, read);
     let mut expander = Expander {
         read,
+        console,
+        console_line,
         lines: Vec::new(),
         errors: Vec::new(),
         macros: HashMap::new(),
@@ -66,7 +74,31 @@ pub fn expand(path: &str, read: Read) -> Source {
         expander.error(&Location { file: path.into(), line: 1 }, None, problem);
     }
     let macros = expander.macros.into_iter().map(|(name, m)| (name, m.at)).collect();
-    Source { lines: expander.lines, errors: expander.errors, macros, quests_missing: expander.quests_missing }
+    let Expander { lines, errors, quests_missing, .. } = expander;
+    Source { console, lines, errors, macros, quests_missing }
+}
+
+/// The console a program is for, and the line that says so. The line has to be the first one of
+/// the program, because names and instructions depend on it. Its mistakes are reported later.
+fn find_console(path: &str, read: Read) -> (Console, Option<Location>) {
+    let text = read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default();
+    let first = text.lines().enumerate().map(|(i, line)| (i + 1, lex(line))).find(|(_, tokens)| match tokens {
+        Ok(tokens) => !tokens.is_empty(),
+        Err(_) => true,
+    });
+    match first {
+        Some((line, Ok(tokens))) => match &tokens[..] {
+            [Token::Directive(name), rest @ ..] if name == ".console" => {
+                let console = match rest {
+                    [Token::Number(number, _)] => Console::from_number(*number),
+                    _ => None,
+                };
+                (console.unwrap_or(Console::One), Some(Location { file: path.into(), line }))
+            }
+            _ => (Console::One, None),
+        },
+        _ => (Console::One, None),
+    }
 }
 
 /// A path written in `file`, seen from where the assembler runs.
@@ -150,7 +182,7 @@ impl Expander<'_> {
                     if name.is_empty() {
                         continue;
                     }
-                    match check_body(&tokens, definition) {
+                    match check_body(self.console, &tokens, definition) {
                         Ok(()) => definition.body.push((at, tokens)),
                         Err(problem) => self.error(&at, None, problem),
                     }
@@ -171,6 +203,12 @@ impl Expander<'_> {
     /// Add the lines that a quest file stands for.
     fn quests(&mut self, path: &str, text: &str) {
         let at = |line| Location { file: path.into(), line };
+        if self.console == Console::Two {
+            let message = "quest files do not work on Game Slime 2 yet".into();
+            self.error(&at(1), None, Problem { message, fix: "write the tables in assembly".into() });
+            self.quests_missing = true;
+            return;
+        }
         match quests::translate(text) {
             Ok(lines) => {
                 for (line, text) in lines {
@@ -189,7 +227,7 @@ impl Expander<'_> {
         let Some((Token::Name(name), rest)) = tokens.split_first() else {
             return problem("the macro has no name", "write `.macro name parameter, parameter=default`");
         };
-        reserved::check(name)?;
+        reserved::check(self.console, name)?;
         if let Some(earlier) = self.macros.get(name) {
             return problem(format!("`{name}` is already defined at {}", earlier.at), "use another name");
         }
@@ -224,6 +262,14 @@ impl Expander<'_> {
                     _ => problem("`.include` needs one file name", "write `.include \"enemies.asm\"`"),
                 }
             }
+            [Token::Directive(name), rest @ ..] if name == ".console" => match rest {
+                _ if self.console_line.as_ref() != Some(&at) => problem(
+                    "`.console` is not the first line of the program",
+                    "move it to the top of the file that the assembler starts with",
+                ),
+                [Token::Number(1 | 2, _)] => Ok(()),
+                _ => problem("`.console` needs the number of a console", "write `.console 1` or `.console 2`"),
+            },
             [Token::Directive(name), ..] if name == ".endm" => problem("there is no macro to end", "remove `.endm`"),
             [Token::Name(name), rest @ ..] if self.macros.contains_key(name) && args::named(statement).is_none() => {
                 self.label(&at, used_at.as_ref(), label);
@@ -289,7 +335,7 @@ impl Expander<'_> {
 }
 
 /// Check a line of a macro when it is defined, so that a mistake is reported once.
-fn check_body(tokens: &[Token], definition: &Macro) -> Result<()> {
+fn check_body(console: Console, tokens: &[Token], definition: &Macro) -> Result<()> {
     let params = || definition.params.iter().map(|(param, _)| param.as_str());
     for token in tokens {
         if let Token::Parameter(name) = token
@@ -312,7 +358,7 @@ fn check_body(tokens: &[Token], definition: &Macro) -> Result<()> {
         (_, [Token::Name(name), Token::Symbol("="), ..]) => {
             problem(format!("a macro cannot define the constant `{name}`"), fix)
         }
-        (_, [Token::Directive(name), ..]) if ![".byte", ".word", ".fill"].contains(&name.as_str()) => {
+        (_, [Token::Directive(name), ..]) if !console.data_directives().contains(&name.as_str()) => {
             problem(format!("a macro cannot contain `{name}`"), "write it outside the macro")
         }
         _ => Ok(()),

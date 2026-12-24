@@ -11,6 +11,12 @@ pub const PROLOGUE: &str = ".title \"Test\"\n.id \"test\"\n.reset test_start\nte
 /// The size of the start routine.
 pub const PROLOGUE_SIZE: usize = 3;
 
+/// The same for Game Slime 2. The fragment starts on line 6.
+pub const PROLOGUE2: &str =
+    ".console 2\n.title \"Test\"\n.id \"test\"\n.reset test_start\ntest_start: jmp test_start\n";
+/// Where the fragment's first bytes are in the cartridge.
+pub const FRAGMENT2: usize = 0x80 + 6;
+
 /// Assemble `game.asm`. Errors come back as printed.
 pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
     let read = |path: &str| {
@@ -21,7 +27,12 @@ pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
     };
     let output =
         assemble("game.asm", &read).map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>())?;
-    Cart::load(output.rom.clone()).expect("the core accepts what the assembler writes");
+    let rom = output.rom.clone();
+    if slime_core2::cart::is_for_this_console(&rom) {
+        slime_core2::Cart::load(rom).expect("the core accepts what the assembler writes");
+    } else {
+        Cart::load(rom).expect("the core accepts what the assembler writes");
+    }
     Ok(output)
 }
 

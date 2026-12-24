@@ -25,6 +25,10 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 - [CPU instructions](docs/ISA.md)
 - [Assembler](docs/ASM.md)
 
+## Game Slime 2
+
+A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has its CPU, memory and assembler, and [programs that draw text](games/2/README.md). See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
+
 ## Make a game
 
 You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from. [`games/breakout.asm`](games/breakout.asm) and [`games/slimefall.asm`](games/slimefall.asm) are complete ones. [`games/deepslime.asm`](games/deepslime.asm), [`games/galaxy.asm`](games/galaxy.asm) and [`games/survivors.asm`](games/survivors.asm) are larger ones, split into files.

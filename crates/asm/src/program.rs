@@ -2,9 +2,10 @@
 
 use crate::args;
 use crate::asset::{self, Info, Picture, Type};
+use crate::console::Console;
 use crate::copy::{self, Copy};
 use crate::error::{Error, Problem, Result, closest, problem};
-use crate::eval::{Place, Progress};
+use crate::eval::{Number, Place, Progress};
 use crate::expr::{Cursor, Expr};
 use crate::instruction::{self, Instruction};
 use crate::lexer::{Token, to_text, visible_name};
@@ -45,12 +46,15 @@ pub struct Variable {
     pub name: String,
     pub size: Expr,
     pub line: usize,
-    pub address: Option<u16>,
+    pub address: Option<u32>,
 }
 
 pub enum Data {
     Bytes(Vec<Part>),
     Words(Vec<Expr>),
+    /// 32-bit numbers.
+    Longs(Vec<Expr>),
+    Floats(Vec<Expr>),
     Fill(Expr, Option<Expr>),
 }
 
@@ -97,6 +101,7 @@ pub struct Asset {
 type Memo<T> = RefCell<HashMap<String, Progress<T>>>;
 
 pub struct Program<'a> {
+    pub console: Console,
     read: Read<'a>,
     pub lines: Vec<Line>,
     pub errors: RefCell<Vec<(usize, Error)>>,
@@ -110,7 +115,7 @@ pub struct Program<'a> {
     pub addresses: BTreeMap<u8, Vec<usize>>,
     /// `.title` and `.id`, then `.reset`, `.vblank` and `.line`, with their lines.
     pub settings: HashMap<&'static str, (usize, String)>,
-    pub constants: Memo<i64>,
+    pub constants: Memo<Number>,
     sizes: Memo<i64>,
     infos: Memo<Info>,
 }
@@ -127,6 +132,7 @@ struct State {
 impl<'a> Program<'a> {
     pub fn collect(source: Source, read: Read<'a>) -> Self {
         let mut program = Program {
+            console: source.console,
             read,
             lines: source.lines,
             errors: RefCell::new(source.errors),
@@ -210,14 +216,20 @@ impl<'a> Program<'a> {
             }
             [Token::Directive(name), rest @ ..] => self.directive(index, name, rest, state),
             [Token::Name(name), rest @ ..] => {
-                let code = if let Some(builtin) = copy::find(name) {
+                let copy = if self.console == Console::One { copy::find(name) } else { None };
+                let code = if let Some(builtin) = copy {
                     Code::Copy(copy::parse(builtin, rest)?)
-                } else if reserved::is_instruction(name) {
+                } else if self.console.is_instruction(name) {
                     self.check_return(name, state)?;
-                    Code::Instruction(instruction::parse(name, rest)?)
+                    Code::Instruction(instruction::parse(self.console, name, rest)?)
                 } else {
-                    let builtins = copy::BUILTINS.iter().map(|builtin| builtin.name.to_string());
-                    return instruction::unknown(visible_name(name), macros.keys().cloned().chain(builtins));
+                    let builtins = if self.console == Console::One { &copy::BUILTINS[..] } else { &[] };
+                    let builtins = builtins.iter().map(|builtin| builtin.name.to_string());
+                    return instruction::unknown(
+                        self.console,
+                        visible_name(name),
+                        macros.keys().cloned().chain(builtins),
+                    );
                 };
                 self.add(index, code, state);
                 Ok(())
@@ -238,7 +250,7 @@ impl<'a> Program<'a> {
 
     fn define(&mut self, name: &str, what: What, line: usize) -> Result<()> {
         if !name.contains('@') {
-            reserved::check(name)?;
+            reserved::check(self.console, name)?;
         }
         if let Some(earlier) = self.symbols.get(name) {
             let at = &self.lines[earlier.line].at;
@@ -253,6 +265,9 @@ impl<'a> Program<'a> {
 
     fn label(&mut self, line: usize, name: &str, far: bool, state: &mut State) -> Result<()> {
         let bank = state.bank;
+        if far && self.console == Console::Two {
+            return self.unknown_directive(".far");
+        }
         let what = What::Label { bank, far, item: self.banks.entry(bank).or_default().len() };
         if name.starts_with('@') {
             if far {
@@ -292,12 +307,14 @@ impl<'a> Program<'a> {
     }
 
     fn directive(&mut self, index: usize, name: &str, rest: &[Token], state: &mut State) -> Result<()> {
-        if let Some(data) = data(name, rest)? {
+        if let Some(data) = data(self.console, name, rest)? {
             self.add(index, Code::Data(data), state);
             return Ok(());
         }
         let mut cursor = Cursor::new(rest);
         match name {
+            _ if !self.console.directives().contains(&name) => self.unknown_directive(name),
+            ".console" => Ok(()), // checked while the lines were read
             ".var" => {
                 let name = cursor.name("a name")?;
                 cursor.expect(",")?;
@@ -350,13 +367,16 @@ impl<'a> Program<'a> {
                 problem("`.art` only works inside an asset", "put `.asset name, tiles` above it and `.endasset` below")
             }
             ".far" => problem("`.far` needs a label", "write `.far name:`"),
-            _ => {
-                let fix = reserved::translation(name)
-                    .or_else(|| closest(name, reserved::DIRECTIVES).map(|known| format!("did you mean `{known}`?")))
-                    .unwrap_or_else(|| format!("use one of: {}", reserved::DIRECTIVES.join(" ")));
-                problem(format!("there is no directive `{name}`"), fix)
-            }
+            _ => self.unknown_directive(name),
         }
+    }
+
+    fn unknown_directive<T>(&self, name: &str) -> Result<T> {
+        let known = self.console.directives();
+        let fix = reserved::translation(self.console, name)
+            .or_else(|| closest(name, known.iter().copied()).map(|known| format!("did you mean `{known}`?")))
+            .unwrap_or_else(|| format!("use one of: {}", known.join(" ")));
+        problem(format!("there is no directive `{name}`"), fix)
     }
 
     fn set(&mut self, key: &'static str, value: String, line: usize) -> Result<()> {
@@ -506,11 +526,13 @@ impl<'a> Program<'a> {
                     }
                 }
             }
-            ([Token::Directive(name), rest @ ..], contents) if [".byte", ".word", ".fill"].contains(&name.as_str()) => {
+            ([Token::Directive(name), rest @ ..], contents)
+                if Console::One.data_directives().contains(&name.as_str()) =>
+            {
                 match contents {
                     Contents::Data(parts) => {
                         scoped(rest, &State { bank: 0, scope: None, open: None }).and_then(|rest| {
-                            parts.extend(data(name, &rest)?.map(|data| (index, data)));
+                            parts.extend(data(Console::One, name, &rest)?.map(|data| (index, data)));
                             Ok(())
                         })
                     }
@@ -571,8 +593,10 @@ impl<'a> Program<'a> {
     }
 
     pub fn variable_size(&self, index: usize) -> Result<i64> {
-        let variable = &self.variables[index];
-        self.once(&self.sizes, &variable.name, || self.eval_within(&variable.size, Place::Size, "the size", 1, 0x7000))
+        let (variable, ram) = (&self.variables[index], self.console.ram());
+        self.once(&self.sizes, &variable.name, || {
+            self.eval_within(&variable.size, Place::Size, "the size", 1, ram.end - ram.start)
+        })
     }
 
     pub fn data_size(&self, data: &Data) -> Result<usize> {
@@ -581,7 +605,12 @@ impl<'a> Program<'a> {
                 parts.iter().map(|part| if let Part::Text(text) = part { text.len() } else { 1 }).sum()
             }
             Data::Words(values) => values.len() * 2,
-            Data::Fill(count, _) => self.eval_within(count, Place::Size, "the count", 0, 0x4000)? as usize,
+            Data::Longs(values) | Data::Floats(values) => values.len() * 4,
+            Data::Fill(count, _) => {
+                let bank = self.console.bank(0);
+                let most = if self.console == Console::One { bank.end } else { bank.end - bank.start };
+                self.eval_within(count, Place::Size, "the count", 0, most)? as usize
+            }
         })
     }
 
@@ -668,9 +697,9 @@ impl<'a> Program<'a> {
     }
 
     /// The address of a label.
-    pub fn address(&self, symbol: &Symbol) -> Result<u16> {
+    pub fn address(&self, symbol: &Symbol) -> Result<u32> {
         let What::Label { bank, item, .. } = symbol.what else { unreachable!("not a label") };
-        Ok(self.addresses[&bank][item] as u16)
+        Ok(self.addresses[&bank][item] as u32)
     }
 }
 
@@ -705,8 +734,8 @@ fn scoped(tokens: &[Token], state: &State) -> Result<Vec<Token>> {
 }
 
 /// Read a data directive. Returns `None` if it is something else.
-fn data(name: &str, tokens: &[Token]) -> Result<Option<Data>> {
-    if ![".byte", ".word", ".fill"].contains(&name) {
+fn data(console: Console, name: &str, tokens: &[Token]) -> Result<Option<Data>> {
+    if !console.data_directives().contains(&name) {
         return Ok(None);
     }
     let value = |tokens: &[Token]| {
@@ -728,6 +757,8 @@ fn data(name: &str, tokens: &[Token]) -> Result<Option<Data>> {
             Data::Bytes(parts.iter().map(part).collect::<Result<_>>()?)
         }
         ".word" => Data::Words(parts.into_iter().map(value).collect::<Result<_>>()?),
+        ".long" => Data::Longs(parts.into_iter().map(value).collect::<Result<_>>()?),
+        ".float" => Data::Floats(parts.into_iter().map(value).collect::<Result<_>>()?),
         _ => match parts[..] {
             [count] => Data::Fill(value(count)?, None),
             [count, byte] => Data::Fill(value(count)?, Some(value(byte)?)),
