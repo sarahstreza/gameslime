@@ -20,13 +20,13 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 | B or L2 | Drop a bomb: it hurts every foe and dissolves all the salt in the air |
 | START | Pause |
 
-A blue bubble with goo in it makes the shots stronger, one with a bomb is a bomb, and the mill leaves a life. Another life comes at every 30,000 points. Losing a life makes the shots weaker by one step. Only the jar can break, so salt may brush the fins. The best score stays when the console is off.
+A blue bubble with goo in it makes the shots stronger, one with a bomb is a bomb, and the mill leaves a life. Another life comes at every 30,000 points. Losing a life makes the shots weaker by one step. Only the golden core in the slime can be hit: salt may touch the rest of the ship. It is hit when a grain meets the core on the screen. The best score stays when the console is off.
 
 It is built from what the console does by itself:
 
 | Part | With |
 |---|---|
-| Everything that flies: up to 366 things, 48 stars and 14 signs | Sprites, all of which can turn and grow |
+| Everything that flies: up to 366 things, 48 stars and 15 signs | Sprites, all of which can turn and grow |
 | Glows, rings and flashes | Sprites added to the picture |
 | The bar behind the mill's health | A sprite subtracted from it |
 | A foe turning white when it is hit | Another palette for the same picture |

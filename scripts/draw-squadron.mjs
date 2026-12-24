@@ -208,6 +208,9 @@ const crank = (c) => {
 /** What the foes shoot. It has to be plain to see over everything. */
 const grain = (c) => c.fill(oval(6, 6, 4.9), "#e01c70").fill(oval(6, 6, 3.5), "#ffa0c8").fill(oval(5.8, 5.8, 2.4), "#ffffff");
 
+/** The slime's core, the only part of the ship that can be hit. Its size is what counts, so it is round. */
+const core = (c) => c.fill(oval(6, 6, 3.9), "#ffb020").fill(oval(6, 6, 2.6), "#fff080").fill(oval(5.6, 5.6, 1.5), "#ffffff");
+
 const bits = (c, i) => {
   [
     () => c.fill(poly([2, 4], [5, 2], [8, 4.4], [5.4, 7.6]), "#ffffff").fill(poly([5, 5], [8, 4.4], [5.4, 7.6]), "#b8a4dc"), // salt
@@ -278,7 +281,7 @@ const ACTORS = {
   ship: actor(56, 34, ship), flame: actor(28, 14, flame, { count: 3, outline: null }), glob: actor(18, 10, glob, { outline: "#0c4c34" }),
   pretzel: actor(36, 36, pretzel), cracker: actor(36, 36, cracker), chip: actor(40, 28, chip), shaker: actor(44, 64, shaker),
   crystal: actor(36, 36, crystal, { count: 3 }), mill: actor(96, 128, mill), crank: actor(112, 24, crank),
-  grain: actor(12, 12, grain, { outline: "#480c3c" }), bits: actor(10, 10, bits, { count: 4, outline: null }),
+  grain: actor(12, 12, grain, { outline: "#480c3c" }), core: actor(12, 12, core), bits: actor(10, 10, bits, { count: 4, outline: null }),
   prize: actor(24, 24, prize, { count: 3 }), signs: actor(12, 12, signs, { count: 3, outline: null }), logo: actor(240, 100, logo),
 };
 

@@ -356,20 +356,20 @@ hit_foes:
         cmpp p6, #foes
         jne  @shot
 
-        ; The ship's own size is on top of the foe's, but only the jar counts.
+        ; The core's own size is on top of the foe's.
         ldw  r0, [safe]
         test r0, r0
         jne  @next
         ldw  r0, [ship + OB_KIND]
         test r0, r0
         jeq  @next
-        ldw  r0, [ship + OB_X + 2]
+        ldw  r0, [core_x]
         sub  r0, r8
-        add  r0, #8
-        add  r4, #16
+        add  r0, #3
+        add  r4, #6
         cmp  r0, r4
         jgtu @next
-        ldw  r0, [ship + OB_Y + 2]
+        ldw  r0, [core_y]
         sub  r0, r9
         add  r0, #3
         add  r5, #6

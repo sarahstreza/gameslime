@@ -38,7 +38,7 @@ EFFECTS    = 160
 GRAINS     = 128
 OBJECTS    = PRIZES + SHOTS + FOES + SHIP_PARTS + EFFECTS + GRAINS
 FIRST_SIGN = STARS + OBJECTS          ; the first sprite of the signs on the screen
-SIGNS      = 14
+SIGNS      = 15
 SPRITES_USED = FIRST_SIGN + SIGNS
 
         .var objects, OBJECTS * OB_SIZE

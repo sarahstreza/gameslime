@@ -157,7 +157,7 @@ play_begins:
         stp  [scene], p0
         movp p0, #ready_text
         jmp  say
-ready_text: .byte "GET READY!", 0
+ready_text: .byte "GUARD YOUR CORE!", 0
 
 play:   ldw  r0, [scene_time]
         cmp  r0, #100

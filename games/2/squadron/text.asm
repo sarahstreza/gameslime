@@ -120,6 +120,7 @@ GAUGE_BACK = BOMB_SIGNS + MOST * SPRITE_SIZE
 GAUGE      = GAUGE_BACK + SPRITE_SIZE
 LOGO       = GAUGE + SPRITE_SIZE
 FLASH      = LOGO + SPRITE_SIZE
+CORE       = FLASH + SPRITE_SIZE
 GAUGE_LONG = 192                      ; pixels
 
 sign_list:
@@ -137,6 +138,7 @@ sign_list:
         sign 11, signs_art + 288, 154, 224, 12, 12, ACTOR_PALETTE
         sign 12, logo_art, 40, 14, 240, 100, ACTOR_PALETTE
         sign 13, signs_art + 288, 154, 114, 12, 12, FLASH_PALETTE
+        sign 14, core_art, 0, 0, 12, 12, ACTOR_PALETTE
 
 ; What stays the same about each sign.
 place_signs:
@@ -216,6 +218,23 @@ draw_signs:
         stw  [flash], r0
         mov  r1, #SIGN_ON | BLEND_ADD
 @flash: stw  [FLASH + SPRITE_MODE], r1
+
+        ; The core is in front of everything, so that one always sees what must not be hit.
+        mov  r1, #0
+        ldp  p1, [scene]
+        cmpp p1, #play
+        jne  @core
+        ldw  r0, [ship + OB_KIND]
+        test r0, r0
+        jeq  @core
+        ldw  r0, [core_x]
+        sub  r0, #6
+        stw  [CORE + SPRITE_X], r0
+        ldw  r0, [core_y]
+        sub  r0, #6
+        stw  [CORE + SPRITE_Y], r0
+        mov  r1, #SIGN_ON
+@core:  stw  [CORE + SPRITE_MODE], r1
 
         ; The gauge shows how much of the mill is left.
         mov  r8, #0
