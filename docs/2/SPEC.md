@@ -393,6 +393,7 @@ shape:  .word 3, 1, 1, 0              ; 3 corners, 1 triangle, 1 part
 - **The whole list and everything it points to are read when it starts**, so the game can change all of it in the next instruction.
 - **The pictures appear in video RAM all at once**, at the first vertical blank after the unit has finished, before its interrupt. They never tear, and a game needs only one buffer for each.
 - **`SCENE_BUSY`** is 1 until then. Writing to `SCENE` meanwhile stops the machine. A game that checks it first, and goes on without drawing if the unit is busy, keeps its own 60 steps per second when a picture takes longer than a frame.
+- **For 60 pictures per second**, a list must finish before the vertical blank after the one in which it starts. So the time that the CPU takes before it writes to `SCENE` counts too.
 - **A list that starts in vertical blank is seen one frame later** than the layers and sprites that a game moves at the same time. To line them up, move those a frame later too.
 
 | Work | Cycles |
@@ -920,7 +921,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
-5. **3D unit**, then a small 3D game. The unit is built.
+5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it.
 6. **Link port**: in the headless runner first, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.

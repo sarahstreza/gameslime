@@ -178,3 +178,49 @@ fn islands_is_ready_for_every_picture() {
         assert_eq!(frames_flown(&machine), before + frame);
     }
 }
+
+/// Once around the slime, with every picture in time.
+#[test]
+fn the_chrome_demo_never_drops_a_picture() {
+    let (machine, map) = run("chrome", 1700);
+    let word = |name: &str| {
+        let address = map.variable(name).unwrap();
+        u16::from_le_bytes([machine.peek(address).unwrap(), machine.peek(address + 1).unwrap()])
+    };
+    assert_eq!((word("scene_skipped"), word("time")), (0, 1700));
+    let longest = word("scene_longest");
+    assert!((200..=300).contains(&longest), "the longest list took {longest} lines of 320");
+}
+
+/// The triangle is 6 wide and 6 high, 10 away, and a zoom of 240 makes that 144 pixels.
+#[test]
+fn the_first_scene_in_the_spec_draws_a_red_triangle() {
+    let spec = include_str!("../../../docs/2/SPEC.md");
+    let example = spec.split("```").find(|block| block.contains("Draw a red triangle")).unwrap();
+    let program = format!(
+        "        .console 2
+        .title \"Red\"
+        .id    \"red\"
+        .reset start
+start:  call draw_red
+@loop:  vsync
+        jmp  @loop
+{}",
+        example.strip_prefix("asm\n").unwrap()
+    );
+    let output = assemble("red.asm", &|_: &str| Ok(program.clone().into_bytes())).unwrap();
+    let mut machine = Machine::new(Cart::load(output.rom).unwrap());
+    machine.run_frames(2).unwrap();
+    let pixel = |x: u32, y: u32| {
+        let address = 0x90_0000 + (y * 320 + x) * 2;
+        u16::from_le_bytes([machine.peek(address).unwrap(), machine.peek(address + 1).unwrap()])
+    };
+    let red = |x: u32, y: u32| pixel(x, y) == 0x801F;
+    let lines: Vec<usize> = (0..240).map(|y| (0..320).filter(|x| red(*x, y)).count()).collect();
+    // Line 48 has the tip, which is too narrow to cover the middle of a pixel.
+    assert_eq!(lines.iter().position(|line| *line > 0), Some(49));
+    assert_eq!(lines.iter().rposition(|line| *line > 0), Some(191));
+    assert_eq!((red(88, 191), red(231, 191), lines[191]), (true, true, 144));
+    let area = lines.iter().sum::<usize>();
+    assert!((10_296..=10_440).contains(&area), "half of 144 × 144 is 10,368, not {area}");
+}

@@ -54,5 +54,11 @@
     "about": "A glider flies over islands that never end. The first picture from Game Slime 2, the next console. It flies itself.",
     "controls": [],
     "pictureFrame": 420
+  },
+  {
+    "game": "2/chrome",
+    "about": "A chrome slime hops among columns, with a golden snake and three lamps around it. The first 3D picture from Game Slime 2.",
+    "controls": [["◀ ▶ ▲ ▼", "Look around"], ["A", "Hop"]],
+    "pictureFrame": 480
   }
 ]
