@@ -164,8 +164,7 @@ pub extern "C" fn run_frame() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
         let result = on!(machine, m => m.run_frames(1).map_err(|report| report.to_string()));
-        // Game Slime 2 has no sound yet.
-        console.samples = if let Machine::One(m) = machine { m.take_samples() } else { Vec::new() };
+        console.samples = on!(machine, m => m.take_samples());
         match result {
             Ok(()) => true,
             Err(report) => {

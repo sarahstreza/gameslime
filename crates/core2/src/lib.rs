@@ -20,14 +20,17 @@ pub mod isa;
 pub mod machine;
 pub mod memory;
 mod random;
+pub mod sound;
 mod sprite;
 pub mod stop;
+pub mod tables;
 pub mod video;
 
 pub use cart::{Cart, CartError};
 pub use copier::CopyError;
 pub use machine::Machine;
 pub use memory::SAVE_SIZE;
+pub use sound::SoundError;
 pub use sprite::SpriteError;
 pub use stop::{Report, Stop};
 pub use video::VideoError;

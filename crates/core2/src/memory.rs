@@ -7,6 +7,7 @@ use crate::input;
 use crate::isa::{self, LONGEST};
 use crate::machine::Machine;
 use crate::random::Random;
+use crate::sound::Sound;
 use crate::stop::Stop;
 use crate::video::Video;
 
@@ -239,6 +240,7 @@ impl Machine {
             SPRITES_LOST => self.sprites.lost_count,
             _ if Video::has_register(address) => self.video_unit.load(address),
             _ if input::has_register(address) => self.load_port(address),
+            _ if Sound::has_register(address) => self.sound.load(address),
             _ => unreachable!("checked"),
         }
     }
@@ -254,6 +256,9 @@ impl Machine {
             _ => {
                 if input::has_register(address) {
                     return Err(Stop::ReadOnly(address));
+                }
+                if Sound::has_register(address) {
+                    return self.check_sound(address, value);
                 }
                 return match Video::accepts(address, value) {
                     Some(true) => Ok(()),
@@ -275,6 +280,7 @@ impl Machine {
             SEED => self.random = Random::new(value),
             LOG => self.log.push(value as u8),
             _ if Video::has_register(address) => self.video_unit.store(address, value),
+            _ if Sound::has_register(address) => self.store_sound(address, value),
             _ => unreachable!("checked"),
         }
     }
@@ -295,7 +301,7 @@ fn second_word(address: u32) -> Result<u32, Stop> {
 fn check_load(address: u32) -> Result<(), Stop> {
     match address {
         LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST => Ok(()),
-        _ if Video::has_register(address) || input::has_register(address) => Ok(()),
+        _ if Video::has_register(address) || input::has_register(address) || Sound::has_register(address) => Ok(()),
         SEED | LOG | COPY | COPY_HIGH => Err(Stop::WriteOnly(address)),
         _ => Err(Stop::Unmapped(address)),
     }

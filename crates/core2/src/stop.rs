@@ -3,6 +3,7 @@
 use crate::copier::CopyError;
 use crate::isa::{self, DecodeError, LONGEST};
 use crate::machine::Cpu;
+use crate::sound::SoundError;
 use crate::sprite::SpriteError;
 use crate::video::VideoError;
 use core::fmt;
@@ -50,6 +51,7 @@ pub enum Stop {
     HalfOfCopy,
     Copy(CopyError),
     Video(VideoError),
+    Sound(SoundError),
 }
 
 impl From<DecodeError> for Stop {
@@ -108,6 +110,7 @@ impl fmt::Display for Stop {
             Stop::HalfOfCopy => write!(f, "wrote half of `COPY`; use `stp`, which starts the copy"),
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
             Stop::Video(error) => write!(f, "cannot draw {error}"),
+            Stop::Sound(error) => write!(f, "cannot play {error}"),
         }
     }
 }
@@ -173,6 +176,39 @@ impl fmt::Display for SpriteError {
             }
             SpriteError::Range { address, size } => {
                 write!(f, "its pixels at ${address:06X} (${size:X} bytes) are not all in video RAM")
+            }
+        }
+    }
+}
+
+impl fmt::Display for SoundError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            SoundError::Instrument { channel, address } => write!(
+                f,
+                "synth channel {channel}: its instrument at ${address:06X} is not all in ROM or work RAM, or that address is odd"
+            ),
+            SoundError::Field { channel, operator: 0, field, value, most } => {
+                write!(f, "synth channel {channel}: its instrument's {field} is {value}, but the most is {most}")
+            }
+            SoundError::Field { channel, operator, field, value, most } => {
+                write!(f, "synth channel {channel}: {field} of operator {operator} is {value}, but the most is {most}")
+            }
+            SoundError::Wave { channel, address } => {
+                write!(f, "synth channel {channel}: its custom wave at ${address:06X} is not all in ROM or work RAM")
+            }
+            SoundError::Range { channel, address, size } => write!(
+                f,
+                "sample channel {channel}: its samples at ${address:06X} (${size:X} bytes) are not all in ROM or work RAM"
+            ),
+            SoundError::Odd { channel, address } => {
+                write!(
+                    f,
+                    "sample channel {channel}: its samples are 2 bytes, but start at the odd address ${address:06X}"
+                )
+            }
+            SoundError::Loop { channel, point, length } => {
+                write!(f, "sample channel {channel}: it loops to sample {point}, but has only {length}")
             }
         }
     }

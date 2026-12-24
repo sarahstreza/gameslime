@@ -183,12 +183,9 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The same for Game Slime 2, which has no sound yet.
+/// The same for Game Slime 2.
 fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     let path = options.path;
-    if options.wav.is_some() {
-        return Err("`--wav` does not work with Game Slime 2 cartridges yet\n  fix: leave it out".into());
-    }
     let cart = slime_core2::Cart::load(rom).map_err(|error| format!("{path}: {error}"))?;
     let mut machine = slime_core2::Machine::new(cart);
     if let Some(path) = options.save_in {
@@ -196,13 +193,22 @@ fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     }
     machine.set_pad(0, Some(Pad::default()));
     let script = read_script(options, machine.cart.sticks)?;
+    let mut sound = Vec::new();
     let result = (0..options.frames).try_for_each(|frame| {
         script.changes(frame).for_each(|(port, pad)| machine.set_pad(port, Some(pad)));
-        machine.run_frames(1)
+        let result = machine.run_frames(1);
+        let new = machine.take_samples();
+        if options.wav.is_some() {
+            sound.extend(new);
+        }
+        result
     });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
         write_png(path, machine.picture(), [slime_core2::video::WIDTH, slime_core2::video::HEIGHT])?;
+    }
+    if let Some(path) = options.wav {
+        write_wav(path, &sound)?;
     }
     if let Some(path) = options.save_out {
         std::fs::write(path, machine.save()).map_err(|error| format!("{path}: {error}"))?;

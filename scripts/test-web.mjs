@@ -357,7 +357,7 @@ test("a cartridge for Game Slime 2 runs on that console", async () => {
   for (let frame = 0; frame < 200; frame++) {
     game.setPad({ held: BUTTONS.a, left: [1, 0] }); // it uses neither
     game.runFrame();
-    assert.equal(game.samples.length, 0);
+    assert.equal(game.samples.length, 800 * 2);
   }
   const pixel = (x, y) => [...game.picture.subarray((y * 320 + x) * 4, (y * 320 + x) * 4 + 4)];
   const row = (y) => Array.from({ length: 320 }, (_, x) => pixel(x, y));

@@ -1,6 +1,6 @@
 # Game Slime 2 programs
 
-Game Slime 2 has everything but its sound, its 3D unit and its link port so far. Build and run a program with:
+Game Slime 2 has everything but its 3D unit and its link port so far. Build and run a program with:
 
 ```sh
 cargo run --release -p slime-cli -- asm games/2/islands.asm
