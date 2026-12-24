@@ -162,7 +162,7 @@ fn errors_say_what_to_do() {
     for (source, expected) in [
         (
             ".asset a, music",
-            "1: there is no asset type `music` / use one of: tiles sprites indexed direct palette tilemap pcm data",
+            "1: there is no asset type `music` / use one of: tiles sprites indexed direct palette tilemap mesh pcm data",
         ),
         (
             ".asset a, indexed, file=\"a.png\"",
@@ -278,4 +278,165 @@ fn sounds_keep_their_format() {
         "{}",
         error(&format!("{file}, loop=3"), &files)
     );
+}
+
+#[test]
+fn textures_have_smaller_copies() {
+    // The right half is clear, except for one pixel. A quarter that is mostly clear is clear.
+    let (r, b, c) = (RED, BLUE, CLEAR);
+    #[rustfmt::skip]
+    let pixels = [
+        r, b, r, c,
+        b, r, c, c,
+        r, r, c, r,
+        r, r, r, c,
+    ];
+    let files = [("a.png", png(4, &pixels)), ("b.png", png(8, &[RED; 16])), ("c.png", png(3, &[RED; 9]))];
+    // Half red and half blue is (128, 0, 128), or 16 of 31 in each.
+    let purple = 0x8000 | 16 << 10 | 16;
+    let bytes = asset(".asset pic, direct, file=\"a.png\", levels=2", &files, "pic", 42);
+    assert_eq!(bytes[..8], words(&[0x801F, 0xFC00, 0x801F, 0]));
+    // Three of the last four are not clear. Their mean is (2 × 255 + 128) ÷ 3 = 213 red, and 43 blue.
+    assert_eq!(bytes[32..], words(&[purple, 0, 0x801F, 0x801F, 0x8000 | 5 << 10 | 26]));
+    // An indexed one has the nearest color of its palette, of which blue comes first.
+    let source = ".asset colors, palette\n.word 0, rgb(0, 0, 255), rgb(255, 0, 0)\n.endasset\n\
+                  .asset pic, indexed, file=\"a.png\", palette=colors, base=8, levels=1";
+    assert_eq!(asset(source, &files, "pic", 20)[16..], [9, 0, 10, 10]);
+    // One side can be shorter: 8 × 2, 4 × 1, 2 × 1 and 1 × 1.
+    let source = ".asset pic, direct, file=\"b.png\", levels=3\nx: .word count(pic), levels(pic), height(pic)";
+    assert_eq!(asset(source, &files, "pic", 46), words(&[0x801F; 23]));
+    assert_eq!(build(source, &files).rom[FRAGMENT2..][..6], words(&[23, 3, 2]));
+    for (options, message) in [
+        (
+            "\"b.png\", levels=4",
+            "a picture of 8x2 pixels has 3 smaller copies, but `levels` is 4 / use `levels=3` or less",
+        ),
+        ("\"c.png\", levels=1", "a picture of 3x3 pixels cannot have `levels=` / make each side 8, 16"),
+    ] {
+        let found = error(&format!(".asset pic, direct, file={options}"), &files);
+        assert!(found.contains(message), "{found}");
+    }
+}
+
+/// A square that faces the viewer, whose last corner is red, and a triangle behind it.
+const MODEL: &str = "# made by hand
+mtllib none.mtl
+o body
+v -1 1 0
+v 1 1 0
+v 1 -1 0
+v -1 -1 0 1 0 0
+vt 0 1
+vt 1 1
+vt 1 0
+vt 0 0
+vn 0 0 1
+s off
+usemtl skin
+f 1/1/1 4/4/1 3/3/1 2/2/1
+o tail
+v 0 0 -2
+v 0 0.5 -2
+v 0.5 0 -2
+usemtl glass
+f -3 -1 -2
+";
+
+#[test]
+fn meshes_come_from_obj_files() {
+    let files = [("a.obj", MODEL.as_bytes().to_vec())];
+    let source = "skin = 3\nglass = 1\n.asset a, mesh, file=\"a.obj\"";
+    // 7 corners and 3 triangles.
+    let bytes = asset(source, &files, "a", 16 + 7 * 16 + 3 * 8);
+    assert_eq!(bytes[..8], words(&[7, 3, 1, 0]));
+    let number = |at: usize| f32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+    let (scale, radius) = (number(8), number(12));
+    assert!((scale * 32_767.0 - 2.0).abs() < 1e-5);
+    // The farthest corner is 2.06 from the middle.
+    assert!((radius - 4.25f32.sqrt()).abs() < 1e-3);
+    let corner = |number: usize| {
+        let bytes = &bytes[16 + number * 16..][..16];
+        let word = |at: usize| i16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        let place = [0, 2, 4].map(|at| f64::from(word(at)) * f64::from(scale));
+        let place = place.map(|x| (x * 1000.0).round() / 1000.0);
+        (place, [6, 7, 8].map(|at| bytes[at] as i8), bytes[9], [word(10), word(12)], word(14) as u16)
+    };
+    // In the order that the faces use them. z turns around, and so does v.
+    let white = 0xFFFF;
+    assert_eq!(corner(0), ([-1.0, 1.0, 0.0], [0, 0, -127], 0, [0, 0], white));
+    assert_eq!(corner(1), ([-1.0, -1.0, 0.0], [0, 0, -127], 0, [0, 4096], 0x801F));
+    assert_eq!(corner(2), ([1.0, -1.0, 0.0], [0, 0, -127], 0, [4096, 4096], white));
+    assert_eq!(corner(3), ([1.0, 1.0, 0.0], [0, 0, -127], 0, [4096, 0], white));
+    // Without normals, the triangle gives its own. Negative numbers count from the end.
+    assert_eq!(corner(4), ([0.0, 0.0, 2.0], [0, 0, -127], 0, [0, 0], white));
+    assert_eq!(corner(5).0, [0.5, 0.0, 2.0]);
+    // Counterclockwise faces become clockwise triangles, with the numbers of their materials.
+    assert_eq!(bytes[16 + 7 * 16..], words(&[0, 2, 1, 3, 0, 3, 2, 3, 4, 6, 5, 1]));
+
+    // With parts, the names are the parts.
+    let source = format!("{source}, parts=1, radius=2.5\nbody = 0\ntail = 2");
+    let bytes = asset(&source, &files, "a", 16 + 7 * 16 + 3 * 8);
+    assert_eq!(bytes[4..6], words(&[3]));
+    assert_eq!(bytes[12..16], 2.5f32.to_le_bytes());
+    let part = |number: usize| bytes[16 + number * 16 + 9];
+    assert_eq!([0, 1, 2, 3, 4, 5, 6].map(part), [0, 0, 0, 0, 2, 2, 2]);
+}
+
+#[test]
+fn errors_in_models_say_what_to_do() {
+    let model = |text: &str| [("a.obj", text.as_bytes().to_vec())];
+    let good = model(MODEL);
+    let read = |text: &str| error(".asset a, mesh, file=\"a.obj\"", &model(text));
+    for (found, expected) in [
+        (error(".asset a, mesh", &[]), "1: a `mesh` asset needs a model / add `file=` and the name of an OBJ file"),
+        (
+            error("glass = 1\n.asset a, mesh, file=\"a.obj\"", &good),
+            "2: the model has a material `skin`, but no constant has that name / \
+             write `skin = 0`, with the number of the material",
+        ),
+        (
+            error("skin = 0\nglass = 1\nbody = 0\n.asset a, mesh, file=\"a.obj\", parts=1", &good),
+            "4: the model has a part `tail`, but no constant has that name / write `tail = 0`, with the number of the part",
+        ),
+        (
+            error("skin = 0\nglass = 1\nbody = 0\ntail = 16\n.asset a, mesh, file=\"a.obj\", parts=1", &good),
+            "5: the part `tail` is 16 / use 0 to 15",
+        ),
+        (
+            error(".asset a, mesh, file=\"a.obj\", radius=1.0", &good),
+            "1: the assembler works out the radius of a mesh with one part / remove `radius=`",
+        ),
+        (
+            error(
+                "a = 0\nb = 1\n.asset m, mesh, file=\"a.obj\", parts=1",
+                &model("o a\nv 1 0 0\nv 0 1 0\no b\nv 0 0 1\nf 1 2 3"),
+            ),
+            "3: a face between two parts of the model has no normals / \
+             export the model with its normals; they cannot be worked out while the parts are apart",
+        ),
+        (read("v 1 2 3"), "1: the model has no faces / export it as OBJ, with its faces"),
+        (read("\nv 1 x 3"), "1: line 2 of the model: `v 1 x 3` needs 3 numbers / export the model again"),
+        (
+            read("v 1 2 3\nf 1 2 3"),
+            "1: line 2 of the model: a face uses position `2`, but 1 of them come before it / export the model again",
+        ),
+        (
+            read("v 1 2 3\nf 1 1"),
+            "1: line 2 of the model: a face needs 3 corners / remove it, and export the model again",
+        ),
+        (read("v 1 2 3\nf // 1 1"), "1: line 2 of the model: `//` is not a corner / export the model again"),
+        (read("v 0 0 0\nf 1 1 1"), "1: every corner of the model is at the same place / give the model a size"),
+        (
+            read("v 1 0 0\nvt 9 0\nf 1/1 1/1 1/1"),
+            "1: the model repeats its texture up to place 9 / \
+             keep places in the texture between -8 and 8, by moving them or cutting large faces",
+        ),
+        (
+            read("v 1 0 0\nusemtl Material.001\nf 1 1 1"),
+            "1: the model has a material `Material.001`, which cannot be the name of a constant / \
+             rename it in the model, with only letters, digits and `_`",
+        ),
+    ] {
+        assert_eq!(found, expected);
+    }
 }

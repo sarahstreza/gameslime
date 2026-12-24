@@ -9,6 +9,7 @@ use crate::eval::{Number, Place, Progress};
 use crate::expr::{Cursor, Expr};
 use crate::instruction::{self, Instruction};
 use crate::lexer::{Token, to_text, visible_name};
+use crate::mesh::Model;
 use crate::reserved;
 use crate::source::{Line, Read, Source, relative_to, split_label};
 use std::cell::RefCell;
@@ -89,6 +90,7 @@ pub enum Contents {
     },
     Picture(Picture<[u8; 4]>),
     Sound(Sound),
+    Model(Box<Model>),
     File(Vec<u8>),
 }
 
@@ -448,6 +450,15 @@ impl<'a> Program<'a> {
         if kind == Type::Direct && file.is_none() {
             return problem("a `direct` asset needs a picture", "add `file=` and the name of a PNG");
         }
+        if kind == Type::Mesh && file.is_none() {
+            return problem("a `mesh` asset needs a model", "add `file=` and the name of an OBJ file");
+        }
+        if kind == Type::Mesh && options.contains_key("radius") && !options.contains_key("parts") {
+            return problem("the assembler works out the radius of a mesh with one part", "remove `radius=`");
+        }
+        if options.contains_key("levels") && file.is_none() {
+            return problem("text art has no smaller copies", "use a PNG, or remove `levels=`");
+        }
         if self.console == Console::Two && kind.is_picture() && file.is_some() && palette.is_none() {
             return problem(
                 "a PNG needs a palette to look its colors up in",
@@ -487,6 +498,7 @@ impl<'a> Program<'a> {
                         Contents::Picture(asset::read_png(&bytes)?)
                     }
                     Type::Pcm => Contents::Sound(asset::read_wav(&bytes, self.console)?),
+                    Type::Mesh => Contents::Model(Box::new(Model::read(&bytes)?)),
                     _ => Contents::File(bytes),
                 }
             }
@@ -660,6 +672,7 @@ impl<'a> Program<'a> {
             },
             _ => [1, 1],
         };
+        let levels = option("levels", 0, 8)?.unwrap_or(0) as u16;
         let length = match &asset.contents {
             Contents::Data(parts) => {
                 let mut length = 0usize;
@@ -675,8 +688,28 @@ impl<'a> Program<'a> {
                 Console::One => picture.pixels.len() * 4,
                 Console::Two => asset::colors16(picture)?.len(),
             },
-            Contents::Picture(picture) if asset.kind == Type::Direct => picture.pixels.len() * 2,
+            Contents::Picture(picture) if whole => {
+                let [width, height] = [picture.width, picture.height()];
+                if levels > 0 && !(width.is_power_of_two() && height.is_power_of_two()) {
+                    return problem(
+                        format!("a picture of {width}x{height} pixels cannot have `levels=`"),
+                        "make each side 8, 16, 32, 64, 128 or 256 pixels, as the 3D unit needs it",
+                    );
+                }
+                let most = width.max(height).ilog2();
+                if u32::from(levels) > most {
+                    return problem(
+                        format!(
+                            "a picture of {width}x{height} pixels has {most} smaller copies, but `levels` is {levels}"
+                        ),
+                        format!("use `levels={most}` or less"),
+                    );
+                }
+                let pixels: usize = (0..=levels).map(|level| (width >> level).max(1) * (height >> level).max(1)).sum();
+                pixels * if asset.kind == Type::Direct { 2 } else { 1 }
+            }
             Contents::Picture(picture) => picture.check_size(image).map(|()| picture.pixels.len())?,
+            Contents::Model(model) => model.size(),
             Contents::Sound(Sound { samples: bytes, .. }) | Contents::File(bytes) => bytes.len(),
         };
         if length == 0 {
@@ -693,7 +726,7 @@ impl<'a> Program<'a> {
             Type::Tilemap if self.console == Console::One => 2,
             Type::Tilemap => 4,
             Type::Pcm => asset::sample_size(format),
-            Type::Data | Type::Indexed => 1,
+            Type::Data | Type::Indexed | Type::Mesh => 1,
         };
         if !length.is_multiple_of(element) {
             return problem(
@@ -736,6 +769,7 @@ impl<'a> Program<'a> {
             format,
             width: width as u16,
             height: height as u16,
+            levels,
         })
     }
 

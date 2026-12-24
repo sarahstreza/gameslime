@@ -17,6 +17,7 @@ pub enum Type {
     // Only on Game Slime 2.
     Indexed,
     Direct,
+    Mesh,
 }
 
 impl Type {
@@ -25,7 +26,7 @@ impl Type {
         use Type::*;
         match console {
             Console::One => &[Tiles, Sprites, Palette, Tilemap, Pcm, Data],
-            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Pcm, Data],
+            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Mesh, Pcm, Data],
         }
     }
 
@@ -39,15 +40,19 @@ impl Type {
             Type::Data => "data",
             Type::Indexed => "indexed",
             Type::Direct => "direct",
+            Type::Mesh => "mesh",
         }
     }
 
     pub fn options(self, console: Console) -> &'static [&'static str] {
         match self {
             Type::Sprites if console == Console::Two => &["width", "height", "file", "palette", "base"],
-            Type::Tiles | Type::Indexed => &["file", "palette", "base"],
+            Type::Tiles => &["file", "palette", "base"],
+            Type::Indexed => &["file", "palette", "base", "levels"],
+            Type::Direct => &["file", "levels"],
+            Type::Mesh => &["file", "parts", "radius"],
             Type::Sprites => &["size", "file", "palette", "base"],
-            Type::Palette | Type::Data | Type::Direct => &["file"],
+            Type::Palette | Type::Data => &["file"],
             Type::Tilemap => &["width", "height"],
             Type::Pcm if console == Console::Two => &["file", "rate", "loop", "format"],
             Type::Pcm => &["file", "rate", "loop"],
@@ -76,6 +81,8 @@ pub struct Info {
     pub format: u16,
     pub width: u16,
     pub height: u16,
+    /// Smaller copies after a picture, for the 3D unit.
+    pub levels: u16,
 }
 
 impl Info {
@@ -137,6 +144,35 @@ impl<P: Copy> Picture<P> {
     }
 }
 
+/// A picture and copies of it, each half as large as the last. A pixel is the mean of the four that it
+/// stands for. It is transparent if more than half of them are.
+pub fn shrink(picture: &Picture<[u8; 4]>, levels: u16) -> Vec<Picture<[u8; 4]>> {
+    let mut all = vec![picture.clone()];
+    for _ in 0..levels {
+        let last = all.last().expect("the first is there");
+        // A side of one pixel stays.
+        let (width, height) = ((last.width / 2).max(1), (last.height() / 2).max(1));
+        let step = [last.width / width, last.height() / height];
+        let pixels = (0..width * height).map(|at| {
+            let (x, y) = (at % width * step[0], at / width * step[1]);
+            let from = [(0, 0), (1, 0), (0, 1), (1, 1)];
+            let from = from.map(|(a, b)| last.pixels[(y + b * (step[1] - 1)) * last.width + x + a * (step[0] - 1)]);
+            let solid: Vec<_> = from.into_iter().filter(|pixel| pixel[3] == 255).collect();
+            if solid.len() < 2 {
+                return [0; 4];
+            }
+            let mean = |channel: usize| {
+                let sum: usize = solid.iter().map(|pixel| usize::from(pixel[channel])).sum();
+                ((sum + solid.len() / 2) / solid.len()) as u8
+            };
+            [mean(0), mean(1), mean(2), 255]
+        });
+        let pixels = pixels.collect();
+        all.push(Picture { width, pixels });
+    }
+    all
+}
+
 /// Read a PNG as red, green, blue and alpha.
 pub fn read_png(bytes: &[u8]) -> Result<Picture<[u8; 4]>> {
     let bad = |reason: String| {
@@ -183,6 +219,18 @@ fn check_opaque(picture: &Picture<[u8; 4]>, at: usize) -> Result<()> {
     )
 }
 
+/// Turn colors into the palette indexes with the nearest ones.
+pub fn nearest_colors(picture: &Picture<[u8; 4]>, palette: &[(u8, [u8; 3])]) -> Vec<u8> {
+    let nearest = |pixel: &[u8; 4]| palette.iter().min_by_key(|(_, color)| distance(pixel, color));
+    let index = |pixel| nearest(pixel).filter(|_| pixel[3] != 0).map_or(0, |(index, _)| *index);
+    picture.pixels.iter().map(index).collect()
+}
+
+/// How different two colors are.
+fn distance(a: &[u8; 4], b: &[u8; 3]) -> u32 {
+    a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum()
+}
+
 /// Turn colors into palette indexes. `palette` pairs each usable index with its color, lowest first.
 pub fn match_colors(picture: &Picture<[u8; 4]>, palette: &[(u8, [u8; 3])]) -> Result<Picture<u8>> {
     let mut pixels = Vec::with_capacity(picture.pixels.len());
@@ -196,12 +244,9 @@ pub fn match_colors(picture: &Picture<[u8; 4]>, palette: &[(u8, [u8; 3])]) -> Re
             pixels.push(*index);
             continue;
         }
-        let distance = |color: &[u8; 3]| -> u32 {
-            [r, g, b].iter().zip(color).map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum()
-        };
         let place = format!("the pixel at x={}, y={}", at % picture.width, at / picture.width);
         let message = format!("{place} is #{r:02X}{g:02X}{b:02X}, which is not in the palette");
-        let fix = match palette.iter().min_by_key(|(_, color)| distance(color)) {
+        let fix = match palette.iter().min_by_key(|(_, color)| distance(&[r, g, b, alpha], color)) {
             Some((index, [r, g, b])) => format!("the nearest color is #{r:02X}{g:02X}{b:02X}, index {index}"),
             None => "the palette has no color that a visible pixel can use".into(),
         };

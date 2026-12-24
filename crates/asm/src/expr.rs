@@ -20,7 +20,7 @@ pub enum Expr {
 
 /// Functions whose argument must be a name. The last is only on Game Slime 2, so an error that lists
 /// them leaves it out, as it does `rgb`.
-const ABOUT: [&str; 9] = ["sizeof", "bank", "faraddr", "count", "rate", "loop", "width", "height", "format"];
+const ABOUT: [&str; 10] = ["sizeof", "bank", "faraddr", "count", "rate", "loop", "width", "height", "format", "levels"];
 /// Functions that name a place in memory. They only work in `to=` and `from=`.
 pub const PLACES: [&str; 6] = ["ram", "video", "audio", "save", "tile", "color"];
 

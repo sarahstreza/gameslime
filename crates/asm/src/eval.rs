@@ -261,10 +261,15 @@ impl Program<'_> {
                         "`format( )` is only on Game Slime 2",
                         "remove it: every sound is 8-bit and mono on this console",
                     ),
+                    ("levels", _) if !two => {
+                        problem("`levels( )` is only on Game Slime 2", "remove it: this console has no 3D unit")
+                    }
                     ("width", Tilemap | Indexed | Direct) => Ok(info.width.into()),
                     ("width", Sprites) if two => Ok(info.width.into()),
                     ("height", Tilemap | Indexed | Direct) => Ok(info.height.into()),
                     ("height", Sprites) if two => Ok(info.height.into()),
+                    ("levels", Indexed | Direct) => Ok(info.levels.into()),
+                    ("levels", _) => wrong("an `indexed` or `direct` asset"),
                     ("rate" | "loop" | "format", _) => wrong("a `pcm` asset"),
                     _ if two => wrong("a `sprites`, `tilemap`, `indexed` or `direct` asset"),
                     _ => wrong("a `tilemap` asset"),

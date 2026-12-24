@@ -573,7 +573,7 @@ It is scaled, then turned, then moved. Part 0 stands in the world. The others mo
 
 ### Meshes
 
-A mesh starts with a header of `MESH_SIZE` (16) bytes. Its corners follow, and then its triangles.
+A mesh starts with a header of `MESH_SIZE` (16) bytes. Its corners follow, and then its triangles. The assembler [makes them from OBJ files](ASM.md#models), which 3D programs write.
 
 | Offset | Size | Name | Meaning |
 |---|---|---|---|

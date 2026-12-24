@@ -10,6 +10,7 @@ use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::lexer::visible_name;
 use crate::map::Map;
+use crate::mesh::Model;
 use crate::program::{Asset, Code, Contents, Data, Part, Program, What};
 use slime_core::cart::BANK_SIZE;
 use slime_core::isa::{self, Half, Tail};
@@ -462,13 +463,54 @@ impl Program<'_> {
                 Console::One => asset::colors(picture),
                 Console::Two => asset::colors16(picture),
             },
-            Contents::Picture(picture) if asset.kind == Type::Direct => asset::direct(picture),
+            Contents::Picture(picture) if asset.kind == Type::Direct => {
+                let all = asset::shrink(picture, self.asset_info(self.asset_index(&asset.name)?)?.levels);
+                Ok(all.iter().map(asset::direct).collect::<Result<Vec<_>>>()?.concat())
+            }
+            Contents::Picture(picture) if asset.kind == Type::Indexed => {
+                let palette = self.usable_colors(asset)?;
+                let mut bytes = asset::match_colors(&asset::round(picture), &palette)?.pixels;
+                // The smaller copies have colors in between, which the palette need not have.
+                let all = asset::shrink(picture, self.asset_info(self.asset_index(&asset.name)?)?.levels);
+                bytes.extend(all[1..].iter().flat_map(|copy| asset::nearest_colors(copy, &palette)));
+                Ok(bytes)
+            }
             Contents::Picture(picture) if self.console == Console::Two => {
                 Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(image))
             }
             Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(image)),
+            Contents::Model(model) => self.mesh_bytes(asset, model),
             Contents::Sound(Sound { samples: bytes, .. }) | Contents::File(bytes) => Ok(bytes.clone()),
         }
+    }
+
+    /// The numbers of materials and parts are constants with the names that the model gives them.
+    fn mesh_bytes(&self, asset: &Asset, model: &Model) -> Result<Vec<u8>> {
+        let number = |name: &String, what: &str, limit: i64| -> Result<i64> {
+            let fix = format!("write `{name} = 0`, with the number of the {what}");
+            let good = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+            if !good || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return problem(
+                    format!("the model has a {what} `{name}`, which cannot be the name of a constant"),
+                    "rename it in the model, with only letters, digits and `_`",
+                );
+            }
+            if !matches!(self.symbols.get(name).map(|symbol| &symbol.what), Some(What::Constant(_))) {
+                return problem(format!("the model has a {what} `{name}`, but no constant has that name"), fix);
+            }
+            self.eval_within(&Expr::Name(name.clone()), Place::Constant, &format!("the {what} `{name}`"), 0, limit)
+        };
+        let materials = model.materials.iter().map(|name| Ok(number(name, "material", 0xFFFF)? as u16));
+        let several = match asset.options.get("parts") {
+            Some(parts) => self.eval_within(parts, Place::Size, "`parts`", 0, 1)? == 1,
+            None => false,
+        };
+        let parts = model.parts.iter().filter(|_| several).map(|name| Ok(number(name, "part", 15)? as u8));
+        let radius = match asset.options.get("radius") {
+            Some(radius) => self.eval_float(radius, Place::Size)?,
+            None => 0.0,
+        };
+        model.mesh(&materials.collect::<Result<Vec<_>>>()?, &parts.collect::<Result<Vec<_>>>()?, radius)
     }
 
     /// The palette indexes a visible pixel can have, and their colors.

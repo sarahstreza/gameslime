@@ -114,10 +114,11 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 |---|---|---|---|
 | `tiles` | None | PNG or `.art`, cut into 8×8 tiles | A tile, 64 bytes |
 | `sprites` | `width=`, `height=` in pixels, 1–256; required | PNG or `.art`, cut into images of that size | An image, a byte for each pixel |
-| `indexed` | None | PNG or `.art`, for a layer of `MODE_INDEXED` | A pixel, 1 byte |
-| `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
+| `indexed` | `levels=`, 0–8, for a PNG | PNG or `.art`, for `MODE_INDEXED` | A pixel, 1 byte |
+| `direct` | `levels=`, 0–8 | PNG, for `MODE_DIRECT` | A pixel, 2 bytes |
 | `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
 | `tilemap` | `width=`, `height=` in tiles; required | Data, one `.long` per [entry](SPEC.md#layers) | An entry, 4 bytes |
+| `mesh` | `parts=1`, `radius=` | [OBJ file](#models) | A byte |
 | `pcm` | `rate=` in Hz, required for data; `format=` for data, a sum of `FORMAT_16` and `FORMAT_STEREO`; `loop=` a sample number or `none` | WAV or data | A sample, with both sides of a stereo one |
 | `data` | None | Any file, byte for byte, or data | A byte |
 
@@ -163,6 +164,41 @@ load_sky:
 - **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
 - **`palette=name`** is required for `tiles`, `sprites` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
 - `base=n` counts the palette's colors from index n in place of 0. Load it there too.
+
+### Textures
+
+`levels=n` puts n smaller copies after an `indexed` or `direct` picture, as a [texture](SPEC.md#textures) of the 3D unit can have. Each pixel of a copy is the mean of the four that it stands for, or clear if most of them are. In an `indexed` picture it is the nearest color of the palette.
+
+- Both sides of the picture must be powers of 2. A picture of 64 × 64 has up to 6 copies.
+- `levels(name)` is the number of copies, for `MATERIAL_LEVELS`. `count(name)` includes their pixels, so `copy_asset` copies all.
+
+### Models
+
+A `mesh` asset is a [mesh](SPEC.md#meshes) for the 3D unit. It comes from an OBJ file, which Blender and most other 3D programs can write:
+
+```asm
+SHIP_HULL = 0                         ; the materials that the model names
+SHIP_GLASS = 1
+
+        .asset ship, mesh, file="ship.obj"
+        .asset ship_paint, direct, file="paint.png", levels=6
+
+        .var materials, 2 * MATERIAL_SIZE
+
+copy_paint:
+        copy_asset ship_paint, to=VIDEO
+        mov  r0, #levels(ship_paint)
+        stw  [materials + MATERIAL_LEVELS], r0
+        ret
+```
+
+- **Materials:** each name after `usemtl` must be a constant in the program: the number of that [material](SPEC.md#materials) in the list. Faces before the first one have material 0. The OBJ file's own `.mtl` file is not used.
+- **Directions:** in the file, x goes right, y up and z toward the viewer. The console's z goes away from the viewer, so the sign of z changes. A ship that flies along −z in the file, as Blender writes it by default, flies ahead at an angle of 0.
+- **Faces** with more than 3 corners are cut into triangles, which only works if they bulge outward everywhere. They go counterclockwise in the file, and the assembler turns them around.
+- **Normals** that are missing are the mean of the faces around a corner.
+- **Colors** of corners, which some programs add to `v` lines as three more numbers from 0 to 1, are kept.
+- **`MESH_SCALE`** is chosen so that corners are as exact as possible. The model keeps its size.
+- **With `parts=1`**, each name after `o` or `g` must be a constant too: the number of the [part](SPEC.md#places) that the corners below it belong to. Each part's corners are counted from its own joint, so model each part with its joint at 0. Faces between two parts need normals in the file. `radius=` is then how far any corner can get from part 0's joint in any pose. Without it, the unit never skips the mesh.
 
 ### Sounds
 
