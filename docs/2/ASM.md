@@ -118,6 +118,7 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
 | `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
 | `tilemap` | `width=`, `height=` in tiles; required | Data, one `.long` per [entry](SPEC.md#layers) | An entry, 4 bytes |
+| `pcm` | `rate=` in Hz, required for data; `format=` for data, a sum of `FORMAT_16` and `FORMAT_STEREO`; `loop=` a sample number or `none` | WAV or data | A sample, with both sides of a stereo one |
 | `data` | None | Any file, byte for byte, or data | A byte |
 
 - `file="name"`, `.art` and `.endasset` work as [on Game Slime](../ASM.md#assets).
@@ -162,6 +163,39 @@ load_sky:
 - **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
 - **`palette=name`** is required for `tiles`, `sprites` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
 - `base=n` counts the palette's colors from index n in place of 0. Load it there too.
+
+### Sounds
+
+A `pcm` asset is a sound for a [sample channel](SPEC.md#sample-channels). The WAV can have 8 or 16 bits, be mono or stereo, and have any rate up to 48,000 Hz. It is stored as it is. Samples play from ROM, so there is nothing to copy:
+
+```asm
+        .asset jump, pcm, file="jump.wav"
+
+        .asset hum, pcm, rate=8000, format=FORMAT_16, loop=0
+        .word 0, 12000, 0, -12000
+        .endasset
+
+play_hum:
+        mov  r0, #format(hum)
+        stw  [SAMPLE0_FORMAT], r0
+        movp p0, #hum
+        stp  [SAMPLE0_START], p0
+        movp p0, #count(hum)
+        stp  [SAMPLE0_LENGTH], p0
+        movp p0, #loop(hum)
+        stp  [SAMPLE0_LOOP], p0
+        mov  r0, #rate(hum)
+        stw  [SAMPLE0_RATE], r0
+        mov  r0, #160
+        stw  [SAMPLE0_LEFT], r0
+        stw  [SAMPLE0_RIGHT], r0
+        mov  r0, #1
+        stw  [SAMPLE0_PLAY], r0
+        ret
+```
+
+- `rate(name)`, `format(name)` and `loop(name)` are what the registers of those names need. `loop(name)` is `LOOP_NONE` for a sound that plays once.
+- Without `format=`, data is 8-bit and mono, one `.byte` for each sample.
 
 ## Macros for copies
 
@@ -266,5 +300,4 @@ The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-- Assets for sounds arrive with the sound hardware.
 - Quest files arrive with the first game that needs them. Until then including a `.yaml` file is an error.

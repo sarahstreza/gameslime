@@ -18,8 +18,9 @@ pub enum Expr {
     Binary(&'static str, Box<Expr>, Box<Expr>),
 }
 
-/// Functions whose argument must be a name.
-const ABOUT: [&str; 8] = ["sizeof", "bank", "faraddr", "count", "rate", "loop", "width", "height"];
+/// Functions whose argument must be a name. The last is only on Game Slime 2, so an error that lists
+/// them leaves it out, as it does `rgb`.
+const ABOUT: [&str; 9] = ["sizeof", "bank", "faraddr", "count", "rate", "loop", "width", "height", "format"];
 /// Functions that name a place in memory. They only work in `to=` and `from=`.
 pub const PLACES: [&str; 6] = ["ram", "video", "audio", "save", "tile", "color"];
 
@@ -140,7 +141,10 @@ impl<'a> Cursor<'a> {
                 "use it only after `to=` or `from=`",
             );
         } else {
-            return problem(format!("there is no function `{name}`"), format!("use one of: lo hi {}", ABOUT.join(" ")));
+            return problem(
+                format!("there is no function `{name}`"),
+                format!("use one of: lo hi {}", ABOUT[..8].join(" ")),
+            );
         };
         self.expect(")")?;
         Ok(result)

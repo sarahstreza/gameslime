@@ -84,7 +84,7 @@ fn the_quest_examples_make_a_quest_file() {
 
 #[test]
 fn every_example_for_game_slime_2_assembles() {
-    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40]))];
+    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40])), ("jump.wav", wav(11_025, &[128; 500]))];
     let mut count = 0;
     let mut failures = Vec::new();
     for (document, text) in DOCS2 {
