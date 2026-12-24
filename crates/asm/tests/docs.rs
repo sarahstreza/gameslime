@@ -62,7 +62,7 @@ fn the_quest_examples_make_a_quest_file() {
     let places = ["PECTIN", "BRINE", "SALT_EXCHANGE", "CURD_STATION", "WEEP", "TERRINE", "SLACK"];
     for (prefix, names) in [
         ("PLACE", &places[..]),
-        ("HULL", &["TUREEN", "TERRINE"]),
+        ("HULL", &["TUREEN", "LADLE"]),
         ("SIDE", &["CIVIL", "ACCORD", "UNSET", "BLOOM", "SKIMMER"]),
     ] {
         for (i, name) in names.iter().enumerate() {

@@ -27,6 +27,7 @@ const JOB_SLOTS: &[&str] = &["place", "system", "pay", "tons", "cargo", "ship"];
 // The most letters that fit, by where a text is shown.
 const LONG: usize = 480; // a speech, over several pages
 const NAME: usize = 20;
+const SHIP: usize = 16; // beside the gauges in flight
 const LINE: usize = 24;
 const SHORT: usize = 14;
 const CHOICE: usize = 23;
@@ -477,7 +478,7 @@ struct Ship {
 
 fn ship(writer: &mut Writer, node: Node) -> At<Ship> {
     let mut entry = Entry::new(node, "`ship`")?;
-    let name = writer.keep(entry.need("name")?, NAME, &[])?;
+    let name = writer.keep(entry.need("name")?, SHIP, &[])?;
     let hull = constant("HULL", entry.need("hull")?)?;
     let side = side(entry.take("side"), "SIDE_CIVIL")?;
     entry.finish()?;

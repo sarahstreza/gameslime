@@ -37,6 +37,8 @@ pub struct Source {
     pub errors: Vec<(usize, Error)>,
     /// Where each macro is defined.
     pub macros: HashMap<String, Location>,
+    /// A quest file has mistakes, so the names it defines are missing.
+    pub quests_missing: bool,
 }
 
 struct Expander<'a> {
@@ -47,6 +49,7 @@ struct Expander<'a> {
     files: HashSet<String>,
     /// Macros used so far, to tell their local labels apart.
     uses: usize,
+    quests_missing: bool,
 }
 
 pub fn expand(path: &str, read: Read) -> Source {
@@ -57,12 +60,13 @@ pub fn expand(path: &str, read: Read) -> Source {
         macros: HashMap::new(),
         files: HashSet::new(),
         uses: 0,
+        quests_missing: false,
     };
     if let Err(problem) = expander.file(path) {
         expander.error(&Location { file: path.into(), line: 1 }, None, problem);
     }
     let macros = expander.macros.into_iter().map(|(name, m)| (name, m.at)).collect();
-    Source { lines: expander.lines, errors: expander.errors, macros }
+    Source { lines: expander.lines, errors: expander.errors, macros, quests_missing: expander.quests_missing }
 }
 
 /// A path written in `file`, seen from where the assembler runs.
@@ -174,7 +178,10 @@ impl Expander<'_> {
                     self.line(at(line), None, tokens, &[]);
                 }
             }
-            Err(errors) => errors.into_iter().for_each(|(line, problem)| self.error(&at(line), None, problem)),
+            Err(errors) => {
+                self.quests_missing = true;
+                errors.into_iter().for_each(|(line, problem)| self.error(&at(line), None, problem));
+            }
         }
     }
 

@@ -43,7 +43,12 @@ pub struct Output {
 
 /// Assemble the program that starts in the file `path`, using `read` for every file.
 pub fn assemble(path: &str, read: Read) -> Result<Output, Vec<Error>> {
-    let mut program = Program::collect(source::expand(path, read), read);
+    let source = source::expand(path, read);
+    if source.quests_missing {
+        // Every use of its names would be an error too, and hide the ones that matter.
+        return Err(source.errors.into_iter().map(|(_, error)| error).collect());
+    }
+    let mut program = Program::collect(source, read);
     program.lay_out();
     let (rom, map) = program.write();
     let mut errors = program.errors.into_inner();

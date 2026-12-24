@@ -168,3 +168,13 @@ fn a_mistake_is_reported_on_its_line_with_a_fix() {
         assert_eq!(short, [expected]);
     }
 }
+
+#[test]
+fn a_mistake_does_not_make_every_use_of_the_file_an_error() {
+    let source = format!(
+        ".title \"Test\"\n.id \"test\"\n.reset start\n{NAMES}start: mov r0, #QUEST_BARS\n.include \"quests.yaml\"\n"
+    );
+    let file = format!("{}{RADIO}", SMALL.replacen("tons: 4", "tons: lots", 1));
+    let Err(errors) = build_with(&source, &[("quests.yaml", file.into_bytes())]) else { panic!("no error") };
+    assert_eq!(errors.len(), 1, "{errors:?}");
+}

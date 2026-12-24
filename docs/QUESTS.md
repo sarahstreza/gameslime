@@ -117,7 +117,7 @@ jobs:
     kind: escort
     from: marmalade
     title: The shy barge
-    ship: {name: Slow Pour, hull: terrine}
+    ship: {name: Slow Pour, hull: ladle}
     foes: {count: 2, side: skimmers}
     pay: 900
     offer: My barge, the {ship}, is leaving {place}, and she is being watched. See her off safely?
@@ -132,7 +132,7 @@ jobs:
 | `title` | 24 | Shown in the list of jobs |
 | `to` | | Where it goes: one place, or a list to choose from. Every kind but `escort` |
 | `tons`, `cargo` | 20 | How much is carried, 1 to 90, and what. `delivery`, `passengers` and `smuggling` |
-| `ship` | 20 | Its `name`, `hull` and `side`. `bounty` and `escort`. Without `side`, it is independent |
+| `ship` | 16 | Its `name`, `hull` and `side`. `bounty` and `escort`. Without `side`, it is independent |
 | `foes` | | Ships that attack: a `count` of 1 to 5 and their `side`. Needed for `escort`, optional for `bounty`, where they fly with the target |
 | `pay` | | Credits, up to 60,000 |
 | `pay-per-jump` | | Credits added for each jump there. Optional |
