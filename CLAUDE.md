@@ -7,7 +7,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 ## Where the truth is
 
 - `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
-- `docs/2/SPEC.md`: Game Slime 2, a second console. It is a draft with open questions, and nothing in it is built.
+- `docs/2/SPEC.md`: Game Slime 2, a second console. It is reviewed, and nothing in it is built yet.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in `crates/core/src/isa.rs` drives the CPU and the tables in `docs/ISA.md`. After changing it, run `cargo run -p slime-docgen`.
 

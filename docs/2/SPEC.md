@@ -1,20 +1,20 @@
 # Game Slime 2 hardware spec
 
-Status: **draft for review**. Nothing here is built. Where a choice is still open, the text states the default and points to its [question](#open-questions).
+Status: **reviewed**. Nothing here is built yet; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
 **The rules carry over:**
 
 - One way to do each thing, uniform records, no hidden state.
-- The same cartridge, inputs and save give the same pictures and sound everywhere, using integer math only.
+- The same cartridge, inputs and save give the same pictures and sound everywhere. The core uses integer math, except in the CPU's [floating-point instructions](#floating-point).
 - Anything the spec does not define stops the machine with a report.
 
 ## At a glance
 
 | | Game Slime | Game Slime 2 |
 |---|---|---|
-| CPU | 8-bit, 9.8304 MHz | 16-bit, 24.576 MHz |
+| CPU | 8-bit, 9.8304 MHz | 16-bit with floating point, 24.576 MHz |
 | Address space | 16-bit, with ROM banks | 24-bit, flat |
 | Cartridge | 4 MB | 8 MB |
 | Work RAM | 28 KB | 512 KB |
@@ -30,23 +30,24 @@ Game Slime 2 is a second console, not a new version of the first. [Game Slime](.
 
 ## What was measured
 
-A throwaway trial of the costly parts, in integer-only Rust compiled to WASM, run in Node on one core of a 2.1 GHz Xeon server. A frame lasts 16.7 ms. Timings varied by up to about 2× between runs, so each is a range.
+A throwaway trial of the costly parts, in integer-only Rust compiled to WASM, run in Node on one core of a 2.1 GHz Xeon server. A frame lasts 16.7 ms. The server's timings varied by up to about 2× between runs, so each is a range. The phone is a OnePlus Open, in one run in Chrome's engine.
 
-| Work in one frame | Time |
-|---|---|
-| CPU: 409,600 cycles, about 210,000 instructions | 1.7–2.0 ms |
-| 2D: 4 turned full-screen layers and 512 turned, blended 32×32 sprites | 1.4–3.6 ms |
-| Sound: 12 FM channels and 8 smoothed sample channels | about 0.1 ms |
-| 3D: a scene of 1,992 triangles, transformed, lit and smoothed | 2.0–3.9 ms |
-| 3D: 2,000 triangles covering 3.3 screens, smoothed | 7.4–10.7 ms |
-| 3D: 2,000 triangles covering 5.1 screens, smoothed | 10.3–16.1 ms |
-| 3D: 2,000 triangles covering 10 screens, smoothed | 24–33 ms |
+| Work in one frame | Server | Phone |
+|---|---|---|
+| CPU: 409,600 cycles, about 210,000 instructions | 1.7–2.0 ms | 1.3 ms |
+| 2D: 4 turned full-screen layers and 512 turned, blended 32×32 sprites | 1.4–3.6 ms | 1.8 ms |
+| Sound: 12 FM channels and 8 smoothed sample channels | about 0.1 ms | 0.1 ms |
+| 3D: a scene of 1,992 triangles, transformed, lit and smoothed | 2.0–3.9 ms | – |
+| 3D: 2,000 triangles covering 1.8 screens, smoothed | 4.5–6.0 ms | 2.7 ms |
+| 3D: 2,000 triangles covering 3.3 screens, smoothed | 7.4–10.7 ms | 4.6 ms |
+| 3D: 2,000 triangles covering 5.1 screens, smoothed | 10.3–16.1 ms | 6.6 ms |
+| 3D: 2,000 triangles covering 10 screens, smoothed | 24–33 ms | – |
 
 What follows from it:
 
 - **2,000 triangles is affordable. Unlimited pixels are not.** Covering the screen many times over costs more than the triangles do, so the 3D unit needs a budget for pixels as well.
 - **The CPU can be generous.** Its share of the frame is small.
-- **A phone has not been measured.** The 3D budget is not final until one has.
+- **The phone does everything at once in 7.9 ms**, with 3D over 3.3 screens: under half a frame. The rest is room for slower phones and for what the trial left out.
 - **WASM's vector instructions did not clearly help** when the compiler was left to use them, so the design does not count on them.
 
 WebGL would be faster, but its results differ between devices, which would break the rule that every platform draws the same picture.
@@ -58,9 +59,16 @@ WebGL would be faster, but its results differ between devices, which would break
 - **Instructions are made of 16-bit words:** one byte of opcode and two 4-bit register numbers, then up to two words of operands.
 - **Memory instructions name their size:** `ldb`, `ldw` and `ldp` for a byte, a word and a pair. There is no plain `ld`. In Game Slime it means one byte, so an old habit gets an error with a fix instead of a load of the wrong size.
 - **Cost:** 1 cycle for each word or byte read or written, instruction words included. Multiplying and dividing add a fixed number.
-- **Words sit at even addresses.** The assembler aligns variables and data. An odd address stops the machine. ([Question 2](#open-questions))
-- **Math for games:** 16×16-bit multiply, 32÷16-bit divide, a multiply for 8.8 fixed point, and `sin`, `cos`, `atan2` and `sqrt` from stored tables. ([Question 3](#open-questions))
+- **Words sit at even addresses.** The assembler aligns variables and data. An odd address stops the machine.
+- **Math for games:** 16×16-bit multiply, 32÷16-bit divide, a multiply for 8.8 fixed point, and floating point.
 - Interrupts, `vsync`, `wait`, the calling convention and the stack limit work as in Game Slime. There are no far calls, because there are no banks.
+
+### Floating point
+
+- A pair holds one IEEE 754 single-precision number. There are no separate registers for them.
+- `addf`, `subf`, `mulf`, `divf`, `cmpf` and `sqrt`, rounded to the nearest number, ties to even. `itof`, `ftoi` and `floor` convert to and from 32-bit integers.
+- **`sin`, `cos` and `atan2` use the console's own angles:** 16 bits, 65,536 to a full turn, the same as a sprite's. Angles wrap by themselves, so they need no π and no range checks. All three come from one table and are exactly defined.
+- **There is no infinity and no NaN.** An instruction whose result would be either one stops the machine, as dividing by 0 does. This also keeps every platform the same: IEEE arithmetic gives identical results everywhere, except for the bits of a NaN.
 
 ### Timing
 
@@ -89,7 +97,7 @@ Everything else is unmapped and stops the machine.
 
 ## Color
 
-A color is 16 bits: 5 each of red, green and blue, from the low bit up, and a top bit that is 1 for a solid color and 0 for clear. ([Question 4](#open-questions))
+A color is 16 bits: 5 each of red, green and blue, from the low bit up, and a top bit that is 1 for a solid color and 0 for clear.
 
 Art is stored in one of two formats:
 
@@ -105,7 +113,7 @@ Four layers, back to front, each off, tiles or pixels.
 - **Tiles:** a map of 8×8 tiles, 64 or 128 on a side, that wraps or is clear outside its edges. An entry is 4 bytes: a 16-bit tile number, flips and a palette.
 - **Pixels:** a buffer of any size, in either format.
 - **Transform:** every layer has a position, angle, scale and shear.
-- **Line table:** a layer can read its position and transform from a table in RAM with one record for each line. This is what the SNES did for Mode 7 floors, curved roads and waves, without an interrupt on every line. A shared routine fills the table for a floor from a camera's position, height, heading and tilt. ([Question 5](#open-questions))
+- **Line table:** a layer can read its position and transform from a table in RAM with one record for each line. This is what the SNES did for Mode 7 floors, curved roads and waves, without an interrupt on every line. A shared routine fills the table for a floor from a camera's position, height, heading and tilt.
 - **Blending:** replace, mix by an amount, add or subtract.
 
 ## Sprites
@@ -125,14 +133,14 @@ Four layers, back to front, each off, tiles or pixels.
 | `ALPHA` | 2 | Amount for mixing |
 | `USER` | 6 | Free for the game to use |
 
-- Angle, scale and shear together can express any affine transform. They replace the raw matrix of the SNES and the Game Boy Advance, whose entries map the screen back to the image and are easy to get backwards. ([Question 6](#open-questions))
-- **Limit:** 8,192 sprite pixels on a line, enough for 256 sprites 32 pixels wide. Sprites past the limit are not drawn, and a register counts them. ([Question 7](#open-questions))
+- Angle, scale and shear together can express any affine transform. They replace the raw matrix of the SNES and the Game Boy Advance, whose entries map the screen back to the image and are easy to get backwards.
+- **Limit:** 8,192 sprite pixels on a line, enough for 256 sprites 32 pixels wide. Sprites past the limit are not drawn, and a register counts them.
 
 ## 3D unit
 
 The unit runs beside the CPU. It reads a list of commands and draws into a pixel buffer in video RAM, which a layer then shows. 2D layers and sprites can therefore go behind the 3D picture and in front of it.
 
-- **It transforms and lights as well as draws.** 2,000 triangles share about 1,000 corners. By a rough count, a corner would cost the CPU 155 cycles and a triangle 40, so the work would fill over half of every frame. A Voodoo card did leave it to the PC's processor. ([Question 8](#open-questions))
+- **It transforms and lights as well as draws.** 2,000 triangles share about 1,000 corners. By a rough count, a corner would cost the CPU 155 cycles and a triangle 40, so the work would fill over half of every frame. A Voodoo card did leave it to the PC's processor.
 - **Drawing features**, from the Voodoo: perspective-correct textures up to 256×256, nearest or smoothed; shading across each triangle; a 16-bit depth buffer; mixing and adding; clear texels; fog; and dithering to 16-bit color.
 - **Meshes:** 16-byte corners (position, normal, texture position, color) and 8-byte triangles (three corner numbers and a material).
 - **Commands:** clear, set the camera, set a light, set fog, set a material, draw a mesh with a matrix.
@@ -141,22 +149,22 @@ The unit runs beside the CPU. It reads a list of commands and draws into a pixel
 
 - A triangle costs 64 cycles and a covered pixel costs 1, whether or not something hides it. A frame's 409,600 cycles therefore draw 2,000 triangles covering 281,600 pixels: 3.7 screens.
 - A list that costs more takes longer and is ready in a later frame, as on real hardware. The game drops to 30 frames per second, and the console itself never slows down.
-- A register says when the picture is ready. ([Question 9](#open-questions))
+- A register says when the picture is ready.
 
 ## Sound
 
 Stereo, 48 kHz. Every channel has its own left and right volume.
 
 - **12 identical synth channels.** Each plays one of Game Slime's six waves, or 4-operator FM.
-- **FM** follows the YM2612: the same eight ways to connect four operators, feedback on the first, and for each operator a frequency multiple, detune, level and envelope. The arithmetic is our own and will be exactly defined. Instruments made for a Mega Drive can be converted, but will not sound identical. ([Question 10](#open-questions))
-- **8 sample channels:** 16-bit or 8-bit, mono or stereo, any rate up to 48,000 Hz, smoothed between samples, with loop points. ([Question 11](#open-questions))
-- **One echo,** which any channel can feed. ([Question 12](#open-questions))
+- **FM** follows the YM2612: the same eight ways to connect four operators, feedback on the first, and for each operator a frequency multiple, detune, level and envelope. The arithmetic is our own and will be exactly defined. Instruments made for a Mega Drive can be converted, but will not sound identical.
+- **8 sample channels:** 16-bit or 8-bit, mono or stereo, any rate up to 48,000 Hz, smoothed between samples, with loop points.
+- **One echo,** which any channel can feed.
 
 ## Link port
 
 A general port for bytes in and out. The first thing to plug into it is a link to other consoles.
 
-- **Up to 4 consoles.** Each has a number, 0–3, and registers show which are present. ([Question 13](#open-questions))
+- **Up to 4 consoles.** Each has a number, 0–3, and registers show which are present.
 - **Messages** of 1 to 256 bytes go to one console or to all the others. They arrive whole, in order and never lost.
 - **They arrive once a frame**, with the controllers, at the start of vertical blank. To the core they are one more input, so a recorded session replays exactly.
 - **Delay is real.** A message takes a few frames to arrive. Games must be written for that, for example by having each console run the whole game and send only its buttons a few frames early.
@@ -166,50 +174,50 @@ A general port for bytes in and out. The first thing to plug into it is a link t
 
 The page carries messages over WebRTC, which joins two browsers directly. That leaves two things the page cannot do alone:
 
-- **Meeting.** Browsers must first swap a short description of themselves some other way. GitHub Pages only serves files, so this needs either players to copy a code each way, or a small server that gives out room codes. ([Question 14](#open-questions))
+- **Meeting.** Browsers must first swap a short description of themselves some other way. GitHub Pages only serves files, so this needs either players to copy a code each way, or a small server that gives out room codes.
 - **Difficult networks.** Some, often mobile ones, refuse direct connections. Those need a relay server, which costs money to run. Without one, some pairs of players cannot connect.
 
 Players who connect directly can see each other's IP address. The page must say so before it joins them.
 
 ## Controllers
 
-4 ports, updated once a frame as in Game Slime. The standard pad gains two analog sticks and the L2 and R2 buttons, which 3D games need. The touch pad gets one stick, shown when a game asks for it. ([Question 15](#open-questions))
+4 ports, updated once a frame as in Game Slime. The standard pad gains two analog sticks and the L2 and R2 buttons, which 3D games need. The touch pad gets one stick, shown when a game asks for it.
 
 ## Cartridge and tools
 
 - The same `slime` command and assembler build both consoles' games. `.console 2` at the top of a source file picks this one.
 - The cartridge header gives the console. The page and the runner read it and start the right core, and one list shows the games for both.
-- Game Slime 2 does not play Game Slime cartridges itself. ([Question 16](#open-questions))
+- Game Slime 2 does not play Game Slime cartridges itself.
 - Each console has its own core crate. What both can share, such as the assembler's language, stays in one place.
 
-## Open questions
+## Decisions
 
-Each default is what the text above says.
+Each was a question in the draft, reviewed on 2026-12-24.
 
-| | Question | Default | The other way |
-|---|---|---|---|
-| 1 | Is 24.576 MHz the right speed? | Yes: about 5 times the work of Game Slime | Slower makes games feel more constrained; faster costs phones battery |
-| 2 | What does a word at an odd address do? | Stops with a report | Allow it, at 1 more cycle: forgiving, but slow code goes unnoticed |
-| 3 | Are `sin`, `cos`, `atan2` and `sqrt` instructions? | Yes | Games include tables, as Game Slime's do |
-| 4 | How is 16-bit color split? | 5-5-5 and a clear bit, one format everywhere | 5-6-5: smoother greens, but clear pixels need a reserved color |
-| 5 | How are Mode 7 floors made? | A table with a record per line, and a routine to fill it | A layer mode that takes a camera: simpler, but only makes floors |
-| 6 | How is a sprite's transform given? | Angle, scale and shear | A raw matrix |
-| 7 | What happens past the sprite pixel limit? | Extra sprites are not drawn, and are counted | Stop with a report |
-| 8 | Who moves and lights 3D corners? | The 3D unit | The CPU: more like a Voodoo, but over half of each frame goes to it at 2,000 triangles |
-| 9 | What if a 3D picture is not ready in time? | It arrives in a later frame | Stop with a report |
-| 10 | How close is FM to the YM2612? | Same structure, our own exact arithmetic | A faithful copy, quirks included, so its instruments sound the same |
-| 11 | How many sample channels? | 8 | 4, twice Game Slime's |
-| 12 | Is there an echo? | Yes, one | No |
-| 13 | How many consoles can link? | 4 | 2: simpler games and connections |
-| 14 | How do players meet? | Copied codes first, room codes later | Room codes from the start, which needs a server you own |
-| 15 | What does the pad gain? | Two sticks, L2 and R2 | Nothing |
-| 16 | Does it play Game Slime cartridges? | No; the page plays both consoles | Yes, by including the old hardware |
+| Question | Decision | Not chosen |
+|---|---|---|
+| Is 24.576 MHz the right speed? | Yes: 4 to 5 times the 16-bit work of Game Slime | Slower makes games feel more constrained; faster costs phones battery |
+| What does a word at an odd address do? | Stops with a report | Allow it, at 1 more cycle: forgiving, but slow code goes unnoticed |
+| Are `sin`, `cos`, `atan2` and `sqrt` instructions? | Yes, and so is floating-point arithmetic in general | Games include tables, as Game Slime's do |
+| How is 16-bit color split? | 5-5-5 and a clear bit, one format everywhere | 5-6-5: smoother greens, but clear pixels need a reserved color |
+| How are Mode 7 floors made? | A table with a record per line, and a routine to fill it | A layer mode that takes a camera: simpler, but only makes floors |
+| How is a sprite's transform given? | Angle, scale and shear | A raw matrix |
+| What happens past the sprite pixel limit? | Extra sprites are not drawn, and are counted | Stop with a report |
+| Who moves and lights 3D corners? | The 3D unit | The CPU: more like a Voodoo, but over half of each frame goes to it at 2,000 triangles |
+| What if a 3D picture is not ready in time? | It arrives in a later frame | Stop with a report |
+| How close is FM to the YM2612? | Same structure, our own exact arithmetic | A faithful copy, quirks included, so its instruments sound the same |
+| How many sample channels? | 8 | 4, twice Game Slime's |
+| Is there an echo? | Yes, one | No |
+| How many consoles can link? | 4 | 2: simpler games and connections |
+| How do players meet? | Copied codes first, room codes later | Room codes from the start, which needs a server you own |
+| What does the pad gain? | Two sticks, L2 and R2 | Nothing |
+| Does it play Game Slime cartridges? | No; the page plays both consoles | Yes, by including the old hardware |
 
 ## Plan
 
-Each step is one pull request, ending in something that runs in the browser and from the command line.
+Each step is one pull request, ending in something that runs. From step 2, when there is a picture, it runs on the page too.
 
-1. **CPU, memory map and assembler**, with a CPU reference page like Game Slime's.
+1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's.
 2. **Copier, color and layers**, with transforms, blending and line tables.
 3. **Sprites and controllers**, then a first small 2D game.
 4. **Sound.**
