@@ -1,13 +1,20 @@
 //! The docs are correct: every example assembles, and every list of names is complete.
 
 mod common;
-use common::{build_with, fragment_with, png, wav};
-use slime_asm::names;
+use common::{PROLOGUE2, build_with, fragment_with, png, wav};
+use slime_asm::{names, names2};
 
 const DOCS: [(&str, &str); 3] = [
     ("ASM.md", include_str!("../../../docs/ASM.md")),
     ("ISA.md", include_str!("../../../docs/ISA.md")),
     ("SPEC.md", include_str!("../../../docs/SPEC.md")),
+];
+
+/// The pages about Game Slime 2.
+const DOCS2: [(&str, &str); 3] = [
+    ("2/ASM.md", include_str!("../../../docs/2/ASM.md")),
+    ("2/ISA.md", include_str!("../../../docs/2/ISA.md")),
+    ("2/SPEC.md", include_str!("../../../docs/2/SPEC.md")),
 ];
 
 /// Every block of a language in a document, with its line number.
@@ -73,6 +80,52 @@ fn the_quest_examples_make_a_quest_file() {
     if let Err(errors) = build_with(&source, &[("quests.yaml", file.into_bytes())]) {
         panic!("{}", errors.join("\n"));
     }
+}
+
+#[test]
+fn every_example_for_game_slime_2_assembles() {
+    let mut count = 0;
+    let mut failures = Vec::new();
+    for (document, text) in DOCS2 {
+        for (line, example) in blocks(text, "asm") {
+            count += 1;
+            let complete = example.contains(".reset");
+            let (source, first) = if complete { (example, 1) } else { (format!("{PROLOGUE2}{example}"), 6) };
+            if let Err(errors) = build_with(&source, &[]) {
+                let (offset, errors) = (line - first, errors.join("\n"));
+                failures.push(format!("{document}, add {offset} to these line numbers:\n{errors}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    assert!(count >= 9, "only {count} examples were found");
+}
+
+/// Every register is in the SPEC with its address, and every built-in name is in the assembler's page.
+#[test]
+fn the_names_of_game_slime_2_are_documented() {
+    let mut registers = Vec::new();
+    for line in DOCS2[2].1.lines().filter(|line| line.starts_with("| `$FF")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (address, name) = (spans(cells[1])[0], spans(cells[3]));
+        // The memory map has a row for all of them, without a name.
+        let Some(name) = name.first() else { continue };
+        let address = i64::from_str_radix(address.trim_start_matches('$'), 16).unwrap();
+        assert_eq!(names2::value(name), Some(address), "{name}");
+        registers.push(*name);
+    }
+    let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
+    for name in names2::all() {
+        assert!(listed.contains(&name), "`{name}` is not in docs/2/ASM.md");
+        assert!(registers.contains(&name) || name.starts_with("INT_"), "`{name}` is not in docs/2/SPEC.md");
+    }
+}
+
+#[test]
+fn the_error_examples_for_game_slime_2_are_real() {
+    let expected = &blocks(DOCS2[0].1, "").into_iter().find(|(_, text)| text.contains("fix:")).unwrap().1;
+    let source = format!("{PROLOGUE2}message:\nld r2, [p0]\nmovp w0, #message");
+    assert_eq!(build_with(&source, &[]).unwrap_err().join("\n"), expected.trim_end());
 }
 
 #[test]

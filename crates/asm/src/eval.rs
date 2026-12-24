@@ -1,17 +1,36 @@
 //! Works out the values of expressions.
 
+use crate::console::Console;
 use crate::error::{Problem, Result, closest, problem};
-use crate::expr::{Expr, calculate};
+use crate::expr::{Expr, calculate, calculate_decimal};
 use crate::lexer::visible_name;
-use crate::names;
 use crate::program::{Program, What};
-use crate::reserved;
 
 /// A number, and the bank it is an address in if it came from a label.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Value {
     pub number: i64,
     pub bank: Option<u8>,
+}
+
+/// What an expression can come to.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Number {
+    Whole(Value),
+    /// At least one number in it has a decimal point.
+    Decimal(f64),
+}
+
+impl Number {
+    fn decimal(self) -> Result<f64> {
+        match self {
+            Number::Whole(Value { bank: Some(_), .. }) => {
+                problem("a label has no place in a floating-point number", "use the label where an address is needed")
+            }
+            Number::Whole(Value { number, .. }) => Ok(number as f64),
+            Number::Decimal(number) => Ok(number),
+        }
+    }
 }
 
 /// Where an expression stands, which decides what it may refer to.
@@ -33,30 +52,69 @@ pub enum Progress<T> {
     Failed,
 }
 
-fn plain(number: i64) -> Result<Value> {
-    Ok(Value { number, bank: None })
+fn plain(number: i64) -> Result<Number> {
+    Ok(Number::Whole(Value { number, bank: None }))
 }
 
 impl Program<'_> {
+    /// A whole number or an address.
     pub fn eval(&self, expr: &Expr, place: Place) -> Result<Value> {
+        match self.eval_any(expr, place)? {
+            Number::Whole(value) => Ok(value),
+            Number::Decimal(number) => {
+                let fix = match self.console {
+                    Console::One => "leave out the decimal point",
+                    Console::Two => {
+                        "leave out the decimal point, or use a floating-point instruction such as `movf`, or `.float`"
+                    }
+                };
+                problem(format!("{number:?} has a decimal point, but a whole number is needed here"), fix)
+            }
+        }
+    }
+
+    /// A floating-point number of 32 bits. Whole numbers are fine too.
+    pub fn eval_float(&self, expr: &Expr, place: Place) -> Result<f32> {
+        let number = self.eval_any(expr, place)?.decimal()?;
+        // This rounds to the nearest number, as the console does.
+        let rounded = number as f32;
+        if rounded.is_finite() {
+            return Ok(rounded);
+        }
+        problem(format!("{number:?} is too large for a floating-point number"), "the largest is about 3.4 × 10^38")
+    }
+
+    pub fn eval_any(&self, expr: &Expr, place: Place) -> Result<Number> {
         match expr {
             Expr::Number(number) => plain(*number),
+            Expr::Decimal(number) => Ok(Number::Decimal(*number)),
             Expr::Name(name) => self.eval_name(name, place),
             Expr::About(function, name) => plain(self.eval_about(function, name, place)?),
             Expr::Half(half, inner) => {
                 let number = self.eval(inner, place)?.number;
-                let number = word(number, &format!("the value in `{half}( )`"))?;
-                plain(i64::from(number.to_le_bytes()[usize::from(*half == "hi")]))
+                let what = format!("the value in `{half}( )`");
+                let high = *half == "hi";
+                plain(match self.console {
+                    Console::One => word(number, &what)?.to_le_bytes()[usize::from(high)].into(),
+                    Console::Two => ((long(number, &what)? >> (if high { 16 } else { 0 })) & 0xFFFF).into(),
+                })
             }
-            Expr::Unary(operator, inner) => {
-                let value = self.eval(inner, place)?;
-                if value.bank.is_some() {
-                    return no_label_math(operator);
+            Expr::Unary(operator, inner) => match self.eval_any(inner, place)? {
+                Number::Whole(Value { bank: Some(_), .. }) => no_label_math(operator),
+                Number::Whole(value) if *operator == "-" => plain(calculate("-", 0, value.number)?),
+                Number::Whole(value) => plain(!value.number),
+                Number::Decimal(number) if *operator == "-" => Ok(Number::Decimal(-number)),
+                Number::Decimal(_) => {
+                    problem(format!("`{operator}` only works on whole numbers"), "leave out the decimal point")
                 }
-                if *operator == "-" { plain(calculate("-", 0, value.number)?) } else { plain(!value.number) }
-            }
+            },
             Expr::Binary(operator, a, b) => {
-                let (a, b) = (self.eval(a, place)?, self.eval(b, place)?);
+                let (a, b) = match (self.eval_any(a, place)?, self.eval_any(b, place)?) {
+                    (Number::Whole(a), Number::Whole(b)) => (a, b),
+                    (a, b) => {
+                        return calculate_decimal(operator, a.decimal()?, b.decimal()?).map(Number::Decimal);
+                    }
+                };
                 let bank = match (*operator, a.bank, b.bank) {
                     (_, None, None) => None,
                     ("+", bank, None) | ("+", None, bank) | ("-", bank @ Some(_), None) => bank,
@@ -66,7 +124,7 @@ impl Program<'_> {
                     }
                     _ => return no_label_math(operator),
                 };
-                Ok(Value { number: calculate(operator, a.number, b.number)?, bank })
+                Ok(Number::Whole(Value { number: calculate(operator, a.number, b.number)?, bank }))
             }
         }
     }
@@ -89,11 +147,11 @@ impl Program<'_> {
         problem(format!("{what} is {number}"), format!("use {min} to {max}"))
     }
 
-    fn eval_name(&self, name: &str, place: Place) -> Result<Value> {
-        if let Some(number) = names::value(name) {
+    fn eval_name(&self, name: &str, place: Place) -> Result<Number> {
+        if let Some(number) = self.console.name(name) {
             return plain(number);
         }
-        if reserved::looks_like_register(name) {
+        if self.console.looks_like_register(name) {
             return problem(
                 format!("`{name}` is a register, but a number is needed here"),
                 "values that are only known while the game runs need instructions",
@@ -102,7 +160,7 @@ impl Program<'_> {
         let symbol = self.find(name)?;
         let late = |what: &str, fix: &str| problem(format!("{what} `{}`", visible_name(name)), fix);
         match (&symbol.what, place) {
-            (What::Constant(_), _) => plain(self.eval_constant(name)?),
+            (What::Constant(_), _) => self.eval_constant(name),
             (What::Asset(index), _) => plain(*index as i64 + 1),
             (What::Variable(index), _) => match self.variables.get(*index).and_then(|v| v.address) {
                 Some(address) => plain(address.into()),
@@ -118,12 +176,12 @@ impl Program<'_> {
                 if *bank != 0 && *bank != here {
                     return self.other_bank(name, *bank, *far, here);
                 }
-                Ok(Value { number: self.address(symbol)?.into(), bank: Some(*bank) })
+                Ok(Number::Whole(Value { number: self.address(symbol)?.into(), bank: Some(*bank) }))
             }
         }
     }
 
-    fn other_bank(&self, name: &str, bank: u8, far: bool, here: u8) -> Result<Value> {
+    fn other_bank(&self, name: &str, bank: u8, far: bool, here: u8) -> Result<Number> {
         let name = visible_name(name);
         let fix = if far {
             format!("call it with `callf {name}`, or put `faraddr({name})` and `bank({name})` in a table")
@@ -135,9 +193,9 @@ impl Program<'_> {
         problem(format!("`{name}` is in bank {bank}, which bank {here} cannot see"), fix)
     }
 
-    fn eval_constant(&self, name: &str) -> Result<i64> {
+    fn eval_constant(&self, name: &str) -> Result<Number> {
         let What::Constant(expr) = &self.find(name)?.what else { unreachable!("not a constant") };
-        self.once(&self.constants, name, || self.eval_number(expr, Place::Constant))
+        self.once(&self.constants, name, || self.eval_any(expr, Place::Constant))
     }
 
     fn eval_about(&self, function: &str, name: &str, place: Place) -> Result<i64> {
@@ -148,6 +206,9 @@ impl Program<'_> {
             problem(format!("`{function}( )` needs {needs}, but `{shown}` is {kind}"), format!("name {needs} instead"))
         };
         match (function, &symbol.what) {
+            ("bank" | "faraddr", _) if self.console == Console::Two => {
+                problem("there are no banks on Game Slime 2", format!("use `{shown}` itself"))
+            }
             ("sizeof", What::Variable(index)) => self.variable_size(*index),
             ("sizeof", What::Asset(_)) => problem(
                 format!("`sizeof( )` is for variables, but `{shown}` is an asset"),
@@ -205,7 +266,7 @@ impl Program<'_> {
             return Err(Problem::reported());
         }
         let globals = self.symbols.keys().map(String::as_str).filter(|key| !key.contains('@'));
-        let known = globals.chain(names::all().map(|name| -> &str { name }));
+        let known = globals.chain(self.console.names().map(|name| -> &str { name }));
         let fix = match closest(name, known) {
             Some(known) => format!("did you mean `{known}`?"),
             None => "define it, or check its spelling".into(),
@@ -226,6 +287,14 @@ pub fn word(number: i64, what: &str) -> Result<u16> {
     match number {
         -0x8000..=0xFFFF => Ok(number as u16),
         _ => problem(format!("{what} is {number}, which does not fit in 16 bits"), "use -32768 to 65535"),
+    }
+}
+
+/// Check that a number fits in 32 bits.
+pub fn long(number: i64, what: &str) -> Result<u32> {
+    match number {
+        -0x8000_0000..=0xFFFF_FFFF => Ok(number as u32),
+        _ => problem(format!("{what} is {number}, which does not fit in 32 bits"), "use -2147483648 to 4294967295"),
     }
 }
 

@@ -129,6 +129,7 @@ dependencies = [
  "png",
  "saphyr-parser",
  "slime-core",
+ "slime-core2",
 ]
 
 [[package]]
@@ -138,6 +139,7 @@ dependencies = [
  "png",
  "slime-asm",
  "slime-core",
+ "slime-core2",
 ]
 
 [[package]]

@@ -1,53 +1,82 @@
 //! Gives everything an address, then writes the cartridge and its map.
 
 use crate::asset::{self, Type};
+use crate::console::Console;
 use crate::copy;
 use crate::error::{Result, problem};
-use crate::eval::{Place, Value, byte, word};
+use crate::eval::{Place, Value, byte, long, word};
 use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::lexer::visible_name;
 use crate::map::Map;
 use crate::program::{Asset, Code, Contents, Data, Part, Program, What};
-use slime_core::cart::{BANK_SIZE, HEADER_SIZE};
-use slime_core::isa::Tail;
+use slime_core::cart::BANK_SIZE;
+use slime_core::isa::{self, Half, Tail};
 use slime_core::reset_color;
 
-const RAM_START: i64 = 0x8000;
-const RAM_END: i64 = 0xF000;
 const MAX_ROM: usize = 256 * BANK_SIZE;
 
-/// The address of the first byte after the header in a bank, and of the bank's end.
-fn limits(bank: u8) -> (usize, usize) {
-    if bank == 0 { (HEADER_SIZE.into(), BANK_SIZE) } else { (BANK_SIZE, 2 * BANK_SIZE) }
+/// A number with commas between its thousands.
+fn with_commas(number: i64) -> String {
+    if number < 1000 { number.to_string() } else { format!("{},{:03}", with_commas(number / 1000), number % 1000) }
+}
+
+pub fn writes_to_rom<T>() -> Result<T> {
+    problem("this writes to ROM, which cannot change", "reserve work RAM with `.var`, and write there")
 }
 
 impl Program<'_> {
+    fn instruction_size(&self, instruction: &Instruction) -> usize {
+        const KNOWN: &str = "the shape is from the table";
+        let code = instruction.shape.code;
+        match self.console {
+            Console::One => isa::lookup(code).expect(KNOWN).size().into(),
+            Console::Two => slime_core2::isa::lookup(code).expect(KNOWN).size().into(),
+        }
+    }
+
+    /// The number that an item's address must be a multiple of.
+    fn alignment(&self, code: &Code) -> usize {
+        match code {
+            _ if self.console == Console::One => 1,
+            Code::Data(Data::Bytes(_) | Data::Fill(..)) => 1,
+            _ => 2,
+        }
+    }
+
     /// Give every variable, then every label, its address.
     pub fn lay_out(&mut self) {
-        let mut next = RAM_START;
+        let ram = self.console.ram();
+        let mut next = ram.start;
         for index in 0..self.variables.len() {
             let line = self.variables[index].line;
             // Errors in a size are reported where it is worked out.
             let size = self.variable_size(index).unwrap_or(1);
-            if next <= RAM_END && next + size > RAM_END {
+            if self.console == Console::Two && size > 1 {
+                next += next % 2; // a word needs an even address
+            }
+            if next <= ram.end && next + size > ram.end {
                 let problem = problem::<()>(
-                    format!("the variables need {} bytes more than work RAM has", next + size - RAM_END),
-                    "make them smaller; all of them together must fit in 28,672 bytes",
+                    format!("the variables need {} bytes more than work RAM has", next + size - ram.end),
+                    format!(
+                        "make them smaller; all of them together must fit in {} bytes",
+                        with_commas(ram.end - ram.start)
+                    ),
                 );
                 self.report(line, problem.unwrap_err());
             }
-            self.variables[index].address = Some(next.min(RAM_END) as u16);
+            self.variables[index].address = Some(next.min(ram.end) as u32);
             next += size;
         }
         for (&bank, items) in &self.banks {
-            let (mut at, end) = limits(bank);
-            let mut addresses = vec![at];
+            let limits = self.console.bank(bank);
+            let (mut at, end) = (limits.start as usize, limits.end as usize);
+            let mut addresses = Vec::new();
             let copies = items.iter().filter(|item| matches!(item.code, Code::Copy(_)));
-            let records = copies.map(|item| (item.line, copy::RECORD_SIZE));
+            let records = copies.map(|item| (item.line, copy::RECORD_SIZE, 1));
             let sizes = items.iter().map(|item| {
                 let size = match &item.code {
-                    Code::Instruction(instruction) => Ok(instruction.op.size().into()),
+                    Code::Instruction(instruction) => Ok(self.instruction_size(instruction)),
                     Code::Data(data) => self.data_size(data),
                     Code::Copy(_) => Ok(copy::CODE_SIZE),
                 };
@@ -57,19 +86,30 @@ impl Program<'_> {
                         self.report(item.line, problem);
                         0
                     }),
+                    self.alignment(&item.code),
                 )
             });
-            for (line, size) in sizes.chain(records) {
+            for (line, size, alignment) in sizes.chain(records) {
+                // A label belongs to the item after it, so it is aligned too.
+                at = at.next_multiple_of(alignment);
+                addresses.push(at);
                 if at <= end && at + size > end {
-                    let problem = problem::<()>(
-                        format!("bank {bank} is full: this goes {} bytes past its end", at + size - end),
-                        "move code to another `.bank`, or bulk data to an `.asset`",
-                    );
+                    let past = at + size - end;
+                    let problem = match self.console {
+                        Console::One => problem::<()>(
+                            format!("bank {bank} is full: this goes {past} bytes past its end"),
+                            "move code to another `.bank`, or bulk data to an `.asset`",
+                        ),
+                        Console::Two => problem(
+                            format!("the cartridge is full: this goes {past} bytes past the end of 8 MB"),
+                            "make its data smaller",
+                        ),
+                    };
                     self.report(line, problem.unwrap_err());
                 }
                 at += size;
-                addresses.push(at);
             }
+            addresses.push(at);
             self.addresses.insert(bank, addresses);
         }
     }
@@ -85,13 +125,19 @@ impl Program<'_> {
         }
         let mut map = Map::default();
         let last_bank = *self.banks.keys().next_back().expect("bank 0 always exists");
-        let mut rom = vec![0; (usize::from(last_bank) + 1) * BANK_SIZE];
+        let mut rom = vec![
+            0;
+            match self.console {
+                Console::One => (usize::from(last_bank) + 1) * BANK_SIZE,
+                Console::Two => self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4)),
+            }
+        ];
         for (&bank, items) in &self.banks {
             let addresses = &self.addresses[&bank];
             let mut records = items.len();
             let start = usize::from(bank) * BANK_SIZE;
             let mut put = |address: usize, bytes: &[u8]| {
-                let at = start + address % BANK_SIZE;
+                let at = if self.console == Console::One { start + address % BANK_SIZE } else { address };
                 // If the bank is too full, that is already reported.
                 if let Some(space) = rom.get_mut(at..at + bytes.len()) {
                     space.copy_from_slice(bytes);
@@ -99,7 +145,10 @@ impl Program<'_> {
             };
             for (item, &address) in items.iter().zip(addresses) {
                 let bytes = match &item.code {
-                    Code::Instruction(instruction) => self.encode(instruction, bank),
+                    Code::Instruction(instruction) => match self.console {
+                        Console::One => self.encode(instruction, bank),
+                        Console::Two => self.encode2(instruction),
+                    },
                     Code::Data(data) => self.data_bytes(data, bank),
                     Code::Copy(copy) => {
                         let record = addresses[records];
@@ -115,8 +164,8 @@ impl Program<'_> {
                         put(address, &bytes);
                         map.lines.push((
                             bank,
-                            address as u16,
-                            bytes.len() as u16,
+                            address as u32,
+                            bytes.len() as u32,
                             self.lines[item.line].at.to_string(),
                         ));
                     }
@@ -128,17 +177,22 @@ impl Program<'_> {
         }
         for (name, symbol) in &self.symbols {
             if let What::Label { bank, item, .. } = symbol.what {
-                map.labels.push((bank, self.addresses[&bank][item] as u16, name.clone()));
+                map.labels.push((bank, self.addresses[&bank][item] as u32, name.clone()));
             }
         }
         map.labels.sort();
         for (index, variable) in self.variables.iter().enumerate() {
             if let (Some(address), Ok(size)) = (variable.address, self.variable_size(index)) {
-                map.variables.push((address, size as u16, variable.name.clone()));
+                map.variables.push((address, size as u32, variable.name.clone()));
             }
         }
-        let directory = self.write_assets(&mut rom);
-        self.write_header(&mut rom, directory);
+        match self.console {
+            Console::One => {
+                let directory = self.write_assets(&mut rom);
+                self.write_header(&mut rom, directory);
+            }
+            Console::Two => self.write_header2(&mut rom),
+        }
         (rom, map)
     }
 
@@ -180,22 +234,22 @@ impl Program<'_> {
         for (at, key) in [(0, ".reset"), (2, ".vblank"), (4, ".line")] {
             let Some((line, name)) = self.settings.get(key) else { continue };
             match self.vector(name) {
-                Ok(address) => rom[at..at + 2].copy_from_slice(&address.to_le_bytes()),
+                Ok(address) => rom[at..at + 2].copy_from_slice(&(address as u16).to_le_bytes()),
                 Err(problem) => {
                     self.report(*line, problem);
                 }
             }
         }
-        let last = self.variables.last();
-        let stack_limit = last.map_or(RAM_START, |last| {
-            let size = self.variable_size(self.variables.len() - 1).unwrap_or(0);
-            i64::from(last.address.unwrap_or(0)) + size
-        });
-        rom[6..8].copy_from_slice(&(stack_limit as u16).to_le_bytes());
+        rom[6..8].copy_from_slice(&(self.end_of_variables() as u16).to_le_bytes());
         rom[8..13].copy_from_slice(b"SLIM\x01");
         rom[0xD] = (rom.len() / BANK_SIZE - 1) as u8;
         rom[0xE..0x10].copy_from_slice(&(self.assets.len() as u16).to_le_bytes());
         rom[0x10..0x14].copy_from_slice(&(directory as u32).to_le_bytes());
+        self.write_names(rom);
+    }
+
+    /// The game's ID and title, which are at the same place on both consoles.
+    pub fn write_names(&self, rom: &mut [u8]) {
         for (at, key) in [(0x18, ".id"), (0x20, ".title")] {
             if let Some((_, text)) = self.settings.get(key) {
                 rom[at..at + text.len()].copy_from_slice(text.as_bytes());
@@ -203,7 +257,16 @@ impl Program<'_> {
         }
     }
 
-    fn vector(&self, name: &str) -> Result<u16> {
+    /// The first address after the last variable.
+    pub fn end_of_variables(&self) -> i64 {
+        let last = self.variables.last().and_then(|last| last.address);
+        last.map_or(self.console.ram().start, |address| {
+            i64::from(address) + self.variable_size(self.variables.len() - 1).unwrap_or(0)
+        })
+    }
+
+    /// The address of a label that the hardware jumps to.
+    pub fn vector(&self, name: &str) -> Result<u32> {
         let symbol = self.find(name)?;
         match symbol.what {
             What::Label { bank: 0, .. } => self.address(symbol),
@@ -219,9 +282,17 @@ impl Program<'_> {
     }
 
     fn encode(&self, instruction: &Instruction, bank: u8) -> Result<Vec<u8>> {
-        let op = instruction.op;
+        let op = isa::lookup(instruction.shape.code).expect("the shape is from the table");
         let here = Place::Bank(bank);
-        let mut bytes = instruction.start();
+        let register = |half| match half {
+            Half::Zero => 0,
+            Half::R(letter) | Half::W(letter) => instruction.register(letter),
+        };
+        let mut bytes = vec![op.code];
+        bytes.extend(op.form.regs.map(|(hi, lo)| register(hi) << 4 | register(lo)));
+        if op.form.tail == Tail::Reg {
+            bytes.push(instruction.register('B'));
+        }
         match (op.form.tail, instruction.number(), instruction.operands.last()) {
             (Tail::None | Tail::Reg, _, _) => {}
             (Tail::BankWord, _, Some(Operand::Far(bank, address))) => {
@@ -235,11 +306,8 @@ impl Program<'_> {
             }
             (Tail::Word, Some(number), _) => {
                 let value = self.eval(number, here)?;
-                if value.bank.is_some() && matches!(instruction.operands[0], Operand::At(_)) {
-                    return problem(
-                        "this writes to ROM, which cannot change",
-                        "reserve work RAM with `.var`, and write there",
-                    );
+                if value.bank.is_some() && instruction.stores_at_a_number() {
+                    return writes_to_rom();
                 }
                 if let (Expr::Name(name), "call") = (number, op.name)
                     && let What::Label { far: true, .. } = self.find(name)?.what
@@ -258,7 +326,7 @@ impl Program<'_> {
     }
 
     fn byte_operand(&self, instruction: &Instruction, number: &Expr, here: Place) -> Result<u8> {
-        let name = instruction.op.name;
+        let name = instruction.shape.name;
         if instruction.operands.iter().any(|operand| matches!(operand, Operand::AtPairPlus(..))) {
             return Ok(self.eval_within(number, here, "the offset", 0, 255)? as u8);
         }
@@ -270,7 +338,7 @@ impl Program<'_> {
         let Value { number, bank } = value;
         // Most instructions have a 16-bit form with a `w` at the end.
         let wide = format!("{name}w");
-        if let (Operand::Byte(register), true) = (&instruction.operands[0], crate::reserved::is_instruction(&wide))
+        if let (Operand::Register(register), true) = (&instruction.operands[0], self.console.is_instruction(&wide))
             && (bank.is_some() || !(-0x80..=0xFF).contains(&number))
         {
             let (what, shown, range) = match bank {
@@ -292,7 +360,7 @@ impl Program<'_> {
         let symbol = self.find(name)?;
         let shown = visible_name(name);
         match symbol.what {
-            What::Label { far: true, bank, .. } => Ok((bank, self.address(symbol)?)),
+            What::Label { far: true, bank, .. } => Ok((bank, self.address(symbol)? as u16)),
             What::Label { bank: 0, .. } => {
                 problem(format!("`{shown}` is in bank 0, which is always visible"), format!("use `call {shown}`"))
             }
@@ -318,7 +386,21 @@ impl Program<'_> {
             }
             Data::Words(values) => {
                 for value in values {
-                    bytes.extend(word(self.eval(value, here)?.number, "the value")?.to_le_bytes());
+                    let value = self.eval(value, here)?;
+                    if self.console == Console::Two && value.bank.is_some() {
+                        return problem("an address does not fit in a word", "use `.long`");
+                    }
+                    bytes.extend(word(value.number, "the value")?.to_le_bytes());
+                }
+            }
+            Data::Longs(values) => {
+                for value in values {
+                    bytes.extend(long(self.eval(value, here)?.number, "the value")?.to_le_bytes());
+                }
+            }
+            Data::Floats(values) => {
+                for value in values {
+                    bytes.extend(self.eval_float(value, here)?.to_le_bytes());
                 }
             }
             Data::Fill(_, value) => {

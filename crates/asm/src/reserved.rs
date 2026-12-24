@@ -1,29 +1,8 @@
 //! Words a program cannot use as names, and words borrowed from other assemblers.
 
+use crate::console::Console;
 use crate::copy;
 use crate::error::{Result, problem};
-use crate::names;
-use slime_core::isa;
-
-pub const DIRECTIVES: [&str; 17] = [
-    ".art",
-    ".asset",
-    ".bank",
-    ".byte",
-    ".endasset",
-    ".endm",
-    ".far",
-    ".fill",
-    ".id",
-    ".include",
-    ".line",
-    ".macro",
-    ".reset",
-    ".title",
-    ".var",
-    ".vblank",
-    ".word",
-];
 
 /// What to write in place of a word from another assembler.
 const TRANSLATIONS: [(&str, &str); 45] = [
@@ -74,29 +53,21 @@ const TRANSLATIONS: [(&str, &str); 45] = [
     (".org", "`.bank n`; the assembler chooses the addresses"),
 ];
 
-pub fn translation(word: &str) -> Option<String> {
-    let found = TRANSLATIONS.iter().find(|(other, _)| other.eq_ignore_ascii_case(word))?;
+pub fn translation(console: Console, word: &str) -> Option<String> {
+    let found =
+        console.translations().iter().chain(&TRANSLATIONS).find(|(other, _)| other.eq_ignore_ascii_case(word))?;
     Some(format!("use {}", found.1))
 }
 
-/// Whether a name has the form of a register, even one that does not exist.
-pub fn looks_like_register(name: &str) -> bool {
-    name.strip_prefix(['r', 'w']).is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-}
-
-pub fn is_instruction(name: &str) -> bool {
-    isa::ops().any(|op| op.name == name)
-}
-
 /// Check that a program may define this name.
-pub fn check(name: &str) -> Result<()> {
-    let what = if is_instruction(name) {
+pub fn check(console: Console, name: &str) -> Result<()> {
+    let what = if console.is_instruction(name) {
         "an instruction"
-    } else if looks_like_register(name) {
+    } else if console.looks_like_register(name) {
         "a register"
-    } else if copy::find(name).is_some() {
+    } else if console == Console::One && copy::find(name).is_some() {
         "a built-in macro"
-    } else if names::value(name).is_some() {
+    } else if console.name(name).is_some() {
         "a built-in name"
     } else {
         return Ok(());

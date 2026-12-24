@@ -5,13 +5,16 @@
 //! 1. `lexer` splits lines into tokens, and `source` expands includes and macros. `quests` turns
 //!    quest files into source lines, from the tree that `yaml` reads.
 //! 2. `program` collects names, code, data, variables and assets.
-//! 3. `output` gives everything an address and writes the cartridge.
+//! 3. `output` gives everything an address and writes the cartridge, with `output2` for what only
+//!    Game Slime 2 has.
 //!
+//! `console` says what differs between the consoles, so that the rest can serve both.
 //! `eval` works out expressions for all of them. Every step reports what it can
 //! and carries on, so that one run finds every error.
 
 mod args;
 mod asset;
+pub mod console;
 mod copy;
 pub mod error;
 mod eval;
@@ -20,7 +23,9 @@ mod instruction;
 mod lexer;
 mod map;
 pub mod names;
+pub mod names2;
 mod output;
+mod output2;
 mod program;
 mod quests;
 mod reserved;

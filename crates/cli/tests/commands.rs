@@ -29,6 +29,31 @@ fn builds_and_runs_a_game() {
 }
 
 #[test]
+fn runs_game_slime_2_cartridges() {
+    let folder = folder("second");
+    let source = ".console 2\n.title \"A\"\n.id \"a\"\n.reset start\nstart: ldw r0, [$C00000]\nadd r0, #'A'\n\
+                  stw [LOG], r0\nstw [$C00000], r0\n@loop: vsync\njmp @loop\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    assert_eq!(slime(&folder, &["asm", "a.asm"]), (true, String::new(), String::new()));
+    let (worked, output, errors) = slime(&folder, &["run", "a.slime", "--save-out", "a.save"]);
+    assert!(worked, "{errors}");
+    assert!(output.starts_with("A\nr0=$0041"), "{output}");
+    let save = std::fs::read(folder.join("a.save")).unwrap();
+    assert_eq!((save.len(), &save[..3]), (32_768, &[65, 0, 0][..]));
+    // The next run goes on from the save: 65 + 65 is 130.
+    let (_, output, _) = slime(&folder, &["run", "a.slime", "--save-in", "a.save"]);
+    assert!(output.contains("r0=$0082"), "{output}");
+
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--png", "a.png"]);
+    assert!(!worked && errors.starts_with("`--png` does not work with Game Slime 2 cartridges yet"), "{errors}");
+
+    std::fs::write(folder.join("a.asm"), format!("{source}@bad: brk").replace("jmp @loop", "nop")).unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let (_, _, errors) = slime(&folder, &["run", "a.slime"]);
+    assert!(errors.trim_end().ends_with("source: start@bad, a.asm:11"), "{errors}");
+}
+
+#[test]
 fn a_stop_report_names_the_source_line() {
     let folder = folder("stops");
     std::fs::write(folder.join("a.asm"), ".title \"A\"\n.id \"a\"\n.reset start\nstart: nop\n@bad: brk\n").unwrap();

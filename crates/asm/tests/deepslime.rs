@@ -332,7 +332,7 @@ fn the_eels_hatch_waits_for_double_jump() {
     const BODIES: u16 = 24;
     const BODY_SIZE: u16 = 26;
     let map = game_with_map("deepslime").1;
-    let address = |name| map.variable(name).unwrap();
+    let address = |name| map.variable(name).unwrap() as u16;
     let mut player = Player::at(17, &[], 4, 13);
     player.hold(0, 30);
     assert_eq!(player.peek(address("arena")), 2, "the fight has started");

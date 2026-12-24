@@ -10,6 +10,7 @@ license.workspace = true
 png = "0.18"
 saphyr-parser = "0.4"
 slime-core = { path = "../core" }
+slime-core2 = { path = "../core2" }
 
 [lints]
 workspace = true

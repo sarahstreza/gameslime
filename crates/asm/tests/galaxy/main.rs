@@ -150,7 +150,7 @@ impl Player {
             result = self.machine.step();
         }
         if let Err(report) = result {
-            let place = GAME.1.describe(report.cpu.bank, report.cpu.pc);
+            let place = GAME.1.describe(report.cpu.bank, report.cpu.pc.into());
             panic!("frame {}: {report}\n{place:?}", self.machine.frame());
         }
     }
@@ -177,7 +177,7 @@ impl Player {
     }
 
     fn address(name: &str) -> u16 {
-        GAME.1.variable(name).unwrap_or_else(|| panic!("the game has no variable `{name}`"))
+        GAME.1.variable(name).unwrap_or_else(|| panic!("the game has no variable `{name}`")) as u16
     }
 
     fn byte(&self, name: &str) -> u8 {

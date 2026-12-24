@@ -7,7 +7,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 ## Where the truth is
 
 - `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
-- `docs/2/SPEC.md`: Game Slime 2, a second console, and its CPU in `docs/2/ISA.md`. The SPEC says which parts are built.
+- `docs/2/SPEC.md`: Game Slime 2, a second console, with its CPU in `docs/2/ISA.md` and how its assembler differs in `docs/2/ASM.md`. The SPEC says which parts are built.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in each core's `src/isa.rs` drives its CPU and the tables in its ISA page. After changing one, run `cargo run -p slime-docgen`.
 
@@ -42,5 +42,5 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in both ISA pages |
 | `crates/hashes` | Fixed cartridges for comparing builds |
-| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml` |
+| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml`. `2` holds Game Slime 2's programs, which draw text until it has a picture |
 | `web` | The page. `scripts/build-web.sh` puts it and the WASM in `target/site`, which GitHub Pages serves |
