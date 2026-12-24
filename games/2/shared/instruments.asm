@@ -20,13 +20,14 @@ soft_lead:
         operator WAVE_SINE, 0, 512, 0, 170, 0, 200, 225, 0, 40
         operator WAVE_SINE, 0, 256, 9, 226, 8, 500, 245, 0, 25
 
-; A plucked electric bass, with a triangle to give it weight.
+; A plucked electric bass that growls. The speakers of a phone play nothing of its lowest notes, only the
+; harmonics that operators 1 and 3 add. More of those make it louder there.
 slap_bass:
         instrument 4, 5
-        operator WAVE_SINE, 0, 256, 0, 216, 0, 300, 212, 0, 30
-        operator WAVE_SINE, 0, 256, 0, 248, 2, 600, 232, 0, 18
-        operator WAVE_SINE, 0, 1024, 0, 196, 0, 50, 0, 0, 30
-        operator WAVE_TRIANGLE, 0, 256, 0, 236, 2, 600, 232, 0, 18
+        operator WAVE_SINE, 0, 256, 0, 226, 0, 360, 224, 0, 30
+        operator WAVE_SINE, 0, 256, 0, 249, 2, 600, 232, 0, 18
+        operator WAVE_SINE, 0, 512, 0, 210, 0, 260, 214, 0, 30
+        operator WAVE_TRIANGLE, 0, 256, 0, 240, 2, 600, 232, 0, 18
 
 ; Two pulse waves and a high sine, short enough for fast chords.
 chip_pluck:
