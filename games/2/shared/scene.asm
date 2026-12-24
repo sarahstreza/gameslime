@@ -54,6 +54,7 @@
 ; Start a list, unless the 3D unit still works on the last one. The game can go on either way: what it
 ; moves keeps its speed, and only the picture has fewer frames.
 ; In: p0 = the list.
+; Out: Z is set if it started, and clear if it was left out.
 ; Changes: r0, r2.
 start_scene:
         ldw  r2, [SCENE_BUSY]
@@ -66,6 +67,7 @@ start_scene:
         jleu @shorter
         stw  [scene_longest], r2
 @shorter:
+        cmp  r0, r0
         ret
 @busy:  ldw  r2, [scene_skipped]
         add  r2, #1

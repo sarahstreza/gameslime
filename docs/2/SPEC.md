@@ -925,14 +925,14 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
-5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it.
+5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it, and so is the first mission of the game, [Slime Wing](../../games/2/README.md#wingasm).
 6. **Link port**: in the headless runner first, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 
-Games that the console should be able to run. The first is next, and the others come later:
+Games that the console should be able to run. The first is being built, and the others come later:
 
-- **A space shooter in the way of Star Fox**, fully in 3D and at a steady 60 frames per second. It joins levels on rails with open missions like those of TIE Fighter, and a flight through a trench.
+- **A space shooter in the way of Star Fox**, fully in 3D and at a steady 60 frames per second. It joins levels on rails with open missions like those of TIE Fighter, and a flight through a trench. This is [Slime Wing](../../games/2/wing/DESIGN.md).
 - **A flight sim** that is a light version of Microsoft Flight Simulator, grown from the flight over islands.
 - **A turn-based strategy game with mechs**, like Front Mission.
 - **A soccer game** with the pace of FIFA from 2018 to 2022.

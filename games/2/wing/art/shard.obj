@@ -1,0 +1,12 @@
+# Written by scripts/draw-wing.mjs. Do not edit by hand.
+v 0 0.6 0
+v 0.5 -0.3 -0.3
+v -0.5 -0.2 -0.3
+v 0 -0.3 0.5
+usemtl PAINT_FLAME
+f 1// 2// 3//
+usemtl PAINT_SALT
+f 1// 4// 2//
+usemtl PAINT_SALT_SHADE
+f 1// 3// 4//
+f 2// 4// 3//

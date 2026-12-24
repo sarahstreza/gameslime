@@ -41,6 +41,15 @@
     "pictureFrame": 5700
   },
   {
+    "game": "2/wing",
+    "about": "The slime in the jam jar flies into the third dimension, with two wingmates, against the fleet of the salt. For Game Slime 2. The first of five missions is ready.",
+    "controls": [
+      ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["A", "Fire"], ["B", "Missile"], ["L R", "Roll"], ["R2", "Afterburner"],
+      ["L2", "Brake"], ["X", "Cockpit"], ["START", "Pause"], ["SELECT", "Music"], ["SELECT + START", "Leave"]
+    ],
+    "pictureFrame": 3440
+  },
+  {
     "game": "2/squadron",
     "about": "A slime in a jam jar takes on the whole fleet of the salt. The first game for Game Slime 2, the next console.",
     "controls": [
