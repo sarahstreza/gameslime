@@ -1,5 +1,6 @@
 //! Works out the values of expressions.
 
+use crate::asset;
 use crate::console::Console;
 use crate::error::{Problem, Result, closest, problem};
 use crate::expr::{Expr, calculate, calculate_decimal};
@@ -99,6 +100,16 @@ impl Program<'_> {
                     Console::Two => ((long(number, &what)? >> (if high { 16 } else { 0 })) & 0xFFFF).into(),
                 })
             }
+            Expr::Rgb(_) if self.console == Console::One => {
+                problem("colors are 4 bytes on this console", "write red, green, blue and 0 with `.byte`")
+            }
+            Expr::Rgb(parts) => {
+                let mut channels = [0; 3];
+                for ((channel, part), name) in channels.iter_mut().zip(&**parts).zip(["red", "green", "blue"]) {
+                    *channel = self.eval_within(part, place, name, 0, 255)? as u8;
+                }
+                plain(asset::color16(channels).into())
+            }
             Expr::Unary(operator, inner) => match self.eval_any(inner, place)? {
                 Number::Whole(Value { bank: Some(_), .. }) => no_label_math(operator),
                 Number::Whole(value) if *operator == "-" => plain(calculate("-", 0, value.number)?),
@@ -161,7 +172,14 @@ impl Program<'_> {
         let late = |what: &str, fix: &str| problem(format!("{what} `{}`", visible_name(name)), fix);
         match (&symbol.what, place) {
             (What::Constant(_), _) => self.eval_constant(name),
-            (What::Asset(index), _) => plain(*index as i64 + 1),
+            (What::Asset(index), _) if self.console == Console::One => plain(*index as i64 + 1),
+            (What::Asset(_), Place::Bank(_)) => {
+                Ok(Number::Whole(Value { number: self.asset_address(name)?.1, bank: Some(0) }))
+            }
+            (What::Asset(_), _) => late(
+                "this cannot depend on the address of the asset",
+                "use the asset's name itself where its address is needed",
+            ),
             (What::Variable(index), _) => match self.variables.get(*index).and_then(|v| v.address) {
                 Some(address) => plain(address.into()),
                 None => late("a size cannot depend on the address of", "use `sizeof( )`, a constant or a number"),
@@ -232,14 +250,15 @@ impl Program<'_> {
             ("faraddr", _) => wrong("a `.far` routine"),
             (_, What::Asset(index)) => {
                 let info = self.asset_info(*index)?;
-                use crate::asset::Type::{Pcm, Tilemap};
+                use crate::asset::Type::{Direct, Indexed, Pcm, Tilemap};
                 match (function, info.kind) {
                     ("count", _) => Ok(info.count() as i64),
                     ("rate", Pcm) => Ok(info.rate.into()),
                     ("loop", Pcm) => Ok(info.loop_point.into()),
-                    ("width", Tilemap) => Ok(info.width.into()),
-                    ("height", Tilemap) => Ok(info.height.into()),
+                    ("width", Tilemap | Indexed | Direct) => Ok(info.width.into()),
+                    ("height", Tilemap | Indexed | Direct) => Ok(info.height.into()),
                     ("rate" | "loop", _) => wrong("a `pcm` asset"),
+                    _ if self.console == Console::Two => wrong("a `tilemap`, `indexed` or `direct` asset"),
                     _ => wrong("a `tilemap` asset"),
                 }
             }

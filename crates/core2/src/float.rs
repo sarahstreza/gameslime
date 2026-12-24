@@ -159,6 +159,11 @@ pub fn sin(angle: u16) -> u32 {
     (sine(angle) as f32 * power_of_2(-30)).to_bits()
 }
 
+/// The sine and cosine of an angle, times 2³⁰, for the video hardware.
+pub(crate) fn sin_cos(angle: u16) -> (i64, i64) {
+    (sine(angle).into(), sine(angle.wrapping_add(QUARTER as u16)).into())
+}
+
 /// The angle of the direction (x, y), or 0 if both are 0.
 pub fn atan2(y: u32, x: u32) -> Result<u16, Stop> {
     let (y, x) = (read(y)?, read(x)?);

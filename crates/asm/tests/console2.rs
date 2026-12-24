@@ -233,10 +233,7 @@ fn words_from_the_first_console_are_translated() {
             "1: there is no directive `.far` / use a plain label; there are no banks, and `call` reaches everything",
         ),
         ("x: .long bank(x)", "1: there are no banks on Game Slime 2 / use `x` itself"),
-        (
-            "copy_tiles x, to=tile(0)",
-            "1: there is no instruction or macro `copy_tiles` / use an instruction, or define a macro before using it",
-        ),
+        ("copy_tiles x, to=tile(0)", "1: there is no instruction or macro `copy_tiles` / use `copy_asset`"),
     ]);
 }
 

@@ -1,7 +1,10 @@
-//! The built-in macros that start the copier.
+//! The built-in macros that start the copier: how they are written on both consoles, and the
+//! records of Game Slime. `copy2` has those of Game Slime 2.
 
 use crate::args;
 use crate::asset::Type;
+use crate::console::Console;
+use crate::copy2;
 use crate::error::{Result, problem};
 use crate::eval::{Place, word};
 use crate::expr::{Cursor, Expr, PLACES};
@@ -12,16 +15,16 @@ use slime_core::isa;
 
 pub struct Builtin {
     pub name: &'static str,
-    params: &'static [&'static str],
+    pub params: &'static [&'static str],
     /// Parameters without a default.
-    required: &'static [&'static str],
+    pub required: &'static [&'static str],
 }
 
 const fn asset_copy(name: &'static str) -> Builtin {
     Builtin { name, params: &["name", "first", "count", "to"], required: &["name", "to"] }
 }
 
-pub const BUILTINS: [Builtin; 11] = [
+const BUILTINS: [Builtin; 11] = [
     asset_copy("copy_tiles"),
     asset_copy("copy_sprites"),
     asset_copy("copy_palette"),
@@ -39,12 +42,20 @@ pub const BUILTINS: [Builtin; 11] = [
     Builtin { name: "fill_words", params: &["value", "count", "to"], required: &["value", "count", "to"] },
 ];
 
-pub fn find(name: &str) -> Option<&'static Builtin> {
-    BUILTINS.iter().find(|builtin| builtin.name == name)
+pub fn builtins(console: Console) -> &'static [Builtin] {
+    match console {
+        Console::One => &BUILTINS,
+        Console::Two => &copy2::BUILTINS,
+    }
+}
+
+pub fn find(console: Console, name: &str) -> Option<&'static Builtin> {
+    builtins(console).iter().find(|builtin| builtin.name == name)
 }
 
 /// Bytes a copy adds to the code, and bytes in its record.
 pub const CODE_SIZE: usize = 12;
+pub const CODE_SIZE_2: usize = 16;
 pub const RECORD_SIZE: usize = 20;
 
 /// Point the copier at a record, changing no register or flag.
@@ -81,11 +92,11 @@ enum Arg {
 /// One use of a built-in macro.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Copy {
-    name: &'static str,
+    pub name: &'static str,
     args: Vec<(&'static str, Arg)>,
 }
 
-pub fn parse(builtin: &'static Builtin, tokens: &[Token]) -> Result<Copy> {
+pub fn parse(console: Console, builtin: &'static Builtin, tokens: &[Token]) -> Result<Copy> {
     let mut parsed = Vec::new();
     for (param, tokens) in builtin.params.iter().zip(args::assign(builtin.name, builtin.params, tokens)?) {
         let Some(tokens) = tokens else {
@@ -100,7 +111,7 @@ pub fn parse(builtin: &'static Builtin, tokens: &[Token]) -> Result<Copy> {
         let mut cursor = Cursor::new(tokens);
         let arg = match *param {
             "name" => Arg::Asset(cursor.name("the name of an asset")?),
-            "to" | "from" => match tokens {
+            "to" | "from" if console == Console::One => match tokens {
                 [Token::Name(place), Token::Symbol("("), ..] if PLACES.contains(&place.as_str()) => {
                     cursor.next();
                     cursor.next();
@@ -115,6 +126,15 @@ pub fn parse(builtin: &'static Builtin, tokens: &[Token]) -> Result<Copy> {
                         format!("use one of {}", places.join(" ")),
                     );
                 }
+            },
+            "to" | "from" => match tokens {
+                [Token::Name(place), Token::Symbol("("), ..] if PLACES.contains(&place.as_str()) => {
+                    return problem(
+                        format!("`{place}( )` is not needed, because every memory has its own addresses"),
+                        "write the address, such as `to=VIDEO + 64`",
+                    );
+                }
+                _ => Arg::Number(cursor.expr()?),
             },
             _ => Arg::Number(cursor.expr()?),
         };
@@ -169,6 +189,21 @@ fn check_range(action: &str, code: i64, start: i64, size: i64) -> Result<()> {
 impl Copy {
     fn get(&self, param: &str) -> Option<&Arg> {
         self.args.iter().find(|(name, _)| *name == param).map(|(_, arg)| arg)
+    }
+
+    pub fn number(&self, param: &str) -> Option<&Expr> {
+        match self.get(param)? {
+            Arg::Number(expr) => Some(expr),
+            _ => None,
+        }
+    }
+
+    /// The name of the asset to copy.
+    pub fn asset(&self) -> Option<&str> {
+        match self.get("name")? {
+            Arg::Asset(name) => Some(name),
+            _ => None,
+        }
     }
 
     /// The bytes of the record, for code in this bank.
@@ -244,6 +279,7 @@ impl Copy {
                         Type::Tilemap => "copy_map",
                         Type::Pcm => "copy_pcm",
                         Type::Data => "copy_data",
+                        Type::Indexed | Type::Direct => unreachable!("only on Game Slime 2"),
                     };
                     return problem(
                         format!("`{}` cannot copy `{name}`, a `{}` asset", self.name, info.kind.name()),

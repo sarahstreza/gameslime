@@ -45,6 +45,8 @@ The programs in [games/2](../../games/2) are larger examples.
 | `.var` | From `$8000`, 28,672 bytes | From `$800000`, 524,288 bytes |
 | Code and data | In banks of 16,384 bytes | In one piece of up to 8 MB |
 | `.bank`, `.far`, `bank( )`, `faraddr( )` | For banks | Do not exist |
+| An asset's name | Its ID | Its address, like a label |
+| Colors | 4 bytes | 2 bytes, written `rgb(255, 80, 0)` |
 
 - **There are no banks.** Any code can use any label.
 - A number for a pair or an address may have up to 32 bits: −2,147,483,648 to 4,294,967,295. A number for a register may have 16. A shift count is 0–15 for a register and 0–31 for a pair.
@@ -98,11 +100,120 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 - **`/` between two whole numbers still rounds toward 0.** `1 / 2` is 0, and `1 / 2.0` is 0.5.
 - There are digits on both sides of the point, and no exponents: `0.0015`, not `.0015` or `1.5e-3`.
 
+## Colors
+
+`rgb(red, green, blue)` is a solid 16-bit color. Each value is 0–255, as in a paint program, and becomes the nearest of the 32 levels that a color can hold. A clear color is 0.
+
+## Assets
+
+`.asset name, type, options` defines an asset. The name is the asset's address in ROM, so code can read it as it reads any table. The assembler puts all assets after the code, so an `.asset` can stand anywhere.
+
+| Type | Options | Contents | One element |
+|---|---|---|---|
+| `tiles` | None | PNG or `.art`, cut into 8×8 tiles | A tile, 64 bytes |
+| `indexed` | None | PNG or `.art`, for a layer of `MODE_INDEXED` | A pixel, 1 byte |
+| `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
+| `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
+| `tilemap` | `width=`, `height=` in tiles; required | Data, one `.long` per [entry](SPEC.md#layers) | An entry, 4 bytes |
+| `data` | None | Any file, byte for byte, or data | A byte |
+
+- `file="name"`, `.art` and `.endasset` work as [on Game Slime](../ASM.md#assets).
+- `count(name)` is the number of elements. `width(name)` and `height(name)` give the size of an `indexed` or `direct` picture in pixels, and of a `tilemap` in tiles.
+
+```asm
+        .asset sky_colors, palette
+        .word 0, rgb(20, 40, 90), rgb(255, 255, 255)
+        .endasset
+
+        .asset stars, tiles
+        .art "#=1 *=2"
+        "########"
+        "##*#####"
+        "########"
+        "########"
+        "#####*##"
+        "########"
+        "########"
+        "########"
+        .endasset
+
+        .asset sky, tilemap, width=2, height=1
+        .long 0, 0 | FLIP_X
+        .endasset
+
+load_sky:
+        copy_asset sky_colors, to=PALETTES
+        copy_asset stars, to=VIDEO
+        copy_map sky, to=VIDEO + $1000, col=4, row=2
+        ret
+```
+
+**The colors of a PNG** are rounded as by `rgb( )`, and a fully transparent pixel is clear. A partly transparent one is an error. One PNG can give both a picture and its palette:
+
+```asm
+        .asset cave_colors, palette, file="cave.png"
+        .asset cave, tiles, file="cave.png", palette=cave_colors
+```
+
+- **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
+- **`palette=name`** is required for `tiles` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
+- `base=n` counts the palette's colors from index n in place of 0. Load it there too.
+
+## Macros for copies
+
+These start a [copy](SPEC.md#copier) whose numbers are all known when the game is built. The assembler makes the record and checks it. No register or flag changes.
+
+| Macro | Copies |
+|---|---|
+| `copy_asset name, to, first=0, count=all` | Elements of an asset |
+| `copy_bytes from, to, count, mode=0` | Bytes from one address to another |
+| `copy_rows from, to, width, rows, from_stride, to_stride, mode=0` | A rectangle. `width` and the strides are in bytes |
+| `copy_map name, to, x=0, y=0, width=all, height=all, col=0, row=0, across=64` | Part of a `tilemap` from column `x` and row `y`, into a layer's map at `to`, which is `across` tiles wide |
+| `fill_bytes value, to, count` | One byte, `count` times |
+| `fill_words value, to, count` | One word, such as a color, `count` times |
+
+`mode` is 0, `COPY_SKIP_0` or `COPY_SKIP_CLEAR`. For a copy whose numbers change while the game runs, keep the record in work RAM:
+
+```asm
+        .var copy, COPY_RECORD_SIZE
+
+; In: p0 = the first of 16 rows of 16 pixels in ROM, p1 = where they go in a screen of indexed pixels.
+draw_block:
+        stp  [copy + COPY_FROM], p0
+        stp  [copy + COPY_TO], p1
+        mov  r0, #COPY_SKIP_0
+        stw  [copy + COPY_MODE], r0
+        mov  r0, #16
+        stw  [copy + COPY_ROWS], r0
+        stw  [copy + COPY_FROM_STRIDE], r0
+        movp p1, #16
+        stp  [copy + COPY_COUNT], p1
+        mov  r0, #SCREEN_WIDTH
+        stw  [copy + COPY_TO_STRIDE], r0
+        movp p0, #copy
+        stp  [COPY], p0
+        ret
+```
+
 ## Built-in names
 
 | Names | Values |
 |---|---|
-| `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
+| `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` `BACKDROP` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
+| `COPY` | The register that starts a [copy](SPEC.md#copier). Use `stp` |
+| `COPY_MODE` `COPY_ROWS` `COPY_FROM` `COPY_TO` `COPY_COUNT` `COPY_FROM_STRIDE` `COPY_TO_STRIDE` `COPY_RECORD_SIZE` | Offsets in a copy's record, and its size, 20 |
+| `COPY_SKIP_0` `COPY_SKIP_CLEAR` `COPY_FILL` | Values of `COPY_MODE` |
+| `LAYER0` to `LAYER3` | Addresses of the registers of each [layer](SPEC.md#layers) |
+| `LAYER0_MODE` and the like | The address of one register: `LAYER` and a number, then the name in the SPEC |
+| `LAYER_MODE` and the like | The offset of a register in its layer, for code that works on any layer |
+| `LAYER_SIZE` | 64, from one layer's registers to the next |
+| `MODE_TILES` `MODE_INDEXED` `MODE_DIRECT` `MODE_WRAP` `MODE_TRANSFORM` `MODE_LINES` `BLEND_MIX` `BLEND_ADD` `BLEND_SUBTRACT` | The parts of `LAYER_MODE` |
+| `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
+| `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
+| `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
+| `PALETTE_SIZE` | 512, from one palette to the next |
+| `COLOR_SOLID` | $8000, the bit of a color that is not clear |
+| `SCREEN_WIDTH` `SCREEN_HEIGHT` | 320 and 240 |
 | `INT_VBLANK` `INT_LINE` | 1 and 2, the bits of `INT_ENABLE` |
 
 ## Errors
@@ -118,10 +229,11 @@ game.asm:8: error: unknown register `w0` in `movp w0, #message`
 
 ## Running it
 
-`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers. `--input`, `--png` and `--wav` are errors until the hardware they need is built.
+`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--input` and `--wav` are errors until the hardware they need is built.
 
 The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-Assets, the copy macros and quest files arrive with the hardware that uses them. Until then `.asset`, `.art` and including a `.yaml` file are errors.
+- Assets for sounds arrive with the sound hardware, and a type for sprites with the sprites.
+- Quest files arrive with the first game that needs them. Until then including a `.yaml` file is an error.

@@ -92,9 +92,9 @@ impl<'a> Options<'a> {
     }
 }
 
-fn write_png(path: &str, picture: &[u8]) -> Result<(), String> {
+fn write_png(path: &str, picture: &[u8], [width, height]: [usize; 2]) -> Result<(), String> {
     let mut file = Vec::new();
-    let mut encoder = png::Encoder::new(&mut file, SCREEN as u32, SCREEN as u32);
+    let mut encoder = png::Encoder::new(&mut file, width as u32, height as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder
         .write_header()
@@ -169,7 +169,7 @@ fn run(options: &Options) -> Result<(), String> {
     });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
-        write_png(path, machine.picture())?;
+        write_png(path, machine.picture(), [SCREEN, SCREEN])?;
     }
     if let Some(path) = options.wav {
         write_wav(path, &sound)?;
@@ -182,10 +182,10 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The same for Game Slime 2, which has no picture, sound or pads yet.
+/// The same for Game Slime 2, which has no sound or pads yet.
 fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     let path = options.path;
-    for (option, value) in [("--input", options.input), ("--png", options.png), ("--wav", options.wav)] {
+    for (option, value) in [("--input", options.input), ("--wav", options.wav)] {
         if value.is_some() {
             return Err(format!("`{option}` does not work with Game Slime 2 cartridges yet\n  fix: leave it out"));
         }
@@ -197,6 +197,9 @@ fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     }
     let result = machine.run_frames(options.frames);
     println!("{}", String::from_utf8_lossy(machine.log()));
+    if let Some(path) = options.png {
+        write_png(path, machine.picture(), [slime_core2::video::WIDTH, slime_core2::video::HEIGHT])?;
+    }
     if let Some(path) = options.save_out {
         std::fs::write(path, machine.save()).map_err(|error| format!("{path}: {error}"))?;
     }

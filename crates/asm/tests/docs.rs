@@ -84,6 +84,7 @@ fn the_quest_examples_make_a_quest_file() {
 
 #[test]
 fn every_example_for_game_slime_2_assembles() {
+    let files = [("cave.png", png(64, &[[255, 0, 0, 255]; 64 * 40]))];
     let mut count = 0;
     let mut failures = Vec::new();
     for (document, text) in DOCS2 {
@@ -91,14 +92,14 @@ fn every_example_for_game_slime_2_assembles() {
             count += 1;
             let complete = example.contains(".reset");
             let (source, first) = if complete { (example, 1) } else { (format!("{PROLOGUE2}{example}"), 6) };
-            if let Err(errors) = build_with(&source, &[]) {
+            if let Err(errors) = build_with(&source, &files) {
                 let (offset, errors) = (line - first, errors.join("\n"));
                 failures.push(format!("{document}, add {offset} to these line numbers:\n{errors}"));
             }
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
-    assert!(count >= 9, "only {count} examples were found");
+    assert!(count >= 12, "only {count} examples were found");
 }
 
 /// Every register is in the SPEC with its address, and every built-in name is in the assembler's page.
@@ -114,10 +115,34 @@ fn the_names_of_game_slime_2_are_documented() {
         assert_eq!(names2::value(name), Some(address), "{name}");
         registers.push(*name);
     }
+    // Tables of fields, by the heading above them.
+    let mut fields = 0;
+    let mut table = |from: &str, to: &str, prefix: &str| {
+        for row in section(DOCS2[2].1, from, to).lines().filter(|line| line.starts_with("| +")) {
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            let (offset, name) = (cells[1].parse().unwrap(), format!("{prefix}{}", spans(cells[3])[0]));
+            assert_eq!(names2::value(&name), Some(offset), "{name}");
+            fields += 1;
+        }
+    };
+    table("## Copier", "| Mode |", "");
+    table("## Layers", "**`MODE`**", "LAYER_");
+    table("### Line tables", "All are signed", "");
+    assert_eq!(fields, 7 + 22 + 4);
+    // Modes, whose values are in the tables too.
+    for row in section(DOCS2[2].1, "**`MODE`**", "| `BLEND_MIX`").lines().filter(|line| line.starts_with("| `")) {
+        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+        assert_eq!(names2::value(spans(cells[1])[0]), Some(cells[2].parse().unwrap()), "{row}");
+    }
     let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
     for name in names2::all() {
-        assert!(listed.contains(&name), "`{name}` is not in docs/2/ASM.md");
-        assert!(registers.contains(&name) || name.starts_with("INT_"), "`{name}` is not in docs/2/SPEC.md");
+        // The page describes the registers of layers together.
+        let in_layer = |rest: &str| names2::value(&format!("LAYER_{}", rest.split_once('_').unwrap().1)).is_some();
+        let known = name.strip_prefix("LAYER").is_some_and(|rest| rest.contains('_') && in_layer(rest));
+        assert!(
+            listed.contains(&name) || known || ["LAYER1", "LAYER2"].contains(&name),
+            "`{name}` is not in docs/2/ASM.md"
+        );
     }
 }
 

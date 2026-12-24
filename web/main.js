@@ -1,4 +1,4 @@
-import { Console, FrameClock, SCREEN } from "./console.js";
+import { Console, FrameClock } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
 import { Commands, Gamepads } from "./gamepads.js";
 import { Pad } from "./pad.js";
@@ -13,14 +13,15 @@ const show = (id, text) => {
 
 const canvas = element("screen");
 const screen = canvas.getContext("2d");
-const draw = (game) => screen.putImageData(new ImageData(game.picture, SCREEN), 0, 0);
+const draw = (game) => screen.putImageData(new ImageData(game.picture, game.width), 0, 0);
 
 /** Make the screen as large as fits, with every pixel the same whole number of device pixels. */
 const resize = () => {
   const space = document.querySelector("main").getBoundingClientRect();
-  const pixels = Math.min(space.width, space.height) * devicePixelRatio;
-  const side = (Math.max(1, Math.floor(pixels / SCREEN)) * SCREEN) / devicePixelRatio;
-  canvas.style.width = canvas.style.height = `${side}px`;
+  const fits = Math.min(space.width / canvas.width, space.height / canvas.height) * devicePixelRatio;
+  const scale = Math.max(1, Math.floor(fits)) / devicePixelRatio;
+  canvas.style.width = `${canvas.width * scale}px`;
+  canvas.style.height = `${canvas.height * scale}px`;
 };
 new ResizeObserver(resize).observe(document.querySelector("main"));
 
@@ -80,12 +81,15 @@ const open = async ({ cartridge: file }, signal) => {
   button.disabled = true;
   show("log", "");
   show("error", "");
-  screen.clearRect(0, 0, SCREEN, SCREEN);
+  screen.clearRect(0, 0, canvas.width, canvas.height);
   try {
     const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load(file)]);
     const id = gameId(cartridge);
     const game = await Console.start(wasm, cartridge, readSave(id, storage));
     if (signal.aborted) return;
+    // This also clears it.
+    [canvas.width, canvas.height] = [game.width, game.height];
+    resize();
     if (!speaker) {
       button.disabled = false;
       await new Promise((resolve) => button.addEventListener("click", resolve, { once: true, signal }));
@@ -188,6 +192,7 @@ try {
     element("directory").hidden = game !== undefined;
     element("player").hidden = game === undefined;
     document.body.classList.toggle("playing", game !== undefined);
+    document.body.classList.toggle("no-controls", game?.controls.length === 0);
     document.title = game ? `${game.title} · Game Slime` : "Game Slime";
     if (game) open(game, leave.signal);
   };

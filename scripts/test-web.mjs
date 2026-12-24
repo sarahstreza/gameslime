@@ -45,13 +45,15 @@ const games = JSON.parse(file("games.json"));
 
 test("every game in the directory starts, and has what its entry shows", async () => {
   assert.ok(games.length >= 2);
-  for (const { name, title, about, controls, cartridge, picture } of games) {
+  for (const { name, title, about, controls, cartridge, picture, size } of games) {
     assert.match(name, /^[a-z0-9-]+$/, "a name goes in the page's address as it is");
     assert.ok(file(cartridge).includes(Buffer.from(`${title}\0`)), `${title} is the cartridge's own title`);
     assert.ok(about && controls.every(([keys, action]) => keys && action));
     const png = file(picture);
-    assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", 128, 128]);
+    assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", ...size]);
     const game = await Console.start(wasm, file(cartridge));
+    assert.deepEqual([game.width, game.height], size);
+    assert.deepEqual(size, cartridge.startsWith("2/") ? [320, 240] : [128, 128]);
     for (let frame = 0; frame < 60; frame++) game.runFrame();
   }
 });
@@ -326,6 +328,31 @@ const memory = () => {
   return () => ({ getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value) });
 };
 
+test("a cartridge for Game Slime 2 runs on that console", async () => {
+  const game = await Console.start(wasm, file("2/islands.slime"));
+  assert.deepEqual([game.width, game.height, game.picture.length], [320, 240, 320 * 240 * 4]);
+  for (let frame = 0; frame < 200; frame++) {
+    game.setPad(BUTTONS.a); // it has no pads yet, but the page does not need to know
+    game.runFrame();
+    assert.equal(game.samples.length, 0);
+  }
+  const pixel = (x, y) => [...game.picture.subarray((y * 320 + x) * 4, (y * 320 + x) * 4 + 4)];
+  const row = (y) => Array.from({ length: 320 }, (_, x) => pixel(x, y));
+  assert.ok(row(100).every(([, , , alpha]) => alpha === 255));
+  const [top, haze] = [row(0), row(84)].map((colors) => Math.min(...colors.map(([red]) => red)));
+  assert.ok(top < 100 && haze > 150, `the least red is ${top} at the top, and ${haze} at the horizon`);
+  const hello2 = await Console.start(wasm, file("2/hello.slime"));
+  hello2.runFrame();
+  assert.equal(hello2.log.trim(), "Hello from Game Slime 2!");
+});
+
+test("a save of another size is left alone", async () => {
+  for (const [cartridge, size] of [["hello.slime", 8192], ["2/hello.slime", 32_768]]) {
+    for (const wrong of [0, 5, size === 8192 ? 32_768 : 8192]) await Console.start(wasm, file(cartridge), new Uint8Array(wrong));
+    await Console.start(wasm, file(cartridge), new Uint8Array(size));
+  }
+});
+
 test("a save comes back in the next session", async (t) => {
   // This game adds 1 to the first byte of save RAM, then writes it to the log.
   const folder = mkdtempSync(join(tmpdir(), "slime-"));
@@ -371,7 +398,6 @@ test("a browser that cannot keep saves still plays", (t) => {
   writeSave("a", new Uint8Array(8192), refuse);
   const damaged = () => ({ getItem: () => "%%%" });
   assert.equal(readSave("a", damaged), undefined);
-  assert.equal(readSave("a", () => ({ getItem: () => btoa("short") })), undefined);
 });
 
 /**

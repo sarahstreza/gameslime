@@ -171,6 +171,7 @@ name = "slime-web"
 version = "0.1.0"
 dependencies = [
  "slime-core",
+ "slime-core2",
 ]
 
 [[package]]

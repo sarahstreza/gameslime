@@ -7,6 +7,7 @@ use crate::isa::{self, LONGEST};
 use crate::machine::Machine;
 use crate::random::Random;
 use crate::stop::Stop;
+use crate::video::Video;
 
 /// Work RAM.
 pub const RAM: u32 = 0x80_0000;
@@ -22,6 +23,7 @@ pub const SAVE_SIZE: usize = 0x8000;
 /// The sprite table, with the palettes right after it.
 pub const TABLES: u32 = 0xD0_0000;
 pub const TABLES_END: u32 = 0xD0_6000;
+pub const PALETTES: u32 = 0xD0_4000;
 /// The registers of the hardware. Each is one word.
 pub const REGISTERS: u32 = 0xFF_0000;
 /// One more than the largest address.
@@ -34,6 +36,12 @@ const INT_ENABLE: u32 = 0xFF_0006;
 const RANDOM: u32 = 0xFF_0008;
 const SEED: u32 = 0xFF_000A;
 const LOG: u32 = 0xFF_000C;
+pub(crate) const BACKDROP: u32 = 0xFF_000E;
+/// Two words, which only work together.
+const COPY: u32 = 0xFF_0010;
+const COPY_HIGH: u32 = 0xFF_0012;
+/// The registers of layer 0. The other layers follow.
+pub(crate) const LAYERS: u32 = 0xFF_0100;
 
 /// The largest value of `LINE_TARGET`.
 const LAST_LINE: u16 = 319;
@@ -66,6 +74,31 @@ impl Machine {
                 Some(bytes)
             }
             TABLES..TABLES_END => self.tables.get_mut(at(TABLES)..)?.first_chunk_mut(),
+            _ => None,
+        }
+    }
+
+    /// The same, for the copier and the video hardware.
+    pub(crate) fn bytes(&self, address: u32) -> Option<&[u8]> {
+        self.memory(address)
+    }
+
+    /// Whether an address is in some kind of RAM.
+    pub(crate) fn is_ram(&self, address: u32) -> bool {
+        address >= RAM && self.memory(address).is_some()
+    }
+
+    /// RAM of any kind from an address to the end of its region, to write to.
+    pub(crate) fn bytes_mut(&mut self, address: u32) -> Option<&mut [u8]> {
+        let at = |start: u32| (address - start) as usize;
+        match address {
+            RAM..RAM_END => self.ram.get_mut(at(RAM)..),
+            VIDEO..VIDEO_END => self.video.get_mut(at(VIDEO)..),
+            SAVE..SAVE_END => {
+                self.save_changed = true;
+                self.save.get_mut(at(SAVE)..)
+            }
+            TABLES..TABLES_END => self.tables.get_mut(at(TABLES)..),
             _ => None,
         }
     }
@@ -151,6 +184,9 @@ impl Machine {
             *bytes = value.to_le_bytes();
             return Ok(());
         }
+        if address == COPY {
+            return self.copy(value);
+        }
         let next = second_word(address)?;
         // In the last word of a kind of RAM, only the second half has nowhere to go.
         if address >= RAM && self.peek(address).is_some() {
@@ -191,6 +227,7 @@ impl Machine {
             FRAME => self.frame(),
             INT_ENABLE => self.int_enable,
             RANDOM => self.random.next(),
+            _ if Video::has_register(address) => self.video_unit.load(address),
             _ => unreachable!("checked"),
         }
     }
@@ -202,7 +239,14 @@ impl Machine {
             SEED => 0xFFFF,
             LOG => 0xFF,
             LINE | FRAME | RANDOM => return Err(Stop::ReadOnly(address)),
-            _ => return Err(self.cannot_write(address)),
+            COPY | COPY_HIGH => return Err(Stop::HalfOfCopy),
+            _ => {
+                return match Video::accepts(address, value) {
+                    Some(true) => Ok(()),
+                    Some(false) => Err(Stop::BadValue { address, value }),
+                    None => Err(self.cannot_write(address)),
+                };
+            }
         };
         if value <= limit { Ok(()) } else { Err(Stop::BadValue { address, value }) }
     }
@@ -216,6 +260,7 @@ impl Machine {
             }
             SEED => self.random = Random::new(value),
             LOG => self.log.push(value as u8),
+            _ if Video::has_register(address) => self.video_unit.store(address, value),
             _ => unreachable!("checked"),
         }
     }
@@ -236,7 +281,8 @@ fn second_word(address: u32) -> Result<u32, Stop> {
 fn check_load(address: u32) -> Result<(), Stop> {
     match address {
         LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM => Ok(()),
-        SEED | LOG => Err(Stop::WriteOnly(address)),
+        _ if Video::has_register(address) => Ok(()),
+        SEED | LOG | COPY | COPY_HIGH => Err(Stop::WriteOnly(address)),
         _ => Err(Stop::Unmapped(address)),
     }
 }

@@ -11,11 +11,12 @@ const make = (tag, properties, ...children) => {
 
 /** Fill `list` with a link to each game. `address` gives the address of a file in this build. */
 export const showGames = (list, games, address) => {
-  list.replaceChildren(...games.map(({ name, title, about, controls, picture }) => {
+  list.replaceChildren(...games.map(({ name, title, about, controls, picture, size: [width, height] }) => {
     const buttons = controls.map(([keys, action]) => make("li", {}, make("kbd", { textContent: keys }), ` ${action}`));
     return make("li", {}, make("a", { className: "game", href: `#${name}` },
-      make("img", { src: address(picture), alt: "", width: 128, height: 128 }),
+      // A larger picture is made smaller, which needs smoothing.
+      make("img", { src: address(picture), alt: "", width: 128, height: (128 * height) / width, className: width > 128 ? "smooth" : "" }),
       make("div", {}, make("h2", { textContent: title }), make("p", { textContent: about })),
-      make("ul", { className: "controls" }, ...buttons)));
+      ...(buttons.length > 0 ? [make("ul", { className: "controls" }, ...buttons)] : [])));
   }));
 };

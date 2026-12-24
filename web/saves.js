@@ -1,5 +1,4 @@
 // Keeps each game's save RAM in the browser, filed under the game's ID.
-import { SAVE_SIZE } from "./console.js";
 
 const key = (id) => `gameslime.save.${id}`;
 
@@ -9,13 +8,12 @@ export const gameId = (cartridge) => {
   return String.fromCharCode(...bytes.filter((byte) => byte !== 0));
 };
 
-/** The save for a game, or `undefined` if there is none that can be read. */
+/** The save for a game, or `undefined` if there is none that can be read. `Console.start` checks its size. */
 export const readSave = (id, storage) => {
   try {
     const text = storage().getItem(key(id));
     if (text === null) return undefined;
-    const save = Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
-    return save.length === SAVE_SIZE ? save : undefined;
+    return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
   } catch (error) {
     console.warn("Could not read the save:", error);
     return undefined;

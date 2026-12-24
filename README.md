@@ -27,7 +27,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 ## Game Slime 2
 
-A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has its CPU, memory and assembler, and [programs that draw text](games/2/README.md). See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
+A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has its CPU, memory, assembler, color and layers, and [programs that show them](games/2/README.md). One of them, a [flight over islands](https://sarahstreza.github.io/gameslime/#islands), runs on the page. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
 
 ## Make a game
 
@@ -40,7 +40,7 @@ cargo run -p slime-cli -- run games/hop.slime --frames 60 --png hop.png --wav ho
 
 The first command builds the cartridge. The second plays it without a browser, and saves the last picture and the sound.
 
-To put a game on the page, add it to [`games/directory.json`](games/directory.json), with scripted input for its picture in `games/pictures`.
+To put a game on the page, add it to [`games/directory.json`](games/directory.json), with scripted input for its picture in `games/pictures` if it needs any.
 
 To build the web page into `target/site`, run `scripts/build-web.sh`.
 

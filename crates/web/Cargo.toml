@@ -1,6 +1,6 @@
 [package]
 name = "slime-web"
-description = "The console as a WASM module for the web page"
+description = "Both consoles as a WASM module for the web page"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -11,6 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 slime-core = { path = "../core" }
+slime-core2 = { path = "../core2" }
 
 # Not the workspace lints: exporting a function to WASM counts as unsafe code.
 [lints.clippy]

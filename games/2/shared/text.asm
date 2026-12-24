@@ -1,4 +1,4 @@
-; Text for the debug log, which is all that a program can draw on so far.
+; Text for the debug log.
 
 ; Write text.
 ; In: p0 = text ending in 0.

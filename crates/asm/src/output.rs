@@ -3,6 +3,7 @@
 use crate::asset::{self, Type};
 use crate::console::Console;
 use crate::copy;
+use crate::copy2;
 use crate::error::{Result, problem};
 use crate::eval::{Place, Value, byte, long, word};
 use crate::expr::Expr;
@@ -35,11 +36,11 @@ impl Program<'_> {
         }
     }
 
-    /// The number that an item's address must be a multiple of.
-    fn alignment(&self, code: &Code) -> usize {
-        match code {
+    /// The number that the address of some data must be a multiple of.
+    pub fn alignment(&self, data: &Data) -> usize {
+        match data {
             _ if self.console == Console::One => 1,
-            Code::Data(Data::Bytes(_) | Data::Fill(..)) => 1,
+            Data::Bytes(_) | Data::Fill(..) => 1,
             _ => 2,
         }
     }
@@ -72,13 +73,24 @@ impl Program<'_> {
             let limits = self.console.bank(bank);
             let (mut at, end) = (limits.start as usize, limits.end as usize);
             let mut addresses = Vec::new();
+            // What is not data must be at an even address on Game Slime 2.
+            let (even, copy_size) = match self.console {
+                Console::One => (1, copy::CODE_SIZE),
+                Console::Two => (2, copy::CODE_SIZE_2),
+            };
             let copies = items.iter().filter(|item| matches!(item.code, Code::Copy(_)));
-            let records = copies.map(|item| (item.line, copy::RECORD_SIZE, 1));
+            let records = copies.map(|item| (item.line, copy::RECORD_SIZE, even));
+            // Game Slime 2's assets are at the end, like its records, so that no code runs into them.
+            let assets = if self.console == Console::Two { &self.assets[..] } else { &[] };
+            let assets = assets.iter().enumerate().map(|(index, asset)| {
+                // Problems are reported where they are worked out.
+                (asset.line, self.asset_info(index).map_or(0, |info| info.length), 2)
+            });
             let sizes = items.iter().map(|item| {
                 let size = match &item.code {
                     Code::Instruction(instruction) => Ok(self.instruction_size(instruction)),
                     Code::Data(data) => self.data_size(data),
-                    Code::Copy(_) => Ok(copy::CODE_SIZE),
+                    Code::Copy(_) => Ok(copy_size),
                 };
                 (
                     item.line,
@@ -86,10 +98,10 @@ impl Program<'_> {
                         self.report(item.line, problem);
                         0
                     }),
-                    self.alignment(&item.code),
+                    if let Code::Data(data) = &item.code { self.alignment(data) } else { even },
                 )
             });
-            for (line, size, alignment) in sizes.chain(records) {
+            for (line, size, alignment) in sizes.chain(records).chain(assets) {
                 // A label belongs to the item after it, so it is aligned too.
                 at = at.next_multiple_of(alignment);
                 addresses.push(at);
@@ -129,7 +141,7 @@ impl Program<'_> {
             0;
             match self.console {
                 Console::One => (usize::from(last_bank) + 1) * BANK_SIZE,
-                Console::Two => self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4)),
+                Console::Two => self.rom_size(),
             }
         ];
         for (&bank, items) in &self.banks {
@@ -153,9 +165,16 @@ impl Program<'_> {
                     Code::Copy(copy) => {
                         let record = addresses[records];
                         records += 1;
-                        copy.record(self, bank).map(|bytes| {
+                        let bytes = match self.console {
+                            Console::One => copy.record(self, bank),
+                            Console::Two => copy.record2(self),
+                        };
+                        bytes.map(|bytes| {
                             put(record, &bytes);
-                            copy::code(record as u16).to_vec()
+                            match self.console {
+                                Console::One => copy::code(record as u16).to_vec(),
+                                Console::Two => copy2::code(record as u32).to_vec(),
+                            }
                         })
                     }
                 };
@@ -171,6 +190,17 @@ impl Program<'_> {
                     }
                     Err(problem) => {
                         self.report(item.line, problem);
+                    }
+                }
+            }
+            if self.console == Console::Two {
+                for (asset, &address) in self.assets.iter().zip(&addresses[records..]) {
+                    map.labels.push((0, address as u32, asset.name.clone()));
+                    match self.asset_bytes(asset) {
+                        Ok(bytes) => put(address, &bytes),
+                        Err(problem) => {
+                            self.report(asset.line, problem);
+                        }
                     }
                 }
             }
@@ -194,6 +224,11 @@ impl Program<'_> {
             Console::Two => self.write_header2(&mut rom),
         }
         (rom, map)
+    }
+
+    /// Bytes in a cartridge of Game Slime 2.
+    pub fn rom_size(&self) -> usize {
+        self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4))
     }
 
     /// Append the asset directory and the assets. Returns where the directory is.
@@ -417,12 +452,20 @@ impl Program<'_> {
             Contents::Data(parts) => {
                 let mut bytes = Vec::new();
                 for (line, data) in parts {
+                    bytes.resize(bytes.len().next_multiple_of(self.alignment(data)), 0);
                     bytes.extend(self.data_bytes(data, 0).map_err(|problem| self.report(*line, problem))?);
                 }
                 Ok(bytes)
             }
             Contents::Art { picture, .. } => Ok(picture.cut(size)),
-            Contents::Picture(picture) if asset.kind == Type::Palette => asset::colors(picture),
+            Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
+                Console::One => asset::colors(picture),
+                Console::Two => asset::colors16(picture),
+            },
+            Contents::Picture(picture) if asset.kind == Type::Direct => asset::direct(picture),
+            Contents::Picture(picture) if self.console == Console::Two => {
+                Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(size))
+            }
             Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(size)),
             Contents::Sound(_, bytes) | Contents::File(bytes) => Ok(bytes.clone()),
         }
@@ -437,12 +480,19 @@ impl Program<'_> {
         if palette.kind != Type::Palette {
             return problem(format!("`{name}` is a `{}` asset", palette.kind.name()), "name a `palette` asset");
         }
-        let colors = self.asset_bytes(palette)?;
+        let bytes = self.asset_bytes(palette)?;
+        // Colors that show nothing cannot stand for a pixel.
+        let colors: Vec<Option<[u8; 3]>> = match self.console {
+            Console::One => bytes.as_chunks::<4>().0.iter().map(|[r, g, b, _]| Some([*r, *g, *b])).collect(),
+            Console::Two => {
+                bytes.as_chunks::<2>().0.iter().map(|bytes| asset::shown(u16::from_le_bytes(*bytes))).collect()
+            }
+        };
         let base = match asset.options.get("base") {
-            Some(base) => self.eval_within(base, Place::Size, "`base`", 0, 256 - colors.len() as i64 / 4)?,
+            Some(base) => self.eval_within(base, Place::Size, "`base`", 0, 256 - colors.len() as i64)?,
             None => 0,
         };
-        let indexed = (base..).zip(colors.as_chunks::<4>().0).map(|(index, [r, g, b, _])| (index as u8, [*r, *g, *b]));
+        let indexed = (base..).zip(colors).filter_map(|(index, color)| Some((index as u8, color?)));
         Ok(indexed.filter(|(index, _)| *index != 0).collect())
     }
 }

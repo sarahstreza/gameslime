@@ -12,6 +12,8 @@ pub enum Expr {
     Half(&'static str, Box<Expr>),
     /// A function of a name, such as `bank(label)`.
     About(&'static str, String),
+    /// A 16-bit color, from its red, green and blue.
+    Rgb(Box<[Expr; 3]>),
     Unary(&'static str, Box<Expr>),
     Binary(&'static str, Box<Expr>, Box<Expr>),
 }
@@ -125,6 +127,13 @@ impl<'a> Cursor<'a> {
             Expr::Half(half, self.expr()?.into())
         } else if let Some(about) = ABOUT.into_iter().find(|about| *about == name) {
             Expr::About(about, self.name("a name")?)
+        } else if name == "rgb" {
+            let mut next = |end: &str| {
+                let part = self.expr()?;
+                // The last `)` is read below.
+                if end == "," { self.expect(end).map(|()| part) } else { Ok(part) }
+            };
+            Expr::Rgb(Box::new([next(",")?, next(",")?, next(")")?]))
         } else if PLACES.contains(&name) {
             return problem(
                 format!("`{name}( )` names a place for a copy, not a number"),

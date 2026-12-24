@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. The CPU, the assembler, the memory map and the registers in [Timing and other registers](#timing-and-other-registers) are built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything up to [Sprites](#sprites) is built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -107,18 +107,48 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF0008` | Read | `RANDOM` | The next random number, 16 bits |
 | `$FF000A` | Write | `SEED` | Start the random numbers again from this |
 | `$FF000C` | Write | `LOG` | One character for the debug log, 0–255 |
+| `$FF000E` | Both | `BACKDROP` | The color behind everything. Its top bit does nothing |
+| `$FF0010` | Write | `COPY` | The address of a [copy](#copier) to do, 4 bytes. Only `stp` works |
+| `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
 
 ### The rest of the map
 
 - **An asset is a label** in ROM. Code can read it directly, and `count(name)`, `width(name)` and the rest still give its details.
-- **The copier** moves blocks and rectangles faster than a loop can. It keeps Game Slime's rules, with 24-bit addresses in place of memory codes and asset IDs.
 - **There is no audio RAM.** Sample channels play from ROM or work RAM, so long sounds need no code to feed them.
+
+## Copier
+
+The copier moves blocks and rectangles about four times as fast as a simple loop. A record in ROM or work RAM describes a copy, and writing the record's address to `COPY` with `stp` does it. The copy is finished when the next instruction runs.
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `COPY_MODE` | 0, or one of the modes below |
+| +2 | 2 | `COPY_ROWS` | Number of rows, at least 1. A plain copy is one row |
+| +4 | 4 | `COPY_FROM` | First address to read, or the value of a fill |
+| +8 | 4 | `COPY_TO` | First address to write |
+| +12 | 4 | `COPY_COUNT` | Bytes in each row. 0 copies nothing |
+| +16 | 2 | `COPY_FROM_STRIDE` | Bytes from one row to the next in the source. 0 repeats one row |
+| +18 | 2 | `COPY_TO_STRIDE` | The same in the destination |
+
+| Mode | Name | Effect |
+|---|---|---|
+| 0 | | Copy every byte |
+| 1 | `COPY_SKIP_0` | Leave the destination alone where the source byte is 0: clear indexed pixels |
+| 2 | `COPY_SKIP_CLEAR` | The same for 2-byte colors whose top bit is 0 |
+| 3 | `COPY_FILL` | Repeat the 4 bytes in `COPY_FROM`, starting again on each row |
+
+- **Any memory** can be read, and any but ROM can be written. The registers take no part. All the bytes that a copy reads must be in one kind of memory, and so must all that it writes. The sprite table and the palettes count as one.
+- **Rows must not overlap** at the destination: with more than one row, `COPY_TO_STRIDE` is at least `COPY_COUNT`.
+- **Overlap** of source and destination is safe: the result is as if everything were read before anything was written.
+- **Cost:** the CPU halts for 10 cycles for the record. Each row then costs 1 cycle for every 2 bytes read and 1 for every 2 written, rounded up. Skipped pixels cost the same as others, and a fill reads nothing. A full screen of colors takes 153,600 cycles to copy, over a third of a frame, and half of that to fill.
+- The picture goes on being drawn during a copy, from its finished result. Interrupts wait until it ends.
+- Everything is checked before the first byte is written. `COPY_SKIP_CLEAR` needs an even count, addresses and strides.
 
 ## Color
 
-A color is 16 bits: 5 each of red, green and blue, from the low bit up, and a top bit that is 1 for a solid color and 0 for clear.
+A color is 16 bits: 5 each of red, green and blue, from the low bit up, and a top bit that is 1 for a solid color and 0 for clear. The assembler's `rgb(255, 80, 0)` makes a solid one.
 
 Art is stored in one of two formats:
 
@@ -127,15 +157,132 @@ Art is stored in one of two formats:
 | Indexed | 1 byte | An index into one of 16 palettes of 256 colors. 0 is clear |
 | Direct | 2 bytes | A color |
 
+- **Palettes** are 512 bytes each, from `PALETTES`, `$D04000`. They are 0 at reset, so every color is clear until the game loads some.
+- **A palette field** has the palette in bits 8–11 and an offset in bits 0–7. Every index but 0 gets the offset added, wrapping at 256, to reuse art in other colors. Bits 12–15 are 0.
+- An index whose color is clear is clear too.
+- On a display with 8 bits per channel, a value v is shown as v × 8 + v ÷ 4, rounded down: 31 is 255.
+
+## Blending
+
+Layers and sprites share one set of rules. `ALPHA` is 0–256: how much of the new color counts. Each channel is worked out alone, with N the new value, O the old one, and N′ = (N × `ALPHA` + 128) ÷ 256, rounded down:
+
+| Name | Result |
+|---|---|
+| | N. `ALPHA` is ignored |
+| `BLEND_MIX` | (N × `ALPHA` + O × (256 − `ALPHA`) + 128) ÷ 256, rounded down |
+| `BLEND_ADD` | O + N′, at most 31 |
+| `BLEND_SUBTRACT` | O − N′, at least 0 |
+
+The backdrop is solid, so every result is too. Clear pixels change nothing.
+
 ## Layers
 
-Four layers, back to front, each off, tiles or pixels.
+Four layers, `LAYER0` to `LAYER3`, back to front, over the backdrop. Each line is drawn on its first cycle, from the memory and registers of that moment. Changes made during a line, such as in its line interrupt, appear on the next one.
 
-- **Tiles:** a map of 8×8 tiles, 64 or 128 on a side, that wraps or is clear outside its edges. An entry is 4 bytes: a 16-bit tile number, flips and a palette.
-- **Pixels:** a buffer of any size, in either format.
-- **Transform:** every layer has a position, angle, scale and shear.
-- **Line table:** a layer can read its position and transform from a table in RAM with one record for each line. This is what the SNES did for Mode 7 floors, curved roads and waves, without an interrupt on every line. A shared routine fills the table for a floor from a camera's position, height, heading and tilt.
-- **Blending:** replace, mix by an amount, add or subtract.
+Each layer has these registers. `LAYER_X` is the offset of one, and `LAYER0_X` its address in layer 0. Fields of 4 bytes work with `stp` and `ldp`:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `MODE` | See below |
+| +2 | 2 | `PALETTE` | A [palette field](#color). For tiles, it is added to each entry's own |
+| +4 | 4 | `IMAGE` | Address in video RAM of the pixels, or of tile 0 |
+| +8 | 4 | `MAP` | Address in video RAM of the map. Tiles only |
+| +12 | 2 | `WIDTH` | Pixels across, 1–4,096. For tiles, tiles across the map: 64 or 128 |
+| +14 | 2 | `HEIGHT` | The same, down |
+| +16 | 2 | `X_FINE` | Fraction of `X`, in 65,536ths |
+| +18 | 2 | `X` | The point of the layer that is shown at the center; signed |
+| +20 | 2 | `Y_FINE` | Fraction of `Y` |
+| +22 | 2 | `Y` | The same, down |
+| +24 | 2 | `CENTER_X` | The point of the screen where that is; signed |
+| +26 | 2 | `CENTER_Y` | The same, down |
+| +28 | 2 | `ANGLE` | 65,536 is a full turn, clockwise |
+| +30 | 2 | `SCALE_X` | 8.8 fixed point; 256 is actual size, 512 is double. Negative flips; 0 shows nothing |
+| +32 | 2 | `SCALE_Y` | The same, down |
+| +34 | 2 | `SHEAR` | 8.8 fixed point, signed: how far a row moves right for each pixel down |
+| +36 | 4 | `LINES` | Address of the [line table](#line-tables) |
+| +40 | 2 | `ALPHA` | For [blending](#blending), 0–256 |
+| +42 | 2 | `CUT_LEFT` | Columns of the screen to leave out at the left edge |
+| +44 | 2 | `CUT_TOP` | Lines to leave out at the top |
+| +46 | 2 | `CUT_RIGHT` | Columns to leave out at the right edge |
+| +48 | 2 | `CUT_BOTTOM` | Lines to leave out at the bottom |
+
+**`MODE`** is a sum of these. Bits 7–15 are 0.
+
+| Name | Value | Meaning |
+|---|---|---|
+| | 0 | Off |
+| `MODE_TILES` | 1 | A map of indexed 8×8 tiles |
+| `MODE_INDEXED` | 2 | Indexed pixels, row by row |
+| `MODE_DIRECT` | 3 | Direct pixels, row by row |
+| `MODE_WRAP` | 4 | Repeat the layer past its edges, instead of leaving it clear there |
+| `MODE_TRANSFORM` | 8 | Use `ANGLE`, `SCALE_X`, `SCALE_Y` and `SHEAR`, which are ignored otherwise |
+| `MODE_LINES` | 16 | Use the line table, and ignore position and transform. Not together with `MODE_TRANSFORM` |
+| `BLEND_MIX` | 32 | [Blending](#blending) |
+| `BLEND_ADD` | 64 | |
+| `BLEND_SUBTRACT` | 96 | |
+
+- **Scrolling:** with the center at 0, as at reset, `X` and `Y` are the point at the top left of the screen. To zoom or turn about the middle of the screen, set the center to it, and `X` and `Y` to the point to look at.
+- **For smooth movement,** keep positions as 16.16 fixed point and write them with `stp` to `X_FINE`, which sets the fraction and the whole number together.
+- **Cuts** make split screens and status bars. They count from the edges, so 0 leaves out nothing.
+
+**A tile entry** is 4 bytes. A map holds them row by row, `WIDTH` to a row.
+
+| Bits | Meaning |
+|---|---|
+| 0–15 | Tile number. Its 64 pixels are at `IMAGE` + number × 64 |
+| 16–23 | Offset, added to every index but 0 |
+| 24–27 | Palette |
+| 28 | `FLIP_X` |
+| 29 | `FLIP_Y` |
+| 30–31 | 0 |
+
+The layer's `PALETTE` is added to the entry's palette and offset, which wrap at 16 and at 256.
+
+### The transform
+
+A point of the layer that is (a, b) away from (`X`, `Y`) goes through these steps, and then appears that far from the center:
+
+1. Scale: a × `SCALE_X`, b × `SCALE_Y`.
+2. Shear: add b × `SHEAR` to a.
+3. Turn clockwise by `ANGLE`.
+
+To draw, the console goes backward. It works out this once per line, with 64-bit integers. S and C are the sine and cosine of `ANGLE` × 2³⁰ as in [`sin` and `cos`](ISA.md#floating-point-1), and each division rounds toward 0:
+
+- *du* = (C × 256 + S × `SHEAR`) ÷ (`SCALE_X` × 2¹⁴)
+- *ru* = (S × 256 − C × `SHEAR`) ÷ (`SCALE_X` × 2¹⁴)
+- *dv* = −S × 256 ÷ (`SCALE_Y` × 2¹⁴)
+- *rv* = C × 256 ÷ (`SCALE_Y` × 2¹⁴)
+
+These are how far the layer's point moves, in 65,536ths of a pixel, for one screen pixel right (*du*, *dv*) and one down (*ru*, *rv*). Without `MODE_TRANSFORM`, *du* and *rv* are 65,536 and the others 0. Pixels are looked up at their middles. With h = 2 × (x − `CENTER_X`) + 1 and k the same for y, the screen's pixel (x, y) shows the layer's point
+
+- u = `X` × 65,536 + `X_FINE` + (h × *du* + k × *ru*) ÷ 2, rounded down
+- v = `Y` × 65,536 + `Y_FINE` + (h × *dv* + k × *rv*) ÷ 2, rounded down
+
+and so the pixel in column u ÷ 65,536 and row v ÷ 65,536, rounded down. Nothing is smoothed.
+
+### Line tables
+
+A line table holds one 16-byte record for each line of the screen, from line 0, in any memory at an even address. It gives each line its own place in the layer. This makes floors that go into the distance, curved roads and waves, without an interrupt on every line.
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 4 | `LINE_U` | The column of the layer that the line's first pixel shows, in 16.16 fixed point |
+| +4 | 4 | `LINE_V` | Its row |
+| +8 | 4 | `LINE_DU` | How far the column moves for each pixel to the right |
+| +12 | 4 | `LINE_DV` | How far the row moves |
+
+All are signed. [`floor.asm`](../../games/2/shared/floor.asm) fills a table for a floor or a ceiling from a camera's position, height, heading and tilt.
+
+### What stops the machine
+
+A line that shows a layer checks it first. These stop the machine with a report, at the moment the line is drawn:
+
+- A width or height of 0, or one other than 64 or 128 for tiles
+- A map or pixels that are not wholly in video RAM, or direct pixels at an odd address
+- A tile on the line that is not wholly in video RAM, or whose entry has bit 30 or 31 set
+- A line table's record that is at an odd address or not in memory
+
+A value that a register cannot hold stops the machine when it is written.
 
 ## Sprites
 
@@ -146,7 +293,7 @@ Four layers, back to front, each off, tiles or pixels.
 | `X`, `Y` | 2 each | Top left corner before turning and scaling; signed |
 | `IMAGE` | 4 | Address in video RAM |
 | `WIDTH`, `HEIGHT` | 2 each | 1–256 |
-| `ATTR` | 2 | On, flips, layer, format, blending |
+| `ATTR` | 2 | On, flips, layer, format, blending with the same bits as a layer |
 | `PALETTE` | 2 | Palette, and an offset added to indexed pixels |
 | `ANGLE` | 2 | 65,536 is a full turn, about the center |
 | `SCALE_X`, `SCALE_Y` | 2 each | 8.8 fixed point; 256 is actual size |
@@ -226,6 +373,17 @@ A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this he
 | `$20` | 32 | Title in UTF-8, padded with zeros |
 | `$40` | 64 | 0; reserved |
 
+## The PC, later
+
+After this console comes a fantasy PC, made of the same parts: the same CPU, copier, layers, sprites, 3D unit and sound, with a 640×480 screen and more input and output. It is not designed yet, and none of it is built. What is built for the console must not stand in its way:
+
+- **The parts stay apart from the console around them.** What differs on the PC, such as the size of the screen and the list of devices, belongs in one place, not in each part.
+- **More I/O has room.** Registers for devices can go from `$FF0800` to `$FFFFFF`, and the console leaves those addresses alone.
+- Every position and size already holds it, and `CUT` fields and line tables count from the screen's own edges.
+- Only the core knows the size. The page and the runner ask for it, and games use `SCREEN_WIDTH` and `SCREEN_HEIGHT`.
+- **It has four times the pixels**, so drawing costs four times as much. On the phone that is about 7 ms for the 2D trial and 18 ms for 3D over 3.3 screens. The first fits in a frame and the second does not, so the 3D unit will need a smaller picture that a layer enlarges, or fewer frames per second.
+- **480 visible lines need another division of the frame,** such as 640 lines of 640 cycles.
+
 ## Decisions
 
 Each was a question in the draft, reviewed on 2026-12-24.
@@ -254,8 +412,10 @@ Each was a question in the draft, reviewed on 2026-12-24.
 Each step is one pull request, ending in something that runs. From step 2, when there is a picture, it runs on the page too.
 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
-2. **Copier, color and layers**, with transforms, blending and line tables.
+2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game.
 4. **Sound.**
 5. **3D unit**, then a small 3D game.
 6. **Link port**: in the headless runner first, then on the page.
+
+After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.

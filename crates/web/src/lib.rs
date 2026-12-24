@@ -1,11 +1,46 @@
-//! The console as a WASM module. `web/console.js` is the only caller.
+//! Both consoles as a WASM module. The cartridge decides which one runs. `web/console.js` is the only caller.
 //!
 //! Data crosses over in buffers. The page writes a cartridge into the one
-//! `cartridge_buffer` returns, and save RAM goes both ways through `save_buffer`. It reads text from `text_start` and `text_size`, and
-//! the picture and the sound from `picture_start` and `samples_start`.
+//! `cartridge_buffer` returns, and save RAM goes both ways through `save_buffer`.
+//! It reads text from `text_start` and `text_size`, and the picture and the sound from
+//! `picture_start` and `samples_start`.
 
-use slime_core::{Cart, Machine, SAVE_SIZE};
 use std::cell::RefCell;
+
+enum Machine {
+    One(Box<slime_core::Machine>),
+    Two(Box<slime_core2::Machine>),
+}
+
+/// Do something that both machines can do.
+macro_rules! on {
+    ($machine:expr, $m:ident => $do:expr) => {
+        match $machine {
+            Machine::One($m) => $do,
+            Machine::Two($m) => $do,
+        }
+    };
+}
+
+impl Machine {
+    /// The cartridge's own console, or why it cannot start.
+    fn start(rom: Vec<u8>) -> Result<Machine, String> {
+        if slime_core2::cart::is_for_this_console(&rom) {
+            let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
+            return Ok(Machine::Two(Box::new(slime_core2::Machine::new(cart))));
+        }
+        let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
+        Ok(Machine::One(Box::new(slime_core::Machine::new(cart))))
+    }
+
+    /// Pixels across and down the screen.
+    fn screen(&self) -> [usize; 2] {
+        match self {
+            Machine::One(_) => [slime_core::video::SCREEN; 2],
+            Machine::Two(_) => [slime_core2::video::WIDTH, slime_core2::video::HEIGHT],
+        }
+    }
+}
 
 #[derive(Default)]
 struct Console {
@@ -37,10 +72,10 @@ pub extern "C" fn cartridge_buffer(size: usize) -> *mut u8 {
 pub extern "C" fn start() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         console.error.clear();
-        console.machine = match Cart::load(std::mem::take(&mut console.cartridge)) {
-            Ok(cart) => Some(Machine::new(cart)),
+        console.machine = match Machine::start(std::mem::take(&mut console.cartridge)) {
+            Ok(machine) => Some(machine),
             Err(error) => {
-                console.error = error.to_string();
+                console.error = error;
                 None
             }
         };
@@ -48,11 +83,30 @@ pub extern "C" fn start() -> bool {
     })
 }
 
-/// Where save RAM crosses over: 8,192 bytes, valid until the next call.
+/// Pixels across the screen, or 0 before a cartridge starts.
+#[unsafe(no_mangle)]
+pub extern "C" fn screen_width() -> usize {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| machine.screen()[0]))
+}
+
+/// Pixels down the screen, or 0 before a cartridge starts.
+#[unsafe(no_mangle)]
+pub extern "C" fn screen_height() -> usize {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| machine.screen()[1]))
+}
+
+/// Bytes of save RAM, or 0 before a cartridge starts.
+#[unsafe(no_mangle)]
+pub extern "C" fn save_size() -> usize {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| on!(machine, m => m.save().len())))
+}
+
+/// Where save RAM crosses over: `save_size` bytes, valid until the next call.
 #[unsafe(no_mangle)]
 pub extern "C" fn save_buffer() -> *mut u8 {
     CONSOLE.with_borrow_mut(|console| {
-        console.save.resize(SAVE_SIZE, 0);
+        let size = console.machine.as_ref().map_or(0, |machine| on!(machine, m => m.save().len()));
+        console.save.resize(size, 0);
         console.save.as_mut_ptr()
     })
 }
@@ -62,7 +116,7 @@ pub extern "C" fn save_buffer() -> *mut u8 {
 pub extern "C" fn load_save() {
     CONSOLE.with_borrow_mut(|console| {
         if let Some(machine) = &mut console.machine {
-            machine.load_save(&console.save);
+            on!(machine, m => m.load_save(&console.save));
         }
     });
 }
@@ -73,20 +127,21 @@ pub extern "C" fn load_save() {
 pub extern "C" fn take_save() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
-        let changed = machine.take_save_changed();
+        let changed = on!(machine, m => m.take_save_changed());
         if changed {
             console.save.clear();
-            console.save.extend(machine.save());
+            console.save.extend(on!(machine, m => m.save()));
         }
         changed
     })
 }
 
 /// Say which buttons are held on the pad in port 1. The game sees them from the next frame.
+/// Game Slime 2 has no pads yet.
 #[unsafe(no_mangle)]
 pub extern "C" fn set_pad(held: u32) {
     CONSOLE.with_borrow_mut(|console| {
-        if let Some(machine) = &mut console.machine {
+        if let Some(Machine::One(machine)) = &mut console.machine {
             machine.set_pad(0, Some(held as u16));
         }
     });
@@ -97,23 +152,26 @@ pub extern "C" fn set_pad(held: u32) {
 pub extern "C" fn run_frame() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
-        let result = machine.run_frames(1);
-        console.samples = machine.take_samples();
+        let result = on!(machine, m => m.run_frames(1).map_err(|report| report.to_string()));
+        // Game Slime 2 has no sound yet.
+        console.samples = if let Machine::One(m) = machine { m.take_samples() } else { Vec::new() };
         match result {
             Ok(()) => true,
             Err(report) => {
-                console.error = report.to_string();
+                console.error = report;
                 false
             }
         }
     })
 }
 
-/// Where the last finished picture starts: 128×128 pixels of red, green, blue and 255.
+/// Where the last finished picture starts: red, green, blue and 255 for each pixel, row by row.
 /// It is valid until the next call that runs the console. Null before a cartridge starts.
 #[unsafe(no_mangle)]
 pub extern "C" fn picture_start() -> *const u8 {
-    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(std::ptr::null(), |m| m.picture().as_ptr()))
+    CONSOLE.with_borrow(|console| {
+        console.machine.as_ref().map_or(std::ptr::null(), |machine| on!(machine, m => m.picture().as_ptr()))
+    })
 }
 
 /// Where the last frame's sound starts: left and right 16-bit samples, 48,000 per second.
@@ -132,7 +190,7 @@ pub extern "C" fn samples_size() -> usize {
 /// The debug log (`which` is 0) or the error (1).
 fn text<T>(which: u32, read: impl FnOnce(&[u8]) -> T) -> T {
     CONSOLE.with_borrow(|console| match (which, &console.machine) {
-        (0, Some(machine)) => read(machine.log()),
+        (0, Some(machine)) => read(on!(machine, m => m.log())),
         (0, None) => read(&[]),
         _ => read(console.error.as_bytes()),
     })

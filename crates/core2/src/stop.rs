@@ -1,7 +1,9 @@
 //! Why the machine stopped. Anything the specification does not define ends here.
 
+use crate::copier::CopyError;
 use crate::isa::{self, DecodeError, LONGEST};
 use crate::machine::Cpu;
+use crate::video::VideoError;
 use core::fmt;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,6 +45,10 @@ pub enum Stop {
         address: u32,
         value: u16,
     },
+    /// One word written to `COPY`, whose two words only work together.
+    HalfOfCopy,
+    Copy(CopyError),
+    Video(VideoError),
 }
 
 impl From<DecodeError> for Stop {
@@ -98,6 +104,55 @@ impl fmt::Display for Stop {
             Stop::ReadOnly(address) => write!(f, "wrote to the read-only register ${address:06X}"),
             Stop::WriteOnly(address) => write!(f, "read the write-only register ${address:06X}"),
             Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:06X}"),
+            Stop::HalfOfCopy => write!(f, "wrote half of `COPY`; use `stp`, which starts the copy"),
+            Stop::Copy(error) => write!(f, "bad copy: {error}"),
+            Stop::Video(error) => write!(f, "cannot draw {error}"),
+        }
+    }
+}
+
+impl fmt::Display for CopyError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            CopyError::Record(address) => {
+                write!(f, "the record at ${address:06X} is not at an even address in ROM or work RAM")
+            }
+            CopyError::Mode(mode) => write!(f, "{mode} is not a mode"),
+            CopyError::NoRows => write!(f, "it has 0 rows; a plain copy has 1"),
+            CopyError::RowsOverlap => {
+                write!(f, "its rows overlap: the stride to write is less than the bytes in a row")
+            }
+            CopyError::OddColors => write!(f, "colors are 2 bytes, so addresses, counts and strides must be even"),
+            CopyError::Range { action, first, last } => {
+                write!(
+                    f,
+                    "it would {action} ${first:06X} to ${last:06X}, which is not all in one memory it can {action}"
+                )
+            }
+        }
+    }
+}
+
+impl fmt::Display for VideoError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            VideoError::Range { layer, what, address, size } => {
+                write!(f, "layer {layer}: its {what} at ${address:06X} (${size:X} bytes) are not all in video RAM")
+            }
+            VideoError::Odd { layer, address } => {
+                write!(f, "layer {layer}: its pixels are 2 bytes, but start at the odd address ${address:06X}")
+            }
+            VideoError::Size { layer, width, height } => write!(f, "layer {layer}: its size is {width}x{height}"),
+            VideoError::MapSize { layer, width, height } => {
+                write!(f, "layer {layer}: its map is {width}x{height} tiles, but each side must be 64 or 128")
+            }
+            VideoError::Tile { layer, tile } => write!(f, "layer {layer}: tile {tile} is past the end of video RAM"),
+            VideoError::Entry { layer, entry } => {
+                write!(f, "layer {layer}: the tile entry ${entry:08X} has bits that must be 0")
+            }
+            VideoError::LineTable { layer, address } => {
+                write!(f, "layer {layer}: its line table has no record at ${address:06X}, or that address is odd")
+            }
         }
     }
 }
