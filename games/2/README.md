@@ -1,13 +1,26 @@
 # Game Slime 2 programs
 
-Game Slime 2 has a CPU and memory so far, and no picture, so these draw with text in the debug log. Build and run one with:
+Game Slime 2 has a CPU, memory, color and layers so far. Build and run a program with:
 
 ```sh
-cargo run --release -p slime-cli -- asm games/2/balls.asm
-cargo run --release -p slime-cli -- run games/2/balls.slime --frames 500
+cargo run --release -p slime-cli -- asm games/2/islands.asm
+cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-The pictures below are what the programs print; a test checks them. Each needs a font whose characters all have the same width.
+All but `islands.asm` are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+
+## `islands.asm`
+
+A flight over islands that the console makes up itself, and draws while it does. It uses all four layers:
+
+| Layer | Shows | With |
+|---|---|---|
+| 0 | The sky | Direct color, one pixel wide and repeated |
+| 1 | Clouds, which are the islands in other colors | A line table, added to the sky |
+| 2 | The sea and islands, 512×512 pixels that repeat | A line table, mixed with the sky by a fog that a line interrupt thins out |
+| 3 | A glider | Turned and enlarged by a transform |
+
+[`shared/floor.asm`](shared/floor.asm) fills both line tables. Any program can use it for a floor or a ceiling that goes into the distance.
 
 ## `balls.asm`
 
