@@ -56,7 +56,7 @@ stage_song:
         .long stage_drums, drum_kit
         voice brass_lead, 125, 109, 90, 14, stage_lead
         voice soft_lead, 54, 97, 70, 10, stage_second
-        voice slap_bass, 96, 96, 0, 0, stage_bass
+        voice slap_bass, 104, 104, 0, 0, stage_bass
         voice chip_pluck, 84, 46, 60, 0, stage_ripple
         voice strings, 70, 42, 60, 0, stage_low
         voice strings, 54, 54, 60, 0, stage_middle
@@ -346,7 +346,7 @@ mill_song:
         .long mill_drums, drum_kit
         voice brass_lead, 120, 120, 80, 18, mill_lead
         voice chip_pluck, 40, 89, 70, 0, mill_ripple
-        voice slap_bass, 103, 103, 0, 0, mill_bass
+        voice slap_bass, 111, 111, 0, 0, mill_bass
         voice soft_lead, 89, 46, 80, 10, mill_second
         voice strings, 80, 48, 40, 0, mill_low
         voice strings, 64, 64, 40, 0, mill_middle
@@ -479,7 +479,7 @@ title_song:
         .long 0, 0
         voice bell, 96, 115, 120, 0, title_lead
         voice electric_piano, 88, 59, 90, 0, title_ripple
-        voice slap_bass, 64, 64, 20, 0, title_bass
+        voice slap_bass, 69, 69, 20, 0, title_bass
         voice soft_lead, 40, 54, 120, 12, title_second
         voice strings, 70, 38, 90, 0, title_low
         voice strings, 54, 54, 90, 0, title_middle
@@ -520,7 +520,7 @@ won_song:
         .long won_drums, drum_kit
         voice brass_lead, 130, 130, 100, 14, won_lead
         voice soft_lead, 81, 94, 90, 10, won_second
-        voice slap_bass, 96, 96, 0, 0, won_bass
+        voice slap_bass, 104, 104, 0, 0, won_bass
         voice strings, 80, 48, 80, 0, won_low
         voice strings, 64, 64, 80, 0, won_middle
         voice strings, 48, 80, 80, 0, won_high
@@ -569,7 +569,7 @@ lost_song:
         .long 0, 0
         voice electric_piano, 94, 94, 120, 0, lost_lead
         voice bell, 72, 96, 120, 0, lost_bell
-        voice slap_bass, 74, 74, 30, 0, lost_bass
+        voice slap_bass, 80, 80, 30, 0, lost_bass
         voice strings, 80, 48, 90, 0, lost_low
         voice strings, 64, 64, 90, 0, lost_middle
         voice strings, 48, 80, 90, 0, lost_high
