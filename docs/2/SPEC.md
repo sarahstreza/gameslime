@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. The CPU, the memory map and the registers in [Timing and other registers](#timing-and-other-registers) are built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. The CPU, the assembler, the memory map and the registers in [Timing and other registers](#timing-and-other-registers) are built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -161,7 +161,7 @@ Four layers, back to front, each off, tiles or pixels.
 
 The unit runs beside the CPU. It reads a list of commands and draws into a pixel buffer in video RAM, which a layer then shows. 2D layers and sprites can therefore go behind the 3D picture and in front of it.
 
-- **It transforms and lights as well as draws.** 2,000 triangles share about 1,000 corners. By a rough count, a corner would cost the CPU 155 cycles and a triangle 40, so the work would fill over half of every frame. A Voodoo card did leave it to the PC's processor.
+- **It transforms and lights as well as draws.** 2,000 triangles share about 1,000 corners. A corner costs the CPU about 190 cycles, as `games/2/knot.asm` measures, and a triangle would cost about 40. The work would fill two thirds of every frame, before any lighting. A Voodoo card did leave it to the PC's processor.
 - **Drawing features**, from the Voodoo: perspective-correct textures up to 256×256, nearest or smoothed; shading across each triangle; a 16-bit depth buffer; mixing and adding; clear texels; fog; and dithering to 16-bit color.
 - **Meshes:** 16-byte corners (position, normal, texture position, color) and 8-byte triangles (three corner numbers and a material).
 - **Commands:** clear, set the camera, set a light, set fog, set a material, draw a mesh with a matrix.
@@ -239,7 +239,7 @@ Each was a question in the draft, reviewed on 2026-12-24.
 | How are Mode 7 floors made? | A table with a record per line, and a routine to fill it | A layer mode that takes a camera: simpler, but only makes floors |
 | How is a sprite's transform given? | Angle, scale and shear | A raw matrix |
 | What happens past the sprite pixel limit? | Extra sprites are not drawn, and are counted | Stop with a report |
-| Who moves and lights 3D corners? | The 3D unit | The CPU: more like a Voodoo, but over half of each frame goes to it at 2,000 triangles |
+| Who moves and lights 3D corners? | The 3D unit | The CPU: more like a Voodoo, but two thirds of each frame goes to it at 2,000 triangles |
 | What if a 3D picture is not ready in time? | It arrives in a later frame | Stop with a report |
 | How close is FM to the YM2612? | Same structure, our own exact arithmetic | A faithful copy, quirks included, so its instruments sound the same |
 | How many sample channels? | 8 | 4, twice Game Slime's |
@@ -253,7 +253,7 @@ Each was a question in the draft, reviewed on 2026-12-24.
 
 Each step is one pull request, ending in something that runs. From step 2, when there is a picture, it runs on the page too.
 
-1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's.
+1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
 2. **Copier, color and layers**, with transforms, blending and line tables.
 3. **Sprites and controllers**, then a first small 2D game.
 4. **Sound.**
