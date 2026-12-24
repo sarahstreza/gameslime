@@ -9,6 +9,8 @@
         .reset start
 
         .include "squadron/objects.asm"
+        .include "squadron/sounds.asm"
+        .include "squadron/songs.asm"
         .include "squadron/scene.asm"
         .include "squadron/text.asm"
         .include "squadron/effects.asm"
@@ -34,6 +36,7 @@ start:  call load_art
         call set_scenery
         call place_signs
         call load_best
+        call set_sound
         movp p0, #title_begins
         call go_to
 @frame: vsync
@@ -41,8 +44,14 @@ start:  call load_art
         copy_bytes table, SPRITES, SPRITES_USED * SPRITE_SIZE
         call scroll_land
         ; Now there is time to get the next one ready.
+        call play_music
+        call play_sounds
         ldw  r0, [PORT1_PRESSED]
-        test r0, #PAD_START
+        test r0, #PAD_SELECT
+        jeq  @start
+        call switch_music
+        ldw  r0, [PORT1_PRESSED]
+@start: test r0, #PAD_START
         jeq  @go_on
         ldp  p1, [scene]
         cmpp p1, #play
@@ -50,6 +59,9 @@ start:  call load_art
         ldw  r0, [paused]
         xor  r0, #1
         stw  [paused], r0
+        call set_volume
+        effect sound_choose
+        ldw  r0, [paused]
         call show_pause
 @go_on: ldw  r0, [paused]
         test r0, r0
@@ -81,6 +93,8 @@ title_begins:
         stw  [mood_goal], r0
         movp p0, #title
         stp  [scene], p0
+        movp p0, #title_song
+        call play_tune
         call launch_ship
         print_at fire_text, 13, 19, GOLD_TEXT
         print_at best_text, 14, 21, WHITE_TEXT
@@ -123,6 +137,7 @@ title:  ; The ship flies by itself.
 @wait:  ldw  r0, [PORT1_PRESSED]
         test r0, #PAD_START | PAD_A | PAD_R2
         jeq  @done
+        effect sound_choose
         movp p0, #play_begins
         jmp  go_to
 @done:  ret
@@ -179,6 +194,8 @@ lose_begins:
         stp  [scene], p0
         movp p0, #lost_text
         call say
+        movp p0, #lost_song
+        call play_tune
         ; Keep a new best score.
         ldp  p0, [score]
         ldp  p1, [best]

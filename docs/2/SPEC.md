@@ -446,6 +446,7 @@ An operator is either heard, or it moves the phase of others and so changes how 
 - **Loudness is in decibels**, so a decay sounds even. Falling to silence is 96 decibels, and most of that is too quiet to hear: a `FADE` of 3,000 sounds like about one second.
 - **Any operator can use any wave.** On the YM2612 they are all sines.
 - **To convert an instrument from a Mega Drive**, a `LEVEL` is 255 − 2 × its total level. The connections and the feedback are the same numbers. Envelopes need their rates turned into times, and it will not sound identical.
+- **[`games/2/shared/sound.asm`](../../games/2/shared/sound.asm) has macros that write these records**, and [`instruments.asm`](../../games/2/shared/instruments.asm) next to it has seven to start from.
 
 ### Sample channels
 
@@ -652,7 +653,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
-4. **Sound.**
+4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
 5. **3D unit**, then a small 3D game.
 6. **Link port**: in the headless runner first, then on the page.
 

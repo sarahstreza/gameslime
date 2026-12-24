@@ -85,6 +85,8 @@ begin_round:
         stw  [round_over], r0
         mov  r0, #mood_day - moods
         stw  [mood_goal], r0
+        movp p0, #stage_song
+        call play_tune
         movp p7, #lists
         movp p1, #first_list
         call @start
@@ -188,8 +190,10 @@ go_on:  mov  r0, #1
 act_hour:
         stw  [mood_goal], r0
         jmp  go_on
-act_tell:
+act_tell:                             ; only the mill is worth a text
         call say
+        movp p0, #mill_song
+        call play_tune
         jmp  go_on
 act_quiet:
         call hush

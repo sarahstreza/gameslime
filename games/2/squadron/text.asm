@@ -96,6 +96,7 @@ add_life:
         jgeu @done
         add  r0, #1
         stw  [lives], r0
+        effect sound_life
 @done:  ret
 
 show_pause:

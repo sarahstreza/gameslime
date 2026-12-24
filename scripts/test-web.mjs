@@ -392,6 +392,7 @@ test("Slime Squadron starts, and uses the stick", async () => {
       game.setPad(pad);
       for (let frame = 0; frame < frames; frame++) game.runFrame();
     }
+    assert.ok(game.samples.some((sample) => Math.abs(sample) > 1000), "there is music");
     return Buffer.from(game.picture);
   };
   const [level, again, up] = await Promise.all([[0, 0], [0, 0], [0, -1]].map(fly));

@@ -237,6 +237,7 @@ spit:   mov  r2, #1
 
 ; Several, side by side. In: r2 = how many, r3 = the angle between two.
 spit_fan:
+        effect_here sound_spit
         stw  [spit_step], r3
         stw  [spit_left], r2
         ; The first is half of the fan to one side.
@@ -403,7 +404,8 @@ hurt_foe:
         jne  @left
         mov  r2, #3
 @blink: stw  [p7 + OB_FLASH], r2
-@left:  test r1, r1
+@left:  effect_here sound_hit
+        test r1, r1
         jgts @done
         cmp  r0, #foe_mill - foe_types
         jeq  break_mill
