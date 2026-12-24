@@ -44,6 +44,11 @@ pub(crate) const BACKDROP: u32 = 0xFF_000E;
 const COPY: u32 = 0xFF_0010;
 const COPY_HIGH: u32 = 0xFF_0012;
 const SPRITES_LOST: u32 = 0xFF_0014;
+/// Two words, which only work together.
+const SCENE: u32 = 0xFF_0018;
+const SCENE_HIGH: u32 = 0xFF_001A;
+const SCENE_BUSY: u32 = 0xFF_001C;
+const SCENE_TIME: u32 = 0xFF_001E;
 /// The registers of layer 0. The other layers follow.
 pub(crate) const LAYERS: u32 = 0xFF_0100;
 
@@ -197,6 +202,9 @@ impl Machine {
         if address == COPY {
             return self.copy(value);
         }
+        if address == SCENE {
+            return self.start_scene(value);
+        }
         let next = second_word(address)?;
         // In the last word of a kind of RAM, only the second half has nowhere to go.
         if address >= RAM && self.peek(address).is_some() {
@@ -238,6 +246,8 @@ impl Machine {
             INT_ENABLE => self.int_enable,
             RANDOM => self.random.next(),
             SPRITES_LOST => self.sprites.lost_count,
+            SCENE_BUSY => self.scene.is_busy().into(),
+            SCENE_TIME => self.scene.time,
             _ if Video::has_register(address) => self.video_unit.load(address),
             _ if input::has_register(address) => self.load_port(address),
             _ if Sound::has_register(address) => self.sound.load(address),
@@ -251,8 +261,9 @@ impl Machine {
             INT_ENABLE => 3,
             SEED => 0xFFFF,
             LOG => 0xFF,
-            LINE | FRAME | RANDOM | SPRITES_LOST => return Err(Stop::ReadOnly(address)),
-            COPY | COPY_HIGH => return Err(Stop::HalfOfCopy),
+            LINE | FRAME | RANDOM | SPRITES_LOST | SCENE_BUSY | SCENE_TIME => return Err(Stop::ReadOnly(address)),
+            COPY | COPY_HIGH => return Err(Stop::HalfOf("COPY")),
+            SCENE | SCENE_HIGH => return Err(Stop::HalfOf("SCENE")),
             _ => {
                 if input::has_register(address) {
                     return Err(Stop::ReadOnly(address));
@@ -300,9 +311,9 @@ fn second_word(address: u32) -> Result<u32, Stop> {
 
 fn check_load(address: u32) -> Result<(), Stop> {
     match address {
-        LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST => Ok(()),
+        LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST | SCENE_BUSY | SCENE_TIME => Ok(()),
         _ if Video::has_register(address) || input::has_register(address) || Sound::has_register(address) => Ok(()),
-        SEED | LOG | COPY | COPY_HIGH => Err(Stop::WriteOnly(address)),
+        SEED | LOG | COPY | COPY_HIGH | SCENE | SCENE_HIGH => Err(Stop::WriteOnly(address)),
         _ => Err(Stop::Unmapped(address)),
     }
 }

@@ -120,11 +120,16 @@ pub fn get(m: &mut Machine, address: u32) -> u16 {
 
 /// Do nothing but `vsync` until a whole picture has been drawn from what is there now.
 pub fn draw(m: &mut Machine) -> Result<(), Report> {
+    idle(m, 2)
+}
+
+/// Do nothing but `vsync` until this many frames have ended.
+pub fn idle(m: &mut Machine, frames: u64) -> Result<(), Report> {
     // `vsync`, then `jmp` back to it.
     poke(m, SCRATCH, &[&[0x06, 0x00][..], &with_address(0xC0, 0x00, SCRATCH)].concat());
     m.cpu.pc = SCRATCH;
     m.cpu.sleep = Sleep::Awake;
-    m.run_frames(2)
+    m.run_frames(frames)
 }
 
 /// A solid color from 5-bit channels.

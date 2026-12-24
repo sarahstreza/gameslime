@@ -273,6 +273,22 @@ draw_block:
 | `MASTER_LEFT` `MASTER_RIGHT` `ECHO_DELAY` `ECHO_FEEDBACK` `ECHO_DAMP` `ECHO_LEFT` `ECHO_RIGHT` | Addresses of the registers of the [echo and mixer](SPEC.md#echo-and-mixer) |
 | `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
 | `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
+| `SCENE` | The register that starts the [3D unit](SPEC.md#3d-unit) on a list. Use `stp` |
+| `SCENE_BUSY` `SCENE_TIME` | Whether it works, and how many lines its last list takes. Use `ldw` |
+| `SCENE_END` `SCENE_PICTURE` `SCENE_CAMERA` `SCENE_LIGHTS` `SCENE_FOG` `SCENE_MATERIALS` `SCENE_MESH` | 0 to 6, the values of `COMMAND_CODE` in a [list](SPEC.md#lists) |
+| `COMMAND_CODE` `COMMAND_COUNT` `COMMAND_RECORD` `COMMAND_PLACES` `COMMAND_SIZE` | Offsets in [a command](SPEC.md#lists), and its size, 12 |
+| `PICTURE_IMAGE` `PICTURE_WIDTH` `PICTURE_HEIGHT` `PICTURE_STRIDE` `PICTURE_MODE` `PICTURE_COLOR` `PICTURE_SIZE` | Offsets in [a picture](SPEC.md#pictures), and its size, 16 |
+| `PICTURE_DITHER` `PICTURE_KEEP` | The parts of `PICTURE_MODE` |
+| `CAMERA_X` `CAMERA_Y` `CAMERA_Z` `CAMERA_ANGLE_X` `CAMERA_ANGLE_Y` `CAMERA_ANGLE_Z` `CAMERA_ZOOM` `CAMERA_NEAR` `CAMERA_CENTER_X` `CAMERA_CENTER_Y` `CAMERA_SIZE` | Offsets in [a camera](SPEC.md#cameras), and its size, 32 |
+| `LIGHT_KIND` `LIGHT_COLOR` `LIGHT_X` `LIGHT_Y` `LIGHT_Z` `LIGHT_REACH` `LIGHT_SIZE` | Offsets in [a light](SPEC.md#lights), and its size, 20 |
+| `LIGHT_BASE` `LIGHT_SUN` `LIGHT_LAMP` | 0 to 2, the values of `LIGHT_KIND` |
+| `FOG_START` `FOG_FULL` `FOG_COLOR` `FOG_SIZE` | Offsets in [fog](SPEC.md#fog), and its size, 12 |
+| `MATERIAL_MODE` `MATERIAL_PALETTE` `MATERIAL_IMAGE` `MATERIAL_WIDTH` `MATERIAL_HEIGHT` `MATERIAL_LEVELS` `MATERIAL_ALPHA` `MATERIAL_COLOR` `MATERIAL_GLOW` `MATERIAL_SIZE` | Offsets in [a material](SPEC.md#materials), and its size, 20 |
+| `MATERIAL_SMOOTH` `MATERIAL_CLAMP` `MATERIAL_FLAT` `MATERIAL_SHINY` `MATERIAL_BOTH_SIDES` | The parts of `MATERIAL_MODE` that layers do not have |
+| `PLACE_PARENT` `PLACE_ANGLE_X` `PLACE_ANGLE_Y` `PLACE_ANGLE_Z` `PLACE_X` `PLACE_Y` `PLACE_Z` `PLACE_SCALE_X` `PLACE_SCALE_Y` `PLACE_SCALE_Z` `PLACE_SIZE` | Offsets in [a place](SPEC.md#places), and its size, 32 |
+| `MESH_CORNERS` `MESH_TRIANGLES` `MESH_PARTS` `MESH_SCALE` `MESH_RADIUS` `MESH_SIZE` | Offsets in [the header of a mesh](SPEC.md#meshes), and its size, 16 |
+| `CORNER_X` `CORNER_Y` `CORNER_Z` `CORNER_NORMAL` `CORNER_PART` `CORNER_U` `CORNER_V` `CORNER_COLOR` `CORNER_SIZE` | Offsets in [a corner](SPEC.md#meshes), and its size, 16 |
+| `TRIANGLE_SIZE` | 8, from one triangle to the next |
 | `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
 | `PALETTE_SIZE` | 512, from one palette to the next |
 | `COLOR_SOLID` | $8000, the bit of a color that is not clear |

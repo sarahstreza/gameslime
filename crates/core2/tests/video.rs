@@ -133,7 +133,7 @@ fn registers_keep_what_they_can_hold() {
             set(&mut m, address, 0);
         }
     }
-    for address in [layer(0, 50), layer(0, 62), 0xFF_0280, 0xFF_00FE, 0xFF_0018] {
+    for address in [layer(0, 50), layer(0, 62), 0xFF_0280, 0xFF_00FE, 0xFF_0020] {
         assert_eq!(try_set(&mut m.clone(), address, 0).unwrap_err().reason, Stop::Unmapped(address));
     }
 }

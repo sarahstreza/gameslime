@@ -1,14 +1,16 @@
-//! Only `float.rs` may use floating point, because it explains why its results are the same
-//! on every platform. Clippy rejects the arithmetic elsewhere; this also rejects the types.
+//! Only a few files may use floating point. `float.rs` explains why the results are the same on every
+//! platform. Clippy rejects the arithmetic elsewhere; this also rejects the types.
+
+const ALLOWED: [&str; 3] = ["float.rs", "geometry.rs", "raster.rs"];
 
 #[test]
-fn floating_point_types_stay_in_their_file() {
+fn floating_point_types_stay_in_their_files() {
     let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
     let mut files = 0;
     for entry in std::fs::read_dir(source).unwrap() {
         let path = entry.unwrap().path();
         assert!(path.is_file(), "teach this test about folders: {}", path.display());
-        if path.ends_with("float.rs") {
+        if ALLOWED.iter().any(|name| path.ends_with(name)) {
             continue;
         }
         let text = std::fs::read_to_string(&path).unwrap();

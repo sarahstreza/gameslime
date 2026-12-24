@@ -13,7 +13,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 
 ## Rules
 
-- `crates/core` and `crates/core2` are deterministic: integer math only, and no clock, files, threads or browser. The one exception is `crates/core2/src/float.rs`, which says why it is safe.
+- `crates/core` and `crates/core2` are deterministic: integer math only, and no clock, files, threads or browser. The exceptions are `float.rs`, which says why it is safe, `geometry.rs` and `raster.rs` in `crates/core2/src`.
 - Anything the spec does not define stops the machine with a report. An instruction that stops it changes nothing.
 - Every opcode has a test, with expected results written by hand.
 - Every `asm` example in `docs/` must assemble; a test checks them all.

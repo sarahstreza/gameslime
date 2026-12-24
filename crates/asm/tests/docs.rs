@@ -121,10 +121,18 @@ fn the_names_of_game_slime_2_are_documented() {
         for row in section(DOCS2[2].1, from, to).lines().filter(|line| line.starts_with("| +")) {
             let cells: Vec<&str> = row.split('|').map(str::trim).collect();
             // Tables of words have no column of sizes.
-            let name = [cells[2], cells[3]].into_iter().find(|cell| cell.starts_with('`')).unwrap();
-            let (offset, name) = (cells[1].parse().unwrap(), format!("{prefix}{}", spans(name)[0]));
-            assert_eq!(names2::value(&name), Some(offset), "{name}");
-            fields += 1;
+            let Some(names) = [cells[2], cells[3]].into_iter().find(|cell| cell.starts_with('`')) else {
+                assert_eq!((cells[3], cells[4]), ("", "0"), "{row}");
+                continue;
+            };
+            // Fields in a row share the size.
+            let (offset, names): (i64, _) = (cells[1].parse().unwrap(), spans(names));
+            let size = cells[2].parse().unwrap_or(0) / names.len() as i64;
+            for (at, name) in (offset..).step_by(size.max(1) as usize).zip(names) {
+                let name = format!("{prefix}{name}");
+                assert_eq!(names2::value(&name), Some(at), "{name}");
+                fields += 1;
+            }
         }
     };
     table("## Copier", "| Mode |", "");
@@ -132,10 +140,11 @@ fn the_names_of_game_slime_2_are_documented() {
     table("### Line tables", "All are signed", "");
     table("## Sprites", "**A sprite's `MODE`**", "SPRITE_");
     table("## Controllers", "| Button |", "PORT_");
+    table("### Lists", "## Sound", "");
     table("### Synth channels", "### Instruments", "SYNTH_");
     table("### Instruments", "| | Connection |", "");
     table("### Sample channels", "### Echo and mixer", "SAMPLE_");
-    assert_eq!(fields, 7 + 22 + 4 + 13 + 8 + 8 + 14 + 11);
+    assert_eq!(fields, 7 + 22 + 4 + 13 + 8 + 61 + 8 + 14 + 11);
     let buttons = section(DOCS2[2].1, "| Button |", "- **Input");
     for (name, value) in spans(buttons).into_iter().zip(buttons.split('|').filter_map(|cell| cell.trim().parse().ok()))
     {
@@ -148,6 +157,24 @@ fn the_names_of_game_slime_2_are_documented() {
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         assert_eq!(names2::value(spans(cells[1])[0]), Some(cells[2].parse().unwrap()), "{row}");
     }
+    // The 3D unit's tables have names and values in either order, and its sizes are in the text.
+    let unit = section(DOCS2[2].1, "### Lists", "## Sound");
+    let mut values = 0;
+    for row in unit.lines().filter(|line| line.starts_with("| ") && !line.starts_with("| +")) {
+        let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+        let (name, value) = if cells[1].starts_with('`') { (cells[1], cells[2]) } else { (cells[2], cells[1]) };
+        if let (Some(name), Ok(value)) = (spans(name).first(), value.parse()) {
+            assert_eq!(names2::value(name), Some(value), "{name}");
+            values += 1;
+        }
+    }
+    for (at, _) in unit.match_indices("_SIZE` (") {
+        let (name, rest) = (unit[..at].rsplit('`').next().unwrap(), &unit[at + "_SIZE` (".len()..]);
+        let value = rest.split(')').next().unwrap().parse().unwrap();
+        assert_eq!(names2::value(&format!("{name}_SIZE")), Some(value), "{name}");
+        values += 1;
+    }
+    assert_eq!(values, 7 + 2 + 3 + 10 + 10);
     let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
     for name in names2::all() {
         // The page describes the numbered blocks and their fields together.
