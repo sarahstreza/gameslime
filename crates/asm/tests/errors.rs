@@ -231,7 +231,10 @@ fn macros() {
         ),
         (".macro m a\nnop\n.endm\nx: m 1, a=2", "4: `a` is given twice / remove one of them"),
         (".macro m size\nnop\n.endm\nx: m siz=1", "4: `m` has no parameter `siz` / did you mean `size=`?"),
-        ("x: m\n.macro m\nnop\n.endm", "1: there is no instruction or macro `m` / did you mean `m`?"),
+        (
+            "x: m\n.macro m\nnop\n.endm",
+            "1: there is no instruction or macro `m` / move the macro `m` above the line that uses it",
+        ),
         (
             ".macro m a\nnop\nmov r0, #\\a\n.endm\nx: m 300",
             "3: 300 does not fit in a byte in `mov r0, #300` / use -128 to 255, or a pair: `movw w0, #300`\n  in the macro used at game.asm:9",
