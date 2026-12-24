@@ -3,6 +3,8 @@
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
 const ERROR = 1;
+/** What a stick gives at its edge. */
+const STICK_EDGE = 256;
 
 export class Console {
   #core;
@@ -37,9 +39,17 @@ export class Console {
     return this.#core.screen_height();
   }
 
-  /** Say which buttons are held in port 1, as a sum of `BUTTONS` from pad.js. */
-  setPad(held) {
-    this.#core.set_pad(held);
+  /** Whether the game uses the pad's sticks, L2 and R2. */
+  get sticks() {
+    return this.#core.uses_sticks() !== 0;
+  }
+
+  /**
+   * Say what is done with the pad in port 1: the buttons held, as a sum of `BUTTONS` from pad.js,
+   * and where the sticks are, each number from -1 to 1.
+   */
+  setPad({ held, left = [0, 0], right = [0, 0] }) {
+    this.#core.set_pad(held, ...[...left, ...right].map((value) => Math.round(value * STICK_EDGE)));
   }
 
   /** Run one frame. Throws the machine's report if it stops. */

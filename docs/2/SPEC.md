@@ -408,7 +408,7 @@ Players who connect directly can see each other's IP address. The page must say 
 - **Input updates once a frame, at the start of vertical blank**, before any handler runs and before `vsync` returns. It then holds still. Until the first update, every register is 0.
 - **Sticks are 8.8 fixed point**, so 256 is 1: `mulq` with a speed gives the speed for how far the stick is pushed. A stick pushed diagonally reaches about 181 both ways.
 - **Most games only need the cross and the buttons.** Without [`.sticks`](ASM.md#a-complete-program) in its source, a game has a pad like Game Slime's: the sticks, L2 and R2 read as 0, and the page turns the left stick into the cross.
-- **With `.sticks`**, a game sees all of the pad. The cross and the sticks are then apart, so the game decides what each does. Touch has a stick in place of the cross, and the keyboard has the cross but no sticks. So let either of them do what the game needs most, such as steering.
+- **With `.sticks`**, a game sees all of the pad. The cross and the sticks are then apart, so the game decides what each does. Touch has the left stick in place of the cross, and the keyboard has the cross but no sticks. So let either of them do what the game needs most, such as steering.
 - Touch, the keyboard and every gamepad are one pad in port 1.
 
 ## Cartridge and tools
