@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything up to [Sprites](#sprites) is built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything up to the [3D unit](#3d-unit) is built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -109,6 +109,7 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF000C` | Write | `LOG` | One character for the debug log, 0–255 |
 | `$FF000E` | Both | `BACKDROP` | The color behind everything. Its top bit does nothing |
 | `$FF0010` | Write | `COPY` | The address of a [copy](#copier) to do, 4 bytes. Only `stp` works |
+| `$FF0014` | Read | `SPRITES_LOST` | How many [sprites](#sprites) did not fit in the last picture |
 | `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
@@ -286,23 +287,54 @@ A value that a register cannot hold stops the machine when it is written.
 
 ## Sprites
 
-512 records of 32 bytes. Everything about a sprite is in its own record.
+512 of them, each a 32-byte record in the sprite table. `SPRITE_X` is the offset of a field, and `SPRITE0_X` its address in sprite 0. The records are memory like any other: bytes work, and the copier can write many at once.
 
-| Field | Size | Meaning |
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `X` | The column of the screen where the image's left edge is, before turning and scaling; signed |
+| +2 | 2 | `Y` | The line where its top is; signed |
+| +4 | 4 | `IMAGE` | Address in video RAM of its pixels, row by row |
+| +8 | 2 | `WIDTH` | Pixels across, 1–256 |
+| +10 | 2 | `HEIGHT` | Pixels down, 1–256 |
+| +12 | 2 | `MODE` | See below. 0 is off, and then nothing else in the record matters |
+| +14 | 2 | `PALETTE` | A [palette field](#color), for indexed pixels |
+| +16 | 2 | `ANGLE` | 65,536 is a full turn, clockwise |
+| +18 | 2 | `SCALE_X` | 8.8 fixed point; 256 is actual size, 512 is double. Negative flips; 0 shows nothing |
+| +20 | 2 | `SCALE_Y` | The same, down |
+| +22 | 2 | `SHEAR` | 8.8 fixed point, signed: how far a row moves right for each pixel down |
+| +24 | 2 | `ALPHA` | For [blending](#blending), 0–256 |
+| +26 | 6 | `USER` | Free for the game to use |
+
+**A sprite's `MODE`** is a sum of these. The first six mean the same as in a [layer's](#layers). Bits 2, 4, 7 and 13–15 are 0.
+
+| Name | Value | Meaning |
 |---|---|---|
-| `X`, `Y` | 2 each | Top left corner before turning and scaling; signed |
-| `IMAGE` | 4 | Address in video RAM |
-| `WIDTH`, `HEIGHT` | 2 each | 1–256 |
-| `ATTR` | 2 | On, flips, layer, format, blending with the same bits as a layer |
-| `PALETTE` | 2 | Palette, and an offset added to indexed pixels |
-| `ANGLE` | 2 | 65,536 is a full turn, about the center |
-| `SCALE_X`, `SCALE_Y` | 2 each | 8.8 fixed point; 256 is actual size |
-| `SHEAR` | 2 | 8.8 fixed point |
-| `ALPHA` | 2 | Amount for mixing |
-| `USER` | 6 | Free for the game to use |
+| | 0 | Off |
+| `MODE_INDEXED` | 2 | Indexed pixels |
+| `MODE_DIRECT` | 3 | Direct pixels |
+| `MODE_TRANSFORM` | 8 | Use `ANGLE`, `SCALE_X`, `SCALE_Y` and `SHEAR`, which are ignored otherwise |
+| `BLEND_MIX` | 32 | [Blending](#blending) |
+| `BLEND_ADD` | 64 | |
+| `BLEND_SUBTRACT` | 96 | |
+| `SPRITE_FLIP_X` | 256 | Mirror the image left to right, before the transform |
+| `SPRITE_FLIP_Y` | 512 | Mirror it top to bottom |
+| `SPRITE_LAYER0` | 0 | Just above layer 0 |
+| `SPRITE_LAYER1` | 1024 | Just above layer 1 |
+| `SPRITE_LAYER2` | 2048 | Just above layer 2 |
+| `SPRITE_LAYER3` | 3072 | Just above layer 3 |
+| `SPRITE_CUT` | 4096 | Leave out what the layer's `CUT_` registers leave out, for split screens |
 
-- Angle, scale and shear together can express any affine transform. They replace the raw matrix of the SNES and the Game Boy Advance, whose entries map the screen back to the image and are easy to get backwards.
-- **Limit:** 8,192 sprite pixels on a line, enough for 256 sprites 32 pixels wide. Sprites past the limit are not drawn, and a register counts them.
+- **Order:** a sprite draws just above its layer, even if that layer is off. Of two on the same layer, the higher number is in front.
+- **The transform** is a [layer's](#the-transform), with the middle of the image staying where it is. With W and H for its width and height, h = 2 × (x − `X`) + 1 − W and k = 2 × (y − `Y`) + 1 − H, the screen's pixel (x, y) shows column (W × 65,536 + h × *du* + k × *ru*) ÷ 2 ÷ 65,536, rounded down, and the row in the same way. A sprite without a transform uses the same formula at actual size. Nothing is smoothed.
+- **Limit:** sprites can cover 8,192 pixels of a line, enough for 256 that are 32 pixels wide. Every pixel of the screen inside a sprite's image counts, even where the image is clear. Those off the screen or cut away do not. The console counts from sprite 511 down. The first that does not fit is left out of that line, and so are all the lower numbers on it. The sprites in front are therefore the last to go.
+- **`SPRITES_LOST`** is how many sprites were left out of at least one line of the last finished picture.
+- **Changes** show from the next line on, as for layers.
+
+These stop the machine at the start of any visible line, for every sprite that is on, wherever it is:
+
+- A `MODE` that is not a sum of the values above, a palette field with one of its top bits set, or an `ALPHA` over 256
+- A width or height that is not 1–256
+- Pixels that are not wholly in video RAM, or direct pixels at an odd address
 
 ## 3D unit
 

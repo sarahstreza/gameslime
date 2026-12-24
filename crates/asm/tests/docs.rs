@@ -128,21 +128,29 @@ fn the_names_of_game_slime_2_are_documented() {
     table("## Copier", "| Mode |", "");
     table("## Layers", "**`MODE`**", "LAYER_");
     table("### Line tables", "All are signed", "");
-    assert_eq!(fields, 7 + 22 + 4);
+    table("## Sprites", "**A sprite's `MODE`**", "SPRITE_");
+    assert_eq!(fields, 7 + 22 + 4 + 13);
     // Modes, whose values are in the tables too.
-    for row in section(DOCS2[2].1, "**`MODE`**", "| `BLEND_MIX`").lines().filter(|line| line.starts_with("| `")) {
+    let modes = section(DOCS2[2].1, "**`MODE`**", "- **Scrolling").lines();
+    let modes = modes.chain(section(DOCS2[2].1, "**A sprite's `MODE`**", "- **Order").lines());
+    for row in modes.filter(|line| line.starts_with("| `")) {
         let cells: Vec<&str> = row.split('|').map(str::trim).collect();
         assert_eq!(names2::value(spans(cells[1])[0]), Some(cells[2].parse().unwrap()), "{row}");
     }
     let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
     for name in names2::all() {
-        // The page describes the registers of layers together.
-        let in_layer = |rest: &str| names2::value(&format!("LAYER_{}", rest.split_once('_').unwrap().1)).is_some();
-        let known = name.strip_prefix("LAYER").is_some_and(|rest| rest.contains('_') && in_layer(rest));
-        assert!(
-            listed.contains(&name) || known || ["LAYER1", "LAYER2"].contains(&name),
-            "`{name}` is not in docs/2/ASM.md"
-        );
+        // The page describes the numbered blocks and their fields together.
+        let known = ["LAYER", "SPRITE"].iter().any(|block| {
+            name.strip_prefix(block).is_some_and(|rest| {
+                let field = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+                let numbered = field.len() < rest.len();
+                field.is_empty() || numbered && names2::value(&format!("{block}{field}")).is_some()
+            })
+        });
+        let in_spec = ["LAYER_", "SPRITE_"]
+            .iter()
+            .any(|block| name.strip_prefix(block).is_some_and(|field| spans(DOCS2[2].1).contains(&field)));
+        assert!(listed.contains(&name) || known || in_spec, "`{name}` is not in docs/2/ASM.md");
     }
 }
 

@@ -4,6 +4,7 @@ use crate::alu::Flags;
 use crate::cart::Cart;
 use crate::memory::{RAM, RAM_END, SAVE_SIZE, TABLES, TABLES_END, VIDEO, VIDEO_END};
 use crate::random::Random;
+use crate::sprite::Sprites;
 use crate::stop::{Report, Stop};
 use crate::video::{HEIGHT, Video};
 use alloc::vec;
@@ -50,6 +51,7 @@ pub struct Machine {
     pub(crate) save: Vec<u8>,
     pub(crate) save_changed: bool,
     pub(crate) video_unit: Video,
+    pub(crate) sprites: Sprites,
     /// Cycles that the current instruction takes on top of its own, for a copy.
     pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
@@ -81,6 +83,7 @@ impl Machine {
             save: vec![0; SAVE_SIZE],
             save_changed: false,
             video_unit: Video::new(),
+            sprites: Sprites::default(),
             halt: 0,
             cycles: 0,
             int_enable: 0,

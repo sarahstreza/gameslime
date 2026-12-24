@@ -3,6 +3,7 @@
 use crate::copier::CopyError;
 use crate::isa::{self, DecodeError, LONGEST};
 use crate::machine::Cpu;
+use crate::sprite::SpriteError;
 use crate::video::VideoError;
 use core::fmt;
 
@@ -152,6 +153,26 @@ impl fmt::Display for VideoError {
             }
             VideoError::LineTable { layer, address } => {
                 write!(f, "layer {layer}: its line table has no record at ${address:06X}, or that address is odd")
+            }
+            VideoError::Sprite { number, problem } => write!(f, "sprite {number}: {problem}"),
+        }
+    }
+}
+
+impl fmt::Display for SpriteError {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match *self {
+            SpriteError::Mode(mode) => write!(f, "{mode} is not a mode for a sprite"),
+            SpriteError::Palette(palette) => write!(f, "its palette field ${palette:04X} has bits that must be 0"),
+            SpriteError::Alpha(alpha) => write!(f, "its alpha is {alpha}, but the most is 256"),
+            SpriteError::Size { width, height } => {
+                write!(f, "its size is {width}x{height}, but each side must be 1 to 256")
+            }
+            SpriteError::Odd(address) => {
+                write!(f, "its pixels are 2 bytes, but start at the odd address ${address:06X}")
+            }
+            SpriteError::Range { address, size } => {
+                write!(f, "its pixels at ${address:06X} (${size:X} bytes) are not all in video RAM")
             }
         }
     }

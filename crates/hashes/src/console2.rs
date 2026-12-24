@@ -338,3 +338,39 @@ pub fn pictures() -> u64 {
     }
     hash.0
 }
+
+/// 40 frames of 512 random sprites, all drawable. Some lines have too many.
+pub fn sprites() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(16));
+    // `vsync`, then `jmp` back to it.
+    let mut m = boot(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
+    for address in (VIDEO..VIDEO + 0x2_0000).chain(PALETTES..PALETTES + 0x2000) {
+        m.poke(address, data.byte());
+    }
+    for _ in 0..40 {
+        for sprite in 0..512 {
+            let position = [data.word() % 400, data.word() % 300].map(|at| at.wrapping_sub(60));
+            // A few are large.
+            let size = [(); 2].map(|()| 1 + data.word() % if sprite % 16 == 0 { 256 } else { 48 });
+            let mode = (2 + data.word() % 2) | data.word() & 0b1_1111_0110_1000;
+            let turn = [data.word(), data.word() & 0x3FF, data.word() & 0x3FF, data.word() & 0x1FF];
+            let words = position
+                .into_iter()
+                .chain([0, (VIDEO >> 16) as u16])
+                .chain(size)
+                .chain([mode, data.word() & 0x0FFF])
+                .chain(turn)
+                .chain([data.word() % 257]);
+            for (address, value) in (TABLES + sprite * 32..).step_by(2).zip(words) {
+                (address..).zip(value.to_le_bytes()).for_each(|(address, byte)| m.poke(address, byte));
+            }
+        }
+        m.run_frames(2).expect("everything can be drawn");
+        hash.bytes(m.picture().iter().copied());
+        // ldw r0, [SPRITES_LOST]
+        with_p0(&mut m, [0x12, 0], 0xFF_0014, 0).expect("it can be read");
+        hash.bytes(m.cpu.r[0].to_le_bytes());
+        m.cpu.pc = START;
+    }
+    hash.0
+}

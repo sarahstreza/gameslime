@@ -201,6 +201,7 @@ draw_block:
 |---|---|
 | `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` `BACKDROP` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
 | `COPY` | The register that starts a [copy](SPEC.md#copier). Use `stp` |
+| `SPRITES_LOST` | How many [sprites](SPEC.md#sprites) did not fit in the last picture. Use `ldw` |
 | `COPY_MODE` `COPY_ROWS` `COPY_FROM` `COPY_TO` `COPY_COUNT` `COPY_FROM_STRIDE` `COPY_TO_STRIDE` `COPY_RECORD_SIZE` | Offsets in a copy's record, and its size, 20 |
 | `COPY_SKIP_0` `COPY_SKIP_CLEAR` `COPY_FILL` | Values of `COPY_MODE` |
 | `LAYER0` to `LAYER3` | Addresses of the registers of each [layer](SPEC.md#layers) |
@@ -208,6 +209,11 @@ draw_block:
 | `LAYER_MODE` and the like | The offset of a register in its layer, for code that works on any layer |
 | `LAYER_SIZE` | 64, from one layer's registers to the next |
 | `MODE_TILES` `MODE_INDEXED` `MODE_DIRECT` `MODE_WRAP` `MODE_TRANSFORM` `MODE_LINES` `BLEND_MIX` `BLEND_ADD` `BLEND_SUBTRACT` | The parts of `LAYER_MODE` |
+| `SPRITES` `SPRITE_COUNT` `SPRITE_SIZE` | Where the [sprite table](SPEC.md#sprites) starts, its 512 sprites, and the 32 bytes from one to the next |
+| `SPRITE0` to `SPRITE511` | Addresses of the sprites |
+| `SPRITE0_X` and the like | The address of one field: `SPRITE` and a number, then the name in the SPEC |
+| `SPRITE_X` and the like | The offset of a field in a sprite's record, for code that works on any sprite |
+| `SPRITE_FLIP_X` `SPRITE_FLIP_Y` `SPRITE_LAYER0` `SPRITE_LAYER1` `SPRITE_LAYER2` `SPRITE_LAYER3` `SPRITE_CUT` | The parts of `SPRITE_MODE` that layers do not have |
 | `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
 | `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
 | `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
