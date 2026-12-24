@@ -80,6 +80,20 @@ for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]])
   for (const name of names.filter((name) => name.endsWith(".png"))) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
+test("the drums and blasts are what their script makes", (t) => {
+  const made = mkdtempSync(join(tmpdir(), "sounds-"));
+  t.after(() => rmSync(made, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL("make-sounds.mjs", import.meta.url)), made]);
+  const kept = fileURLToPath(new URL("../games/2/shared/sounds", import.meta.url));
+  assert.deepEqual(readdirSync(kept).sort(), readdirSync(made).sort());
+  for (const name of readdirSync(made)) {
+    const [a, b] = [kept, made].map((folder) => readFileSync(join(folder, name)));
+    assert.deepEqual(a.subarray(0, 44), b.subarray(0, 44), name);
+    // Versions of Node may round a sine differently.
+    for (let at = 44; at < b.length; at += 2) assert.ok(Math.abs(a.readInt16LE(at) - b.readInt16LE(at)) <= 1, name);
+  }
+});
+
 test("each game has its own address, and any other address shows the list", () => {
   for (const game of games) assert.equal(gameAt(`#${game.name}`, games), game);
   for (const hash of ["", "#", "#hello", "#%"]) assert.equal(gameAt(hash, games), undefined);
