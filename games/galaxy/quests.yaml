@@ -1,0 +1,1336 @@
+# The people of Galaxy of Slime, what they say, and the jobs they have.
+#
+# To change what someone says, or to add a job, edit this file only. The game picks up the change when
+# it is next built, and the build says which line is wrong, and why, if there is a mistake.
+#
+# docs/QUESTS.md explains everything that can go here. The things most worth knowing:
+#
+#   - Put quotes around text that has a colon and a space in it.
+#   - `{place}`, `{system}`, `{pay}`, `{tons}`, `{cargo}` and `{ship}` are filled in by the game.
+#   - A job's short name (`jam-run`) is how saved games know it. Change anything else freely.
+#   - Opinions (`standing`) go from -100 to 100. At -30 a faction shoots, and at 30 it trusts you.
+#
+# Places, by faction:
+#   Independent  pectin, curd-station, brine, salt-exchange, weep, whey-point
+#   Accord       terrine, the-mold, isinglass, blancmange, skin-yard, set-point
+#   Unset        meniscus, surface-tension, slack, runnel, loose-ends, undertow
+#   Bloom        agar, the-dish, mycel, petrichor
+#   Skimmers     the-dregs, scumline
+#
+# Ships, from small to large: droplet, dart, dumpling, ladle, cleaver, tureen
+
+# ---- The bars ------------------------------------------------------------------------------------
+
+bars:
+  pectin:
+    name: The Jam Jar
+    keeper: Preserva
+    says:
+      - Sit anywhere that isn't sticky. So, stand.
+      - The queue for the jam works starts at the door. The queue for this bar is the same queue. People get confused and stay for years.
+      - New ship? No? Well, it has a new-ship smell. That may be the jam.
+
+  curd-station:
+    name: The Rind
+    keeper: Old Wheel
+    says:
+      - Mind your drink. The station turns, and the drinks have opinions about it.
+      - The shipyard is that way. The regret is on the way back.
+      - I've been round this rim eleven thousand times. It's a wheel. That's how wheels work.
+
+  brine:
+    name: Low Tide
+    keeper: Marlowe
+    says:
+      - Everything here is salted. The nuts, the glasses, the conversation.
+      - Every road in the middle systems comes through Brine. Most of them stop for a drink.
+      - Tide's out. It's always out. That's the name of the place.
+
+  salt-exchange:
+    name: The Long Wait
+    keeper: Futures
+    says:
+      - Buy low. Sell high. Drink in between.
+      - See that one in the corner? Made a fortune in gears. Lost it in pulp. Hasn't noticed yet.
+      - Prices settle, in time. So do people. I pour for both.
+
+  weep:
+    name: The Umbrella
+    keeper: Drizzle
+    says:
+      - Yes, the ceiling drips. It's a feature. The drinks get longer while you talk.
+      - Under the umbrella it's a bar. Outside it, technically, it's a pool.
+      - If you ever need something kept where nobody looks, ask at the workshop. We know leaks, so we know how to hide one.
+
+  whey-point:
+    name: Soup of the Day
+    keeper: Ladislaw
+    says:
+      - The soup of the day is soup.
+      - Listen. Hear that? That's the fleet that never came back. Or it's the soup.
+      - We used to have two soups. There was an argument. Now we have two halves of the room.
+
+  terrine:
+    name: The Layer Below
+    keeper: Aspicia
+    says:
+      - Your permit to sit has been approved. You may be thirsty in an orderly way.
+      - This bar is one layer below the office of permits. When they stamp, the glasses jump.
+      - We have one drink. It has been agreed upon.
+    to-friends: Ah, a friend of the Accord. Please, take the chair with the cushion. It is on the list of cushions you may use.
+    to-enemies: You are on a list. I am required to serve you, and also to sigh.
+
+  the-mold:
+    name: The Cooling Rack
+    keeper: Dariole
+    says:
+      - Everyone in here has just been poured. Be gentle. They're still finding their edges.
+      - They tell you not to wriggle. I wriggled. That's why I'm a barkeeper.
+      - Certificates go on the wall. Tears go in the bucket.
+    to-enemies: I'd say you've got nerve. But they'd have set that solid too.
+
+  isinglass:
+    name: Clear Ice
+    keeper: Glace
+    says:
+      - Please lower your voice. The records are sleeping.
+      - The ice in your drink is four thousand years old. It has seen things. Mostly other ice.
+      - We keep everything here. If you've lost something, we have a note of when.
+    to-enemies: I have read your file. It's a page-turner.
+
+  blancmange:
+    name: The Level Lawn
+    keeper: Vanillie
+    says:
+      - Laughter is between two and three. You're early.
+      - The Admiral had that chair. Before him, an admiral. After him, we expect an admiral.
+      - Do wipe your feet. Not for the floor. For the look of the thing.
+    to-friends: How very nice to see someone with standing. Sit. Or stand. You've earned the choice.
+
+  skin-yard:
+    name: The Slipway
+    keeper: Rivet
+    says:
+      - You can look at the hulls from there. If you want to touch one, that's four thousand credits a finger.
+      - A hull has to sit until it gets a skin. So do the builders. That's what the bar's for.
+      - Launch day's the loud day. Every other day they hammer.
+    to-enemies: They built the thing that's going to shoot you two docks over. Nice bit of work. Want to see?
+
+  set-point:
+    name: The Spirit Level
+    keeper: Plumb
+    says:
+      - They measured this bar. It's one degree out. We drink on the high side.
+      - Last stop before free space. Out there, nothing's level and nobody checks.
+      - Wobble all you like in here. Just don't do it by the window.
+
+  meniscus:
+    name: The Raft
+    keeper: Buoy
+    says:
+      - Council's on the next raft. It was on this one until they disagreed.
+      - If you feel seasick, look at the horizon. If the horizon curves, that's normal here.
+      - We voted on the drinks. That's why there are forty, and all of them are warm.
+    to-friends: First one's free, friend. We held a vote. It was nearly unanimous.
+    to-enemies: You're lucky the harpoon's a decoration. It's a working decoration.
+
+  surface-tension:
+    name: The Argument
+    keeper: Shearwater
+    says:
+      - This station's held together by cable and argument. Please don't agree with anyone near the wall.
+      - We've been about to win since before you were poured.
+      - You can buy a cannon next door. You can buy the reason for one here.
+    to-friends: There you are! Settle something for us. No, don't. We'd fall apart.
+    to-enemies: Funny. We were just talking about you, and someone went to get their boots.
+
+  slack:
+    name: No Questions
+    keeper: Hm
+    says:
+      - Hm.
+      - Hm. The workshop has a thing. For cargo. That isn't there.
+      - Hm? No. Nobody by that name. Or any other.
+
+  runnel:
+    name: The Gutter
+    keeper: Eddy
+    says:
+      - Couriers drink free if they land the right way up. I haven't lost money yet.
+      - Clouds run north today. Set your nose a little south, and don't look down.
+      - See the marks on the wall? That's not a height chart. That's how high the river gets.
+
+  loose-ends:
+    name: The Fifth Quarter
+    keeper: Patch
+    says:
+      - Four wrecks, four quarters. This bar's in the gap, so it's nobody's. That's why it's peaceful.
+      - Every door here came off a different ship. Knock first. Some of them still think they're airlocks.
+      - The north quarter says it was the flagship. The south quarter says it was the lifeboat, and look who's still floating.
+
+  undertow:
+    name: The Drink
+    keeper: Fathom
+    says:
+      - They say the current knows your name. It called me Kevin all week. I'm not Kevin.
+      - Don't dangle anything out of that window that you'd like to keep.
+      - It's always night on this side. So it's always a respectable hour for a drink.
+
+  agar:
+    name: The Mouth
+    keeper: Papilla
+    says:
+      - Welcome! You're inside us. Not like that. A little like that.
+      - The floor is warm because it's happy.
+      - Everything on the menu was grown with love. Some of it is still growing. Eat quickly.
+    to-friends: You came back! The whole planet moved up so you could sit.
+    to-enemies: You hurt some of us. We remember, because we are all the same us. Have some soup and think about it.
+
+  the-dish:
+    name: The Bud
+    keeper: Little Papilla
+    says:
+      - I only budded on Tuesday. What's a "bar"?
+      - Please don't lean on the wall. That's my aunt.
+      - We're all going to be cities one day. I'd like to be a small one, with a lake.
+
+  mycel:
+    name: The Party Line
+    keeper: Hypha
+    says:
+      - Your usual? You haven't been here before. But we heard you would be.
+      - Whisper something. Go on. Now go to the far side of town, and ask what you said.
+      - You were expected yesterday, so your drink is a day old. Sorry.
+
+  petrichor:
+    name: After Rain
+    keeper: Mossop
+    says:
+      - Breathe in. That's the menu.
+      - It's just stopped raining. It will have just stopped raining again in a minute.
+      - People come here to be sad in a nice way. You look like you're only thirsty.
+
+  the-dregs:
+    name: Bottom of the Barrel
+    keeper: Sludge
+    says:
+      - Parking's extra. Sitting's extra. Extra's extra.
+      - If someone offers you something that fell off a ship, ask which ship, and whether it's still looking.
+      - We're a family here. That's why nobody turns their back.
+    to-enemies: Oh, it's you! There's a price on you. Not a big one. I wouldn't be proud.
+
+  scumline:
+    name: The Ring
+    keeper: Lemon
+    says:
+      - Best view in the galaxy. Look at all those lovely, slow, heavy ships.
+      - It's sour, but you get used to it. Then you can't taste anything else.
+      - No fighting in the bar. There's a ring outside. There's a ring round the bath, too, but don't fight in that.
+
+# ---- The people ----------------------------------------------------------------------------------
+
+people:
+  marmalade:
+    name: Aunt Marmalade
+    about: Exporter of jams
+    face: marmalade
+    bars: [pectin, brine, salt-exchange, terrine, petrichor, blancmange]
+    says:
+      - No errands today, dear. Eat something. You're all outline.
+      - I had forty nephews at the last count. You may as well be one.
+
+  rennet:
+    name: Captain Rennet
+    about: Escorts, retired twice
+    face: rennet
+    bars: [curd-station, blancmange, skin-yard, set-point, terrine]
+    says:
+      - In my day we held formation until we set that way. Literally. They had to use a spatula.
+      - Nothing for you today. Keep your nose on the lead ship and your tail out of trouble.
+
+  drip:
+    name: Drip
+    about: Courier. Mostly dry
+    face: drip
+    bars: [weep, runnel, meniscus, slack, pectin, loose-ends]
+    says:
+      - Can't stop! Well, I've stopped. But I can't stay stopped.
+      - I once did Weep to Runnel in one breath. It was a big breath. I'm quite large inside.
+
+  ashlar:
+    name: Clerk Ashlar
+    about: Accord records, layer 9
+    face: ashlar
+    bars: [isinglass, terrine, the-mold, set-point, salt-exchange]
+    says:
+      - I am at leisure. I have a form that says so.
+      - Ask me anything about the filing of things. No? People rarely do.
+
+  galantine:
+    name: Inspector Galantine
+    about: Accord customs
+    face: galantine
+    bars: [set-point, the-mold, skin-yard, isinglass, curd-station]
+    says:
+      - I am off duty. I notice everything anyway. You have crumbs.
+      - If a patrol asks you to hold still, hold still. The innocent are so rarely in a hurry.
+
+  tenpenny:
+    name: Tenpenny Loose
+    about: Friend of the Unset
+    face: tenpenny
+    bars: [slack, loose-ends, scumline, undertow, weep, the-dregs]
+    says:
+      - I'm not here. If anyone asks, I'm not here either.
+      - The trick with customs is a small hold inside the big one. The other trick is running. I'd buy the hold.
+
+  riptide:
+    name: Riptide
+    about: Raider of the Unset
+    face: riptide
+    bars: [meniscus, surface-tension, undertow, loose-ends, runnel]
+    says:
+      - They tried to set me once. The mold needed counseling.
+      - Quiet day. I hate those. Come back when it's worse.
+
+  spore:
+    name: Sister Spore
+    about: Envoy of the Bloom
+    face: spore
+    bars: [agar, the-dish, petrichor, mycel, weep]
+    says:
+      - There is no hurry. There was never any hurry. Hurry is a thing that happens to small creatures.
+      - You could stay. There's room. There's always room. We'd simply grow some.
+
+  chorus:
+    name: We
+    about: A little of the Bloom
+    face: chorus
+    bars: [agar, mycel, the-dish, petrichor, whey-point]
+    says:
+      - Hello. Hello. Hello. We're one person. We take turns.
+      - We wanted to tell you something. She has it. No, he has it. We'll grow it again.
+
+  scuttle:
+    name: Old Scuttle
+    about: Skimmer, mostly retired
+    face: scuttle
+    bars: [the-dregs, scumline, loose-ends, undertow, brine]
+    says:
+      - Three ships I've lost. Never the same way. That's called experience.
+      - The young ones shoot first. I used to say hello first. Then shoot. It's manners.
+
+  madam:
+    name: Madam Skim
+    about: Broker of found things
+    face: madam
+    bars: [the-dregs, scumline, slack]
+    says:
+      - Everything finds an owner, darling. I only make introductions.
+      - Not today. I'm waiting for something to be lost.
+
+  tare:
+    name: Mr. Tare
+    about: Weigher, Salt Exchange
+    face: tare
+    bars: [salt-exchange, brine, curd-station, the-mold, pectin]
+    says:
+      - A ton is a ton. You would be amazed how often I have to say so.
+      - I weighed a rumor once. It came to nothing.
+
+  wobble:
+    name: Cantor Wobble
+    about: The Quivering Choir
+    face: wobble
+    bars: [weep, petrichor, blancmange, runnel, the-dish, meniscus]
+    says:
+      - Shh. Rest. I mean the note. It is a rest.
+      - Everything is wobbling, very slightly, all the time. We are the ones who do it in tune.
+
+  emulsa:
+    name: Professor Emulsa
+    about: Listens to space
+    face: emulsa
+    bars: [whey-point, isinglass, mycel, undertow, agar]
+    says:
+      - Space is not silent. It is only very polite.
+      - There is a hum under everything. I have ruled out the refrigerator. Twice.
+
+  roux:
+    name: Chef Roux
+    about: Cook, with conditions
+    face: roux
+    bars: [whey-point, terrine, pectin, surface-tension, brine, mycel]
+    says:
+      - Do not talk to me. The sauce is listening.
+      - Everyone wants the recipe. The recipe is thirty years and a bad temper.
+
+  vesper:
+    name: Vesper
+    about: Was here before you
+    face: vesper
+    bars: [undertow, slack, the-dregs, scumline, isinglass, blancmange]
+    says:
+      - You'll want to sit down. Not now. Later.
+      - Three great powers, and one small galaxy. Someone will have to choose. I wonder who.
+      - I'm only passing through. So is everything, if you wait.
+
+  nib:
+    name: Nib
+    about: Not a stowaway
+    face: nib
+    bars: [curd-station, surface-tension, salt-exchange, terrine, meniscus]
+    says:
+      - I paid for this seat. I didn't, but I would have.
+      - Your ship has a very comfortable vent. I'd imagine. From outside.
+
+  gasket:
+    name: Gasket
+    about: Shipwright
+    face: gasket
+    bars: [skin-yard, surface-tension, curd-station, loose-ends, runnel, the-mold]
+    says:
+      - Who did your thrusters? No, don't tell me. I'd have to go and shout at them.
+      - It's not broken. It's resting. I'll hit it when it's rested.
+
+  puddle:
+    name: Warden Puddle
+    about: Keeper of the wells
+    face: puddle
+    bars: [weep, petrichor, the-dish, whey-point, mycel]
+    says:
+      - Always carry an umbrella. Not for the rain. For the principle.
+      - Water finds its own level. It's the rest of us who need directions.
+
+  suds:
+    name: Lucky Suds
+    about: Has a system
+    face: suds
+    bars: [salt-exchange, scumline, slack, brine, the-dregs, pectin, set-point, surface-tension]
+    says:
+      - Heads I win. Tails I had a cold that day.
+      - I've got a system. It's this one. No, that one. I had a system.
+
+# ---- The jobs ------------------------------------------------------------------------------------
+
+jobs:
+
+  # Aunt Marmalade
+
+  jam-run:
+    kind: delivery
+    from: marmalade
+    title: Jam for the front
+    to: [curd-station, weep, salt-exchange, set-point, whey-point, brine]
+    tons: 4
+    cargo: Marmalade
+    pay: 300
+    pay-per-jump: 160
+    standing: {accord: 2}
+    offer: >-
+      You there, with the honest wobble. I have four tons of marmalade for {place}, in {system}. I pay {pay}, and you may lick the lids.
+    ask:
+      - say: Why not post it?
+        reply: The post arrives thinner than it left. I'm not accusing anyone, dear. I'm only describing the postman.
+      - say: What's in it?
+        reply: Oranges, sugar, and forty years of not telling people.
+    yes: I'll carry it.
+    no: I have no room.
+    taken: Lovely. Keep it upright. If you can't keep it upright, keep it quiet.
+    done: Not a jar short! Here's {pay}, and here's a scone. I'm sorry, that's {pay} and no scone. I ate it.
+    failed: All of it? On the floor of space? Oh, dear. Something will come along and get terribly sticky.
+
+  the-jam-thief:
+    kind: bounty
+    from: marmalade
+    title: The jam thief
+    after: jam-run
+    once: yes
+    to: [slack, brine, scumline]
+    ship: {name: Sticky Finger, hull: cleaver, side: skimmers}
+    foes: {count: 1, side: skimmers}
+    pay: 1800
+    standing: {accord: 4, skimmers: -2}
+    offer: >-
+      Someone has been at my pantry. The {ship} took nineteen crates of the good apricot, and now it's sitting in {system}, eating. I'd like you to have a word. A loud word.
+    ask:
+      - say: How loud?
+        reply: Oh, I should think you'd use the laser, dear.
+    yes: Consider it spread.
+    taken: He'll have a friend with him. They always bring a friend to a pantry.
+    done: Well! He won't be spreading anything now. {pay}, as promised. The apricot is lost, but the principle is preserved.
+    failed: He sent me an empty jar. Licked clean. I found that very cruel.
+
+  the-wedding-cake:
+    kind: delivery
+    from: marmalade
+    title: A cake in nine tiers
+    after: jam-run
+    once: yes
+    to: [petrichor]
+    tons: 9
+    cargo: Wedding cake
+    pay: 1900
+    standing: {accord: 1, bloom: 5}
+    offer: >-
+      My nephew is marrying into the Bloom. All of the Bloom, as I understand it. There's a cake. It has nine tiers, and it goes to {place}, and if a single rosette is out of place I shall know.
+    ask:
+      - say: He's marrying a planet?
+        reply: She's very down to earth, dear. She'd have to be.
+    yes: I'll fly gently.
+    taken: No sudden turns. No loops. If you must dodge something, dodge it politely.
+    done: They cried. The whole of Petrichor cried. Mind you, it had been about to rain. {pay}, dear, and a slice of the bottom tier.
+    failed: He was so good about it. He said they'd have toast. TOAST. At a wedding.
+
+  # Captain Rennet
+
+  milk-run:
+    kind: escort
+    from: rennet
+    title: The milk run
+    ship: {name: Early Riser, hull: dumpling, side: independents}
+    foes: {count: 2, side: skimmers}
+    pay: 850
+    standing: {accord: 3, skimmers: -1}
+    offer: >-
+      The {ship} takes off when you do. She's slow, she's round, and she's full of milk. There'll be Skimmers. There are always Skimmers. See her clear, and it's {pay}.
+    ask:
+      - say: Any advice?
+        reply: Stay close. A good escort is a coat, not a kite.
+    yes: I'll be her coat.
+    taken: Good. She leaves the moment you take off. Don't race ahead and don't stop for snacks.
+    done: Not a drop spilled. I'd salute, but I'd put my eye out with the hat. {pay}.
+    failed: I've lost ships. You never get used to it. You do get used to the milk smell.
+
+  old-colors:
+    kind: escort
+    from: rennet
+    title: Old colors
+    after: milk-run
+    once: yes
+    needs: {accord: 6}
+    ship: {name: Long Service, hull: ladle, side: accord}
+    foes: {count: 5, side: unset}
+    pay: 2600
+    standing: {accord: 8, unset: -4}
+    offer: >-
+      The {ship} was my first command. They're taking her to be a museum, and the Unset would like her to be a cloud. I'm too old to fly beside her. You're not.
+    ask:
+      - say: What was she like?
+        reply: Loud. Drafty. She pulled to the left. I'd have married her, if there'd been a form for it.
+    yes: She'll get there.
+    taken: They'll come in waves. Keep something back for the last one. They always do.
+    done: I went to see her this morning. There's a rope round my chair, and a sign, and the sign has my name spelled wrong. It's perfect. {pay}, and my thanks.
+    failed: Well. She went out flying. I suppose I'd have asked for the same.
+
+  # Drip
+
+  hot-post:
+    kind: delivery
+    from: drip
+    title: Post, still warm
+    to: [pectin, brine, meniscus, runnel, loose-ends, slack, whey-point]
+    tons: 1
+    cargo: Letters
+    pay: 150
+    pay-per-jump: 170
+    standing: {unset: 1}
+    offer: >-
+      Psst! Want to be me for a day? One ton of letters, to {place}. I've double-booked myself. I've got a delivery both ways, and only one way to go. {pay}!
+    ask:
+      - say: Are any of them late?
+        reply: They're all late. That's what makes them letters and not calls.
+    yes: I'll be you.
+    taken: You're a gem! If anyone asks, you're Drip. Bounce a bit. You'll be fine.
+    done: They signed for it! They signed "Drip"! That's going to be so confusing later. {pay}!
+    failed: Oh no. Oh no oh no. There was a birthday in there. There's always a birthday in there.
+
+  the-race:
+    kind: delivery
+    from: drip
+    title: The Runnel record
+    after: hot-post
+    once: yes
+    to: [runnel]
+    tons: 2
+    cargo: Very fast flag
+    pay: 1100
+    standing: {unset: 4}
+    offer: >-
+      There's a flag. It goes to {place}. Whoever brings it gets their name on the wall at the Gutter, and I can't do it, because I'm BANNED, because of the fountain. Take it for me?
+    ask:
+      - say: What fountain?
+        reply: "Exactly! There used to be one."
+    yes: For the wall.
+    taken: Yes! Don't hit the clouds. They're wetter than they look, and they look very wet.
+    done: You're on the wall! Eddy spelled you "Pilot". We'll get it fixed. Or you could change your name. {pay}!
+    failed: The wall just says "nobody, again" now.
+
+  # Clerk Ashlar
+
+  form-nine:
+    kind: delivery
+    from: ashlar
+    title: Form Nine, in full
+    to: [isinglass, terrine, set-point, blancmange, the-mold]
+    tons: 6
+    cargo: Form Nine
+    pay: 350
+    pay-per-jump: 180
+    standing: {accord: 3, unset: -1}
+    offer: >-
+      I require a pilot for Form Nine. It goes to {place}. The fee is {pay}. The form is six tons. It was shorter, but someone asked for it to be made clearer.
+    ask:
+      - say: What does it do?
+        reply: It requests Form Ten.
+      - say: Why not send a copy?
+        reply: This is the copy.
+    yes: I'll file it for you.
+    no: I'd like to decline.
+    taken: Excellent. Please do not fold it. Please do not read it. Please do not look as if you have read it.
+    done: Received, stamped, and stacked. Here is {pay}. Please sign here, to say that you did not sign anywhere else.
+    failed: Lost. I shall have to fill in the form for lost forms. It is on the same page of Form Nine.
+
+  the-misfiled-planet:
+    kind: delivery
+    from: ashlar
+    title: The misfiled planet
+    after: form-nine
+    once: yes
+    needs: {accord: 8}
+    to: [weep]
+    tons: 1
+    cargo: One apology
+    pay: 1400
+    standing: {accord: 4}
+    offer: >-
+      This is delicate. For three hundred years we have had {place} filed as "bathroom". It has come up. Someone must take them our apology. It weighs a ton. We were very sorry.
+    ask:
+      - say: How did it happen?
+        reply: It leaks. There is a category for things that leak.
+    yes: I'll be tactful.
+    taken: Please hand it over with both hands, or whatever you have.
+    done: They have accepted. They are keeping the plumbing we sent, however. {pay}, and the thanks of layer nine.
+    failed: They will have to go on being a bathroom. I cannot file it as a planet without a receipt.
+
+  # Inspector Galantine
+
+  a-straight-line:
+    kind: bounty
+    from: galantine
+    title: A matter of permits
+    to: [set-point, isinglass, terrine]
+    ship: {name: No Permit, hull: dart, side: skimmers}
+    pay: 900
+    standing: {accord: 4, skimmers: -1}
+    offer: >-
+      The {ship} was seen in {system}, flying without a permit, without lights, and without shame. I am too well known to go myself. {pay}, for its immediate absence.
+    ask:
+      - say: Can't you fine it?
+        reply: I did. It ate the fine.
+    yes: I'll see to it.
+    taken: Do be thorough. I dislike writing the word "partly".
+    done: I have written "resolved". I have underlined it. Here is {pay}. This has been a very good day.
+    failed: Then I must write "ongoing". I hope you are ashamed. I certainly am, and I did nothing.
+
+  the-leak:
+    kind: bounty
+    from: galantine
+    title: The leak
+    after: a-straight-line
+    needs: {accord: 10}
+    to: [slack, meniscus, brine]
+    ship: {name: Second Opinion, hull: cleaver, side: unset}
+    foes: {count: 2, side: unset}
+    pay: 2400
+    standing: {accord: 7, unset: -8}
+    offer: >-
+      Someone is selling our patrol routes to the Unset. They fly the {ship}, now in {system}, with two friends. Stop them. {pay}. This conversation is on record as a remark about the weather.
+    ask:
+      - say: The Unset would mind.
+        reply: No. You will have to decide whether that matters to you. I should, if I were you, and soon.
+    yes: Lovely weather.
+    no: I prefer to stay dry.
+    taken: Indeed. Clearing later, I expect.
+    done: The weather has improved. {pay}. The Accord remembers its friends, and it has an excellent filing system.
+    failed: It continues to drip.
+
+  # Tenpenny Loose
+
+  quiet-crates:
+    kind: smuggling
+    from: tenpenny
+    title: Quiet crates
+    to: [isinglass, set-point, blancmange, terrine, curd-station, pectin]
+    tons: 3
+    cargo: Quiet crates
+    pay: 700
+    pay-per-jump: 260
+    standing: {unset: 3, accord: -1}
+    offer: >-
+      Three tons of nothing much, for a friend at {place}. {pay}. If a patrol asks, it's nothing much. If they ask twice, it's yours.
+    ask:
+      - say: What's in them?
+        reply: Pamphlets. Good ones. There's a drawing of a jelly breaking out of a mold. The Accord gets very quiet when it sees one.
+      - say: What if I'm caught?
+        reply: They'll fine you and take it. Or run, and they'll shoot. A hidden hold helps. They sell them at the places nobody's proud of.
+    yes: Nothing much. Got it.
+    no: Sounds like a lot.
+    taken: You never met me. You're doing very well at it already.
+    done: They're reading it aloud, in a cellar, right now. Here's {pay}. Nobody gave it to you.
+    failed: Ah, well. The patrol will read it. Maybe one of them will read it twice.
+
+  the-unpoured:
+    kind: smuggling
+    from: tenpenny
+    title: The unpoured
+    after: quiet-crates
+    once: yes
+    needs: {unset: 6}
+    to: [meniscus, runnel]
+    tons: 5
+    cargo: People, hiding
+    pay: 2200
+    standing: {unset: 9, accord: -3}
+    offer: >-
+      This one matters. Five tons of people who don't want to be poured into a mold. They need to be at {place}, and the Accord calls that theft. {pay}. I passed a hat round. It was a big hat.
+    ask:
+      - say: They're cargo?
+        reply: On paper. It's the Accord that thinks people come in standard sizes.
+    yes: Tell them to hop in.
+    no: That's too much for me.
+    taken: They'll be quiet. One of them hums. Don't mind it.
+    done: One's going to be a dancer. One's going to be a puddle, and she's thrilled. That's you, that is. You did that. {pay}.
+    failed: They've been set. I saw one through a window. He waved, but only up and down.
+
+  # Riptide
+
+  noisy-errand:
+    kind: bounty
+    from: riptide
+    title: A noisy errand
+    to: [runnel, undertow, meniscus, slack]
+    ship: {name: Firm Hand, hull: cleaver, side: accord}
+    pay: 1300
+    standing: {unset: 5, accord: -6}
+    offer: >-
+      The {ship} is poking about in {system}, measuring us. I don't like being measured. Make it stop. {pay}.
+    ask:
+      - say: Just the one ship?
+        reply: One's all they send, if they think nobody will answer. So answer.
+    yes: I'll answer.
+    no: I like the Accord.
+    taken: Ha! Go loud. Come back louder.
+    done: I heard it from here! That's not possible, and I heard it anyway. {pay}!
+    failed: It measured us. We're all exactly average. I've never been so insulted.
+
+  the-big-one:
+    kind: bounty
+    from: riptide
+    title: The big one
+    after: noisy-errand
+    once: yes
+    needs: {unset: 12}
+    to: [undertow]
+    ship: {name: Final Shape, hull: tureen, side: accord}
+    foes: {count: 2, side: accord}
+    pay: 5200
+    standing: {unset: 12, accord: -12}
+    offer: >-
+      They've sent a Tureen. A whole Tureen, to {system}, with company. The {ship}. Everyone here has a reason to go, and a better reason not to. You've got a ship and a funny look. What do you say?
+    ask:
+      - say: What are my chances?
+        reply: Terrible! Bring missiles. Keep moving. Never be where the pointy end is.
+    yes: I say it's in the way.
+    no: I say good luck.
+    taken: I KNEW it! Someone get this one a drink! Not now. After. If there's an after.
+    done: They're singing about you on the rafts. It doesn't rhyme and the tune's stolen. That's how you know it's real. {pay}, and all of it earned.
+    failed: You went. That's more than most. Next time, go harder.
+
+  # Sister Spore
+
+  seedlings:
+    kind: delivery
+    from: spore
+    title: Seedlings
+    to: [weep, whey-point, pectin, brine, petrichor, agar]
+    tons: 5
+    cargo: Seedlings
+    pay: 320
+    pay-per-jump: 170
+    standing: {bloom: 3}
+    offer: >-
+      These are some of our children. They would like to see {place}. They will sit very still, and grow very slightly. We offer {pay}, and our regard, which is large. It has a coastline.
+    ask:
+      - say: Will they take over?
+        reply: Oh, no. They will ask first. They always ask first. We taught them manners before roots.
+    yes: They can ride with me.
+    taken: Sing to them, if you like. They are not particular about the tune.
+    done: They have written. Well, they have grown into the shape of a letter. They liked your ship. {pay}.
+    failed: We felt it. It's all right. We are quite a lot of people. But we did feel it.
+
+  a-hug-abroad:
+    kind: passengers
+    from: spore
+    title: Missionaries
+    after: seedlings
+    needs: {bloom: 5}
+    to: [curd-station, salt-exchange, surface-tension, set-point]
+    tons: 4
+    cargo: Missionaries
+    pay: 600
+    pay-per-jump: 220
+    standing: {bloom: 5, accord: -1}
+    offer: >-
+      Four tons of us are ready to meet {place}. They have practiced shaking hands. Some of them have practiced having hands. {pay}, if you will bring them.
+    ask:
+      - say: What will they do?
+        reply: Listen. Bake. Hug those who agree to it. It is slow work, but we are a slow kind of storm.
+    yes: Everyone aboard.
+    taken: They will try to hug the ship. Let them. It helps.
+    done: Eleven hugs on the first day! Two of them were from strangers. {pay}, and one hug, on account.
+    failed: They are drifting home now. It will take a century. They packed sandwiches.
+
+  # We
+
+  a-piece-of-us:
+    kind: passengers
+    from: chorus
+    title: A piece of us
+    to: [agar, mycel, the-dish, petrichor, weep, pectin]
+    tons: 2
+    cargo: Some of us
+    pay: 280
+    pay-per-jump: 170
+    standing: {bloom: 2}
+    offer: >-
+      We'd like to go to {place}. Not all of us. Just this much. We've never been apart, and we want to see what it's like. {pay}. We counted it. We each counted it.
+    ask:
+      - say: Won't you miss you?
+        reply: That's what we want to find out!
+    yes: Come along, then.
+    taken: Hooray! Hooray! Bye! That was us, saying it to us.
+    done: We missed us! It was awful! It was wonderful! We're going to do it again! {pay}!
+    failed: We feel lighter. We don't like it.
+
+  the-odd-one-out:
+    kind: bounty
+    from: chorus
+    title: The one that left
+    after: a-piece-of-us
+    once: yes
+    needs: {bloom: 4}
+    to: [the-dregs, scumline]
+    ship: {name: Just Me, hull: ladle, side: skimmers}
+    foes: {count: 1, side: skimmers}
+    pay: 2100
+    standing: {bloom: 6, skimmers: -2}
+    offer: >-
+      One of us left. It said "I". It joined the Skimmers, and now it robs people on the {ship}, in {system}. We asked it nicely. It took our nice asking and sold it. Please stop it. {pay}.
+    ask:
+      - say: It's one of you!
+        reply: It was. It's sad. We're sad. We drew lots for who would be saddest. She won.
+    yes: I'm sorry. I'll go.
+    taken: Thank you. Be quick. We'll all close our eyes.
+    done: Oh. We felt it come home, a bit. Not all of it. Enough to plant. {pay}.
+    failed: It sent a card. It was signed. Just the one name.
+
+  # Old Scuttle
+
+  my-old-boots:
+    kind: delivery
+    from: scuttle
+    title: Scuttle's old boots
+    to: [scumline, the-dregs, loose-ends, slack, brine]
+    tons: 2
+    cargo: Boots
+    pay: 260
+    pay-per-jump: 190
+    standing: {skimmers: 4}
+    offer: >-
+      Two tons of boots, for {place}. Mine. I had more legs once. Take 'em for {pay}, and I'll put in a word with the lads. The word's "wait".
+    ask:
+      - say: Will they stop, then?
+        reply: Bit by bit. They're not bad. They're just badly brought up. I should know, I brought up half of 'em.
+    yes: I'll take the boots.
+    taken: Keep the hatch open. Trust me. Keep the hatch open.
+    done: Ahh. That's them. That's the smell. Here's {pay}, and I've had that word.
+    failed: You lost 'em? All of 'em? ...I'd have been relieved, too.
+
+  one-last-job:
+    kind: escort
+    from: scuttle
+    title: One last job, again
+    after: my-old-boots
+    ship: {name: Third Time Lucky, hull: ladle, side: skimmers}
+    foes: {count: 3, side: accord}
+    pay: 1500
+    standing: {skimmers: 9, accord: -5}
+    offer: >-
+      The {ship} is taking off with you. She's got my pension in her. The Accord says it's their pension. See her out of here, and it's {pay}. It's my last job. I say that every time, but one time it'll be true.
+    ask:
+      - say: Whose pension is it?
+        reply: Listen. If nobody's name's on it, it's everybody's. If somebody's name's on it, that's what paint's for.
+    yes: For your retirement.
+    no: I'd rather not.
+    taken: Good. They'll come polite and leave quick, if you do it right.
+    done: I'm a rich slime! I've already lost half of it to Suds. {pay}, before the rest goes. Same again next week?
+    failed: Ah. Well. That's me working another thirty years.
+
+  # Madam Skim
+
+  a-found-thing:
+    kind: smuggling
+    from: madam
+    title: A found thing
+    to: [salt-exchange, terrine, blancmange, brine]
+    tons: 2
+    cargo: Found things
+    pay: 650
+    pay-per-jump: 290
+    standing: {skimmers: 5, accord: -1}
+    offer: >-
+      A collector at {place} has lost something, darling, and by chance I've found it. It would be charming if it arrived without a patrol having opinions. {pay}.
+    ask:
+      - say: Where did you find it?
+        reply: In the collector's house. Things do turn up in the last place you look.
+    yes: How lucky for them.
+    no: I've lost interest.
+    taken: Discretion, darling. Wear it like perfume. Not too much.
+    done: Tears of joy! And then he read the bill, so, tears. {pay}, and a kiss, which I'll keep for you.
+    failed: Found by customs. How vulgar.
+
+  a-rival-concern:
+    kind: bounty
+    from: madam
+    title: A rival concern
+    to: [scumline, the-dregs, slack]
+    ship: {name: Fair Dealer, hull: cleaver, side: independents}
+    foes: {count: 1, side: independents}
+    pay: 1600
+    standing: {skimmers: 6, accord: -2}
+    offer: >-
+      There's a person in {system} who sells found things at reasonable prices. It's bringing down the whole profession. The {ship}. Close it, would you? {pay}.
+    ask:
+      - say: That sounds wrong.
+        reply: It is wrong, darling. That's why I'm paying you and not doing it myself.
+    yes: Sale ends today.
+    no: No. I like a bargain.
+    taken: Marvelous. Do bring back anything you find.
+    done: Closed for good. My prices have already recovered, and so have I. {pay}.
+    failed: They've opened a second shop! With a loyalty card!
+
+  # Mr. Tare
+
+  honest-weights:
+    kind: delivery
+    from: tare
+    title: Honest weights
+    to: [brine, curd-station, the-mold, slack, scumline, meniscus]
+    tons: 8
+    cargo: Weights
+    pay: 380
+    pay-per-jump: 230
+    offer: >-
+      Eight one-ton weights, for the scales at {place}. They are exact. I am asking you because your ship sits level. {pay}, also exact.
+    ask:
+      - say: Isn't that just a ton?
+        reply: Eight tons. I am so glad I asked for someone else to do the sums.
+    yes: I'll take all eight.
+    taken: Do not round them off. I mean that in both senses.
+    done: Weighed, and found not wanting. {pay}. I have never said this to a pilot before, but, well balanced.
+    failed: Eight tons, gone. The galaxy is lighter tonight. I shall not sleep.
+
+  heavy-water:
+    kind: delivery
+    from: tare
+    title: A great deal of salt
+    after: honest-weights
+    to: [terrine, meniscus, agar, whey-point]
+    tons: 20
+    cargo: Salt
+    pay: 900
+    pay-per-jump: 420
+    offer: >-
+      You have a proper hold, I see. Twenty tons of salt, for {place}. {pay}. If anyone offers you a slug, refuse.
+    ask:
+      - say: Isn't salt bad for us?
+        reply: Extremely. Hence the boxes. Hence the pay.
+    yes: Load it carefully.
+    taken: Check the seals. Then check them again. Then lick nothing.
+    done: Twenty tons in, twenty tons out, and you still have all your edges. {pay}. Remarkable.
+    failed: That was a very large pinch.
+
+  # Cantor Wobble
+
+  the-choir-tours:
+    kind: passengers
+    from: wobble
+    title: The choir on tour
+    to: [weep, petrichor, blancmange, meniscus, whey-point, curd-station]
+    tons: 3
+    cargo: Altos
+    pay: 340
+    pay-per-jump: 180
+    standing: {bloom: 1, unset: 1, accord: 1}
+    offer: >-
+      Three tons of altos need to be at {place} for the concert. They will hum. It is not a fault in your ship. {pay}, from the collection plate.
+    ask:
+      - say: Can they not hum?
+        reply: They could. Then where would we be? In silence, with altos.
+    yes: Bring earplugs. For me.
+    taken: Bless you. If the glass begins to sing, slow down.
+    done: Every jelly in the hall shook at once. The hall is asking for it to stop, but the hall was always a hard crowd. {pay}, and an encore.
+    failed: The sopranos are singing the low part now. I can hear it from here. I can feel it from here.
+
+  the-lost-chord:
+    kind: delivery
+    from: wobble
+    title: The lost chord
+    after: the-choir-tours
+    once: yes
+    to: [undertow]
+    tons: 6
+    cargo: Tuning fork
+    pay: 1700
+    standing: {bloom: 2, unset: 2, accord: 2}
+    offer: >-
+      There is a note under the sea at {place}. Professor Emulsa hears it, and so do I. I have had a fork made to answer it. It weighs six tons. Will you take it there, and strike it once?
+    ask:
+      - say: What happens then?
+        reply: Nothing, I expect. Or everything, very softly.
+    yes: Once. Got it.
+    taken: Do not strike it early. We had a cathedral.
+    done: You struck it, and I heard it here, four systems away. And then, friend, something answered. I have not told the professor. {pay}. Let us not tell anyone, yet.
+    failed: Perhaps it was not meant to be found. It is a lost chord. The name should have told me.
+
+  # Professor Emulsa
+
+  a-better-ear:
+    kind: delivery
+    from: emulsa
+    title: A better ear
+    to: [whey-point, isinglass, undertow, set-point, agar]
+    tons: 5
+    cargo: An enormous ear
+    pay: 360
+    pay-per-jump: 190
+    standing: {accord: 1}
+    offer: >-
+      I have built an ear! It listens to space, and it goes to {place}, and it is the size of a cow. Please don't whisper near it. It gets excited. {pay}.
+    ask:
+      - say: What do you hear?
+        reply: A hum. It's older than the Accord, and lower than the Bloom. And lately it has started to stop when I listen.
+    yes: I'm all ears.
+    taken: Very good! I heard that. IT heard that. Off you go!
+    done: It works! I can hear you blinking. Please do it less. {pay}!
+    failed: Oh, my ear! No, the other one. The enormous one.
+
+  the-old-fleet:
+    kind: bounty
+    from: emulsa
+    title: It answers back
+    after: a-better-ear
+    once: yes
+    to: [mycel, petrichor, isinglass]
+    ship: {name: Nobody Home, hull: tureen, side: independents}
+    pay: 4200
+    standing: {accord: 2, unset: 2, bloom: 2}
+    offer: >-
+      You know the fleet that never came back? One of it has. The {ship}, in {system}. There's nobody aboard. It's flying itself, and it's shooting at everything that talks. I hate to ask. {pay}.
+    ask:
+      - say: What is it afraid of?
+        reply: What a very good question. I had only got as far as "it's shooting".
+    yes: I'll put it to rest.
+    no: Leave it be.
+    taken: Don't use the radio near it. Don't hum, either.
+    done: Quiet again. I have the recorder from its bridge. It's sixty years of silence, and then one word. The word is "wider". I don't like it. {pay}.
+    failed: It's still out there, then. Still telling everyone to hush.
+
+  # Chef Roux
+
+  stock-options:
+    kind: delivery
+    from: roux
+    title: Forty hours of stock
+    to: [terrine, pectin, brine, whey-point, surface-tension, curd-station]
+    tons: 3
+    cargo: Hot stock
+    pay: 330
+    pay-per-jump: 170
+    offer: >-
+      Forty hours, this stock. FORTY. It goes to {place}. You do not stir it. You do not season it. You do not LOOK at it in a seasoning way. {pay}.
+    ask:
+      - say: May I taste it?
+        reply: You may smell it. From there.
+    yes: Yes, chef.
+    no: No, chef.
+    taken: If it boils, turn off your engines. If it stops, turn them on.
+    done: Hm. It is not ruined. That is the kindest thing I have said since spring. {pay}. Get out of my kitchen.
+    failed: Forty hours. Do you know what I was like forty hours ago? I was HAPPY.
+
+  the-critic:
+    kind: escort
+    from: roux
+    title: The critic
+    after: stock-options
+    once: yes
+    ship: {name: Faint Praise, hull: droplet, side: independents}
+    foes: {count: 4, side: skimmers}
+    pay: 1900
+    standing: {accord: 1, unset: 1}
+    offer: >-
+      The critic is leaving on the {ship}, with the review still unwritten. And half the cooks in the galaxy have paid Skimmers to see it stays that way. I say: let it be written! Guard that ship. {pay}.
+    ask:
+      - say: And if it's bad?
+        reply: Then I shall know who to be furious at! That is all an artist asks.
+    yes: Bon voyage.
+    taken: Go! And if they ask, the portions are generous.
+    done: '"Adequate." He wrote "adequate"! I am having it FRAMED! {pay}! Everyone drinks!'
+    failed: Now nobody will ever know. I will have to go on being merely certain.
+
+  # Vesper: rare things, once each
+
+  an-unopened-box:
+    kind: delivery
+    from: vesper
+    title: An unopened box
+    once: yes
+    to: [salt-exchange, whey-point]
+    tons: 1
+    cargo: A closed box
+    pay: 1300
+    offer: >-
+      I have a box. It goes to {place}. {pay} if it's still closed when it arrives. That's all. That's the whole of it.
+    ask:
+      - say: What's in it?
+        reply: That's a question about opening it.
+      - say: Who is it for?
+        reply: Whoever comes for it. Someone always does.
+    yes: I won't look.
+    no: I would look.
+    taken: Most people say that. You said it as if it cost you something. Good.
+    done: Still closed. Do you know how rare you are? {pay}. There'll be a day when three sorts of people want you on their side. Remember that you can keep a box shut.
+    failed: Lost. Not opened, though? No. Then it's only lost.
+
+  the-other-box:
+    kind: smuggling
+    from: vesper
+    title: The other box
+    after: an-unopened-box
+    once: yes
+    to: [terrine]
+    tons: 3
+    cargo: An older box
+    pay: 3000
+    offer: >-
+      There were two boxes. This one goes to {place}, to the lowest layer, under the lowest office. If the Accord's patrols find it, they'll be very surprised, because it's theirs. {pay}.
+    ask:
+      - say: Theirs?
+        reply: From before. They were softer, once. Someone wrote down what they promised. They've been careful to lose it.
+    yes: I'll take it home.
+    no: Not into that place.
+    taken: Go quietly. And buy yourself a second hold, inside the first.
+    done: It's where it belongs, under all that weight. One day somebody will take the bottom layer out. I wouldn't stand on top. {pay}.
+    failed: Then it's lost again. It's used to that.
+
+  # Nib
+
+  comfortable-vent:
+    kind: passengers
+    from: nib
+    title: A comfortable vent
+    to: [curd-station, salt-exchange, terrine, meniscus, brine, runnel]
+    tons: 1
+    cargo: Nib
+    pay: 120
+    pay-per-jump: 190
+    offer: >-
+      I need to get to {place}. I can pay! I've got {pay}. Don't ask where I got it. All right, I sold a chair. All right, it was the barkeeper's chair.
+    ask:
+      - say: Why the vent?
+        reply: Seats are for people who are allowed. Vents are for everyone!
+    yes: You can have a seat.
+    taken: A SEAT? With a belt? I'm going to put the belt on and take it off and put it on.
+    done: I sat the whole way! I looked out of the front! Here's {pay}. It's warm because I was holding it.
+    failed: It's fine. I got off by myself. It's fine. I didn't like the seat anyway.
+
+  a-proper-ticket:
+    kind: passengers
+    from: nib
+    title: A proper ticket
+    after: comfortable-vent
+    once: yes
+    to: [agar]
+    tons: 1
+    cargo: Nib, and a hat
+    pay: 1000
+    standing: {bloom: 3}
+    offer: >-
+      I've got a ticket. A real one. I bought it, with money, in a queue! It's to {place}. They say there's always room there. They say it's the whole idea. Will you take me? Ticket says {pay}.
+    ask:
+      - say: Are you staying there?
+        reply: I don't know! I've never been anywhere long enough to stay. I might be bad at it.
+    yes: All aboard, Nib.
+    taken: I've got a hat, for arriving in. Tell me when we're arriving, so I can put it on.
+    done: They'd already grown a chair. My size. It had a vent next to it, in case. I said I'd only be sitting here today to say thank you, and here's your {pay}. And, thank you.
+    failed: It was a return ticket, anyway. I'll just use the return part.
+
+  # Gasket
+
+  spare-parts:
+    kind: delivery
+    from: gasket
+    title: Parts, mostly labeled
+    to: [skin-yard, surface-tension, curd-station, loose-ends, runnel, the-dish]
+    tons: 6
+    cargo: Spare parts
+    pay: 340
+    pay-per-jump: 200
+    offer: >-
+      Six tons of parts, for {place}. Yeah, that box is ticking. It's meant to. If it stops ticking, start running. {pay}.
+    ask:
+      - say: Running where?
+        reply: Heh. In space. Good point. All right, if it stops ticking, start it ticking.
+    yes: Load it up. Gently.
+    taken: And have someone look at your thrusters. Not me. I'd cry.
+    done: Still ticking! You're a natural. Here's {pay}. Buy your ship something nice.
+    failed: Didn't hear it from here, so it can't have been the ticking one. Shame about the rest.
+
+  shakedown:
+    kind: escort
+    from: gasket
+    title: A shakedown flight
+    after: spare-parts
+    ship: {name: Good Enough, hull: droplet, side: independents}
+    foes: {count: 3, side: skimmers}
+    pay: 1100
+    standing: {accord: 1, unset: 1}
+    offer: >-
+      Built this one myself. The {ship}. She flies! I haven't fitted the guns. Or the radio. Or the door. Stay next to her for one trip, and it's {pay}.
+    ask:
+      - say: No door?
+        reply: There's a curtain.
+    yes: I'll cover the curtain.
+    taken: She leaves when you do. If bits come off, that's weight saving.
+    done: One piece! I mean, more than one. But the RIGHT pieces. {pay}. Next one gets a door.
+    failed: Back to the drawing board. I'll need a new drawing board. It was the floor.
+
+  # Warden Puddle
+
+  water-rates:
+    kind: delivery
+    from: puddle
+    title: Water from Weep
+    to: [petrichor, the-dish, whey-point, mycel, curd-station, brine]
+    tons: 7
+    cargo: Well water
+    pay: 360
+    pay-per-jump: 190
+    standing: {bloom: 1}
+    offer: >-
+      Seven tons of good well water, for {place}. It's a bit sad, from being wept, but it's very clean. {pay}. Take an umbrella.
+    ask:
+      - say: Sad water?
+        reply: It cheers up, once it's in soup. Don't we all.
+    yes: I'll cheer it up.
+    taken: Keep the lids on. It likes to get out and have a look.
+    done: They've put it in the good jugs. That'll do it the world of good. {pay}.
+    failed: Ah. Gone to be rain somewhere, then. Well, it's a promotion.
+
+  the-dry-well:
+    kind: bounty
+    from: puddle
+    title: The dry well
+    after: water-rates
+    once: yes
+    to: [weep]
+    ship: {name: Long Straw, hull: dumpling, side: skimmers}
+    foes: {count: 2, side: skimmers}
+    pay: 1700
+    standing: {bloom: 3, accord: 2, skimmers: -2}
+    offer: >-
+      A well's run dry. In {system}! It was the {ship}. They're up there right now with a hose, and it's a very long hose. It's not theft if it's raining, they said. I'll pay {pay} to see that hose go slack.
+    ask:
+      - say: How long is the hose?
+        reply: Long enough that I'm impressed. And I'm furious. I'm impressed and furious.
+    yes: I'll turn off the tap.
+    taken: Mind the drips. Some of them are the size of you.
+    done: It all came down at once! Best storm in a century. I didn't even open the umbrella. {pay}.
+    failed: That's two wells now. If the planet stops weeping, what do we call it?
+
+  # Lucky Suds
+
+  a-sure-thing:
+    kind: delivery
+    from: suds
+    title: A sure thing
+    to: [salt-exchange, scumline, slack, brine, set-point, curd-station]
+    tons: 3
+    cargo: Lucky charms
+    pay: 200
+    pay-per-jump: 240
+    offer: >-
+      Three tons of lucky charms, for {place}. They work, too. I've carried them for a week, and look at me! ...Don't look at me. {pay}, if you hurry before I bet it.
+    ask:
+      - say: Do they really work?
+        reply: Did you crash on the way here? No? You're welcome.
+    yes: I'll take that bet.
+    taken: Rub one for luck. Not that one. That one's the other kind.
+    done: Ha! I bet you'd make it. Got good odds, too. Don't ask how good. {pay}!
+    failed: Well, now I owe {place} three tons of luck. That's a lot of luck to owe.
+
+  double-or-nothing:
+    kind: bounty
+    from: suds
+    title: Double or nothing
+    after: a-sure-thing
+    to: [brine, scumline, pectin, set-point]
+    ship: {name: The House, hull: cleaver, side: skimmers}
+    foes: {count: 2, side: skimmers}
+    pay: 2000
+    standing: {skimmers: -2, accord: 2}
+    offer: >-
+      I had a small loss. I had a big loss. The {ship} has my chair, my hat, and my other hat, and it's in {system}, collecting. If it stopped existing, I'd be even! {pay}, out of what I'd owe.
+    ask:
+      - say: The house always wins.
+        reply: That's what it's CALLED. I should have read the sign.
+    yes: Let's play.
+    no: I'd fold, Suds.
+    taken: Yes! All on you! I mean, I've got nothing left, but if I had, all on you!
+    done: Even! For the first time since I was poured! Quick, take {pay}, before I feel lucky.
+    failed: They took the third hat. I didn't tell anyone about the third hat.
+
+# ---- The radio -----------------------------------------------------------------------------------
+
+radio:
+  accord:
+    refused: You are not in the approved shape to land here. A donation of {price} could be a mold.
+    bribed: Your paperwork has improved.
+    hunters: By order of the Accord, hold still.
+  unset:
+    refused: We know what you did. {price} would help us forget it.
+    bribed: Water under the hull. Come on in.
+    hunters: This one's for the ships you popped.
+  bloom:
+    refused: You hurt us, and we are still sore. {price} would be soothing.
+    bribed: We feel better. So do you. Come in.
+    hunters: We only want a hug. A firm one.
+  skimmers:
+    refused: Parking is {price}. Not parking is worse.
+    bribed: Welcome to the scum.
+    hunters: That's them! Skim the lot!
+  customs:
+    scanning: Customs. Hold still, please.
+    clear: Nothing to declare. Carry on.
+    lost: Come back! We weren't done!
+    caught: We found something in your hold. Drop it and pay {price}, or explain it to our guns.
+    fined: The Accord thanks you.
+    ran: Stop that ship!
+  escort:
+    attack: They're here! Help!
+    safe: We're clear. Thank you!
+    lost: Your escort was lost.
+    wait: Your escort still needs you.
+  bounty:
+    found: The {ship} is here somewhere.

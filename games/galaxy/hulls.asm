@@ -136,7 +136,8 @@ PART_POD      = 5
 PART_TANK     = 6
 PART_RACK     = 7
 PART_SCANNER  = 8
-PARTS         = 9
+PART_HIDDEN   = 9
+PARTS         = 10
 
 PART_SPACE    = 0
 PART_PRICE    = 1                     ; in hundreds of credits
@@ -157,6 +158,7 @@ parts:
         .byte 3, 12, 2, OWN_FUEL, 32, OWN_NOTHING, 0        ; fuel tank
         .byte 3, 15, 4, STAT_MISSILES, 4, OWN_NOTHING, 0    ; missile rack
         .byte 2, 20, 1, OWN_SCANNER, 1, OWN_NOTHING, 0      ; scanner
+        .byte 8, 40, 2, OWN_CARGO, 3, OWN_HIDDEN, 3         ; hidden hold
 
 ; In: r0 = part. Out: w0 = its row in `parts`.
 part_row:

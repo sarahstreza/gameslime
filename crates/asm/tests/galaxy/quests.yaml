@@ -1,0 +1,116 @@
+# What the tests in this folder play with. The game's own file is games/galaxy/quests.yaml.
+bars:
+  pectin:
+    name: The Test
+    keeper: Kay
+    says: [Hello., Hello again.]
+    to-enemies: Out.
+  curd-station: {name: The Second Test, keeper: Kim, says: Hi.}
+  brine: {name: The Third Test, keeper: Lee, says: Hi.}
+  set-point: {name: Level, keeper: Plum, says: Hm., to-friends: Friend!, to-enemies: Foe!}
+
+people:
+  al: {name: Al, about: Has parcels, face: marmalade, bars: [pectin], says: Nothing today.}
+  bo: {name: Bo, about: Has secrets, face: tenpenny, bars: [pectin], says: Nothing today.}
+  cy: {name: Cy, about: Has ships, face: rennet, bars: [pectin], says: Nothing today.}
+  di: {name: Di, about: Has weights, face: tare, bars: [pectin, brine], says: Nothing today.}
+  ed: {name: Ed, about: Is everywhere, face: nib, bars: anywhere, says: Nothing. Ever.}
+
+jobs:
+  parcel:
+    kind: delivery
+    from: al
+    title: A parcel
+    once: yes
+    to: [curd-station]
+    tons: 4
+    cargo: Parcels
+    pay: 300
+    pay-per-jump: 100
+    standing: {accord: 5, unset: -3}
+    offer: Take {tons} t of {cargo} to {place} in {system} for {pay}.
+    ask:
+      - {say: Why?, reply: Because.}
+      - {say: How?, reply: In your hold.}
+    taken: Thanks.
+    done: Well done.
+    failed: Oh.
+  second-parcel:
+    kind: passengers
+    from: al
+    title: Another parcel
+    after: parcel
+    to: [pectin, brine]
+    tons: 2
+    cargo: More parcels
+    pay: 100
+    pay-per-jump: 50
+    offer: Again?
+    done: Good.
+    failed: Bad.
+  crates:
+    kind: smuggling
+    from: bo
+    title: Some crates
+    to: [set-point]
+    tons: 3
+    cargo: Crates
+    pay: 500
+    standing: {unset: 4}
+    offer: Quietly.
+    done: Shh.
+    failed: Loud.
+  hunt:
+    kind: bounty
+    from: bo
+    title: A hunt
+    to: [curd-station]
+    ship: {name: Quarry, hull: dart, side: skimmers}
+    foes: {count: 1, side: skimmers}
+    pay: 900
+    standing: {accord: 2}
+    offer: Find the {ship}.
+    done: Found.
+    failed: Lost.
+  guard:
+    kind: escort
+    from: cy
+    title: A guard
+    ship: {name: Slowcoach, hull: dumpling}
+    foes: {count: 2, side: skimmers}
+    pay: 800
+    offer: Guard the {ship}.
+    done: Safe.
+    failed: Gone.
+  for-a-friend:
+    kind: delivery
+    from: cy
+    title: For a friend
+    needs: {accord: 30}
+    to: [set-point]
+    tons: 1
+    cargo: Trust
+    pay: 100
+    offer: You, I trust.
+    done: Yes.
+    failed: No.
+  heavy:
+    kind: delivery
+    from: di
+    title: Heavy
+    to: [brine, curd-station]
+    tons: 9
+    cargo: Weights
+    pay: 400
+    offer: Lift.
+    done: Up.
+    failed: Down.
+
+radio:
+  accord: {refused: "Pay {price}.", bribed: Come in., hunters: Hunters.}
+  unset: {refused: "Pay {price}.", bribed: Come in., hunters: Hunters.}
+  bloom: {refused: "Pay {price}.", bribed: Come in., hunters: Hunters.}
+  skimmers: {refused: "Pay {price}.", bribed: Come in., hunters: Hunters.}
+  customs: {scanning: Scanning., clear: Clear., lost: Escaped., caught: "Caught. {price}.", fined: Fined., ran: Ran.}
+  escort: {attack: Attack., safe: Safe., lost: Lost., wait: Wait.}
+  bounty: {found: "Found {ship}."}

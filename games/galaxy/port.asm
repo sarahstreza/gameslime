@@ -1,13 +1,14 @@
 ; Landed: the port's menu, and the dock that repairs and refuels.
 
 PORT_TAKE_OFF = 0                     ; the lines of the menu
-PORT_MARKET   = 1
-PORT_SERVICE  = 2
-PORT_WORKSHOP = 3
-PORT_SHIPYARD = 4
-PORT_LINES    = 5
-PORT_TOP      = 23                    ; the row of the first one, in pixels
-PORT_STEP     = 9
+PORT_BAR      = 1
+PORT_MARKET   = 2
+PORT_SERVICE  = 3
+PORT_WORKSHOP = 4
+PORT_SHIPYARD = 5
+PORT_LINES    = 6
+PORT_TOP      = 21                    ; the row of the first one, in pixels
+PORT_STEP     = 8
 
 FUEL_PRICE    = 1                     ; for 1/32 of a jump
 ARMOR_PRICE   = 3                     ; for a point
@@ -23,7 +24,11 @@ MISSILE_PRICE = 30
         stw  [camera_y], w0
         ld   r0, [pilot + PILOT_SYSTEM]
         callf load_system
-        call show_landed_place
+        callf deliver_jobs
+        jeq  @menu
+        callf report_jobs             ; someone in the bar wants a word first
+        retf
+@menu:  call show_landed_place
         at   4, 4, INK_LIME
         ld   r0, [pilot + PILOT_PLACE]
         callf print_place_name
@@ -93,8 +98,9 @@ draw_port_line:
         addw w0, #@names
         ldw  w0, [w0]
         jmp  print
-@names: .word @take_off, @market, @service, @workshop, @shipyard
+@names: .word @take_off, @bar, @market, @service, @workshop, @shipyard
 @take_off: .byte "Take off", 0
+@bar:      .byte "Bar", 0
 @market:   .byte "Market", 0
 @service:  .byte "Service", 0
 @workshop: .byte "Workshop", 0
@@ -106,7 +112,11 @@ port_offers:
         jeq  @workshop
         cmp  r0, #PORT_SHIPYARD
         jeq  @shipyard
+        cmp  r0, #PORT_BAR
+        jeq  @bar
         cmp  r0, #255                 ; the rest are everywhere
+        ret
+@bar:   callf has_bar
         ret
 @workshop:
         call parts_here
@@ -134,7 +144,10 @@ show_port_choice:
         jeq  @workshop
         cmp  r0, #PORT_SHIPYARD
         jeq  @shipyard
-        jmp  print_news
+        cmp  r0, #PORT_BAR
+        jne  print_news
+        callf print_bar_line
+        ret
 @market:
         jmp  print_hold
 @service:
@@ -244,12 +257,16 @@ print_news:
         ld   r0, [port_choice]
         cmp  r0, #PORT_TAKE_OFF
         jeq  @take_off
-        add  r0, #MODE_MARKET - PORT_MARKET
-        cmp  r0, #MODE_MARKET
-        jeq  @shop
-        sub  r0, #1                   ; the dock has no screen of its own
-@shop:  call set_mode
+        cmp  r0, #PORT_BAR
+        jeq  @bar
+        ext  w0, r0
+        addw w0, #@modes
+        ld   r0, [w0]
+        call set_mode
 @done:  retf
+@bar:   callf visit_bar
+        retf
+@modes: .byte 0, 0, MODE_MARKET, 0, MODE_WORKSHOP, MODE_SHIPYARD ; those that have a screen
 @take_off:
         call save_pilot
         callf take_off
@@ -381,6 +398,7 @@ POD           = 1 << PART_POD
 TANK          = 1 << PART_TANK
 RACK          = 1 << PART_RACK
 SCAN          = 1 << PART_SCANNER
+HIDDEN        = 1 << PART_HIDDEN
 
 DROPLET       = 1 << HULL_DROPLET
 DART          = 1 << HULL_DART
@@ -394,7 +412,7 @@ port_parts:                           ; for each place. A port with none has no 
         .word RACK | POD | GYRO | SCAN                   ; Curd Station
         .word POD | TANK | SCAN                          ; Brine
         .word POD | SHIELD                               ; Salt Exchange
-        .word 0                                          ; Weep
+        .word HIDDEN                                     ; Weep. Its people know about leaks
         .word SCAN | TANK | SHIELD                       ; Whey Point
         .word SHIELD | ARMOR | LASER                     ; Terrine
         .word ARMOR | RACK                               ; The Mold
@@ -404,16 +422,16 @@ port_parts:                           ; for each place. A port with none has no 
         .word ARMOR | TANK                               ; Set Point
         .word TANK | POD | THRUST                        ; Meniscus
         .word LASER | THRUST | GYRO | RACK               ; Surface Tension
-        .word POD | TANK                                 ; Slack
+        .word POD | TANK | HIDDEN                        ; Slack
         .word THRUST | GYRO                              ; Runnel
-        .word ARMOR | POD | RACK                         ; Loose Ends
+        .word ARMOR | POD | RACK | HIDDEN                ; Loose Ends
         .word TANK | SCAN                                ; Undertow
         .word SHIELD | POD                               ; Agar
         .word SHIELD | GYRO | SCAN                       ; The Dish
         .word TANK | POD                                 ; Mycel
         .word SHIELD | TANK                              ; Petrichor
         .word LASER | RACK | THRUST                      ; The Dregs
-        .word RACK | TANK                                ; Scumline
+        .word RACK | TANK | HIDDEN                       ; Scumline
 
 port_hulls:                           ; for each place. A port with none has no shipyard
         .byte 0                                          ; Pectin

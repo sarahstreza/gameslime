@@ -39,6 +39,7 @@ CLOUD_COLORS  = 16                    ; 4 within SCENE_COLORS
         .include "galaxy/sound.asm"
         .include "galaxy/hulls.asm"
         .include "galaxy/pilot.asm"
+        .include "galaxy/standing.asm"
 
 SPRITES       = 160                   ; how many the game uses
         .var sprites, SPRITES * 8     ; what the sprite table will hold in the next picture
@@ -99,6 +100,30 @@ system_row:
         addw w0, #galaxy
         ret
 
+; In: r0 = place. Out: r0 = its system.
+place_system:
+        movw w1, #galaxy
+        push r4
+        push r5
+        mov  r4, #0
+@next:  ld   r5, [w1+SYSTEM_PLACE]
+        cmp  r0, r5
+        jltu @other
+        push r0
+        sub  r0, r5
+        ld   r5, [w1+SYSTEM_PLACES]
+        cmp  r0, r5
+        pop  r0
+        jltu @found
+@other: addw w1, #SYSTEM_SIZE
+        add  r4, #1
+        cmp  r4, #SYSTEMS - 1         ; it is somewhere
+        jne  @next
+@found: mov  r0, r4
+        pop  r5
+        pop  r4
+        ret
+
 ; ---- Modes
 
 MODE_TITLE    = 0                     ; the order of `modes`
@@ -110,6 +135,8 @@ MODE_LOST     = 5
 MODE_MARKET   = 6
 MODE_WORKSHOP = 7
 MODE_SHIPYARD = 8
+MODE_BAR      = 9
+MODE_HAIL     = 10
 
         .macro far_entry name
         .word faraddr(\name)
@@ -135,19 +162,21 @@ modes:                                ; what to do on entering a mode, then ever
         far_entry run_workshop
         far_entry enter_shipyard
         far_entry run_shipyard
+        far_entry enter_bar
+        far_entry run_bar
+        far_entry enter_hail
+        far_entry run_hail
 
 start:  copy_palette scene_colors, to=color(SCENE_COLORS)
         copy_palette livery_colors, to=color(LIVERY_COLORS)
         copy_tiles sky_tiles, to=video(SKY_TILES)
         copy_sprites small_images, to=video(SMALL_IMAGES)
         copy_sprites jar_images, to=video(JAR_IMAGES)
-        copy_sprites ship_images, to=video(SHIP_IMAGES)
-        copy_sprites tureen_images, to=video(TUREEN_IMAGES)
         copy_sprites pointed_images, to=video(POINTED_IMAGES)
         copy_sprites blast_images, to=video(BLAST_IMAGES)
         copy_map cloud_map, to=video(CLOUD_LAYER)
         copy_map far_map, to=video(FAR_LAYER)
-        copy_map near_map, to=video(NEAR_LAYER)
+        call load_flight_images
         movw w0, #CLOUD_LAYER
         stw  [LAYER0_ADDRESS], w0
         movw w0, #FAR_LAYER
@@ -167,6 +196,7 @@ start:  copy_palette scene_colors, to=color(SCENE_COLORS)
         st   [LAYER3_MODE], r0
         call start_text
         callf start_atlas
+        callf start_speech
         mov  r0, #MODE_TITLE
         call set_mode
 
@@ -181,11 +211,21 @@ start:  copy_palette scene_colors, to=color(SCENE_COLORS)
         mov  r0, #0
         st   [entering], r0
         call run_mode
+        ld   r0, [entering]           ; it may have gone straight on to another
+        test r0, r0
+        jne  @skip
 @run:   mov  r0, #4
         call run_mode
-        call update_sounds
+@skip:  call update_sounds
         call check_time
         jmp  @frame
+
+; Load what the bar replaces in video RAM while it is open.
+load_flight_images:
+        copy_sprites ship_images, to=video(SHIP_IMAGES)
+        copy_sprites tureen_images, to=video(TUREEN_IMAGES)
+        copy_map near_map, to=video(NEAR_LAYER)
+        ret
 
 ; Run part of the current mode. In: r0 = 0 for entering it, or 4 for one frame of it.
 run_mode:
@@ -278,6 +318,7 @@ check_time:
         .include "galaxy/minds.asm"
         .include "galaxy/warp.asm"
         .include "galaxy/loot.asm"
+        .include "galaxy/missions.asm"
         .bank 2
         .include "galaxy/hud.asm"
         .include "galaxy/map.asm"
@@ -290,5 +331,11 @@ check_time:
         .include "galaxy/market.asm"
         .include "galaxy/workshop.asm"
         .include "galaxy/shipyard.asm"
+        .bank 5
+        .include "galaxy/speech.asm"
+        .include "galaxy/jobs.asm"
+        .include "galaxy/bar.asm"
+        .include "galaxy/hail.asm"
+        .include "galaxy/quests.yaml"
         .bank 0
         .include "galaxy/art.asm"

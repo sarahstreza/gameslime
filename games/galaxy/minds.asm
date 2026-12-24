@@ -32,12 +32,15 @@ think:
         cmp  r0, #JOB_TRADE
         jeq  @trade
 
-        ld   r0, [w2+SHIP_ARMOR]      ; a patrol that is nearly beaten runs
+        ld   r0, [w2+SHIP_ROLE]       ; a patrol that is nearly beaten runs, but not one with a grudge
+        test r0, r0
+        jne  @fight
+        ld   r0, [w2+SHIP_ARMOR]
         ld   r1, [w2+SHIP_STATS + STAT_ARMOR]
         shr  r1, #2
         cmp  r0, r1
         jltu @run
-        ldw  w0, [w2+SHIP_TARGET]
+@fight: ldw  w0, [w2+SHIP_TARGET]
         cmpw w0, #0
         jne  attack
         ld   r0, [w2+SHIP_CLOCK]
@@ -49,6 +52,9 @@ think:
 @trade: ldw  w0, [w2+SHIP_TARGET]     ; a trader's target is whoever has shot at it
         cmpw w0, #0
         jeq  fly_to_goal
+        ld   r0, [w2+SHIP_ROLE]       ; an escorted ship keeps to its course
+        test r0, r0
+        jne  fly_to_goal
 @run:   mov  r0, #JOB_LEAVE
         st   [w2+SHIP_JOB], r0
         movw w0, #0
@@ -66,6 +72,8 @@ think_leave:
         mov  r1, #4
         mov  r2, #60
         call burst
+        mov  r0, #1
+        call ship_gone
         call forget_ship
         mov  r0, #0
         st   [w2+SHIP_HULL], r0
@@ -104,6 +112,8 @@ fly_to_goal:
         jgtu @on
         popw w1                       ; it lands
         popw w0
+        mov  r0, #1
+        call ship_gone
         call forget_ship
         mov  r0, #0
         st   [w2+SHIP_HULL], r0
@@ -297,6 +307,18 @@ is_enemy:
         jeq  @player
         cmpw w2, #ships
         jeq  @by_player
+        ldw  w0, [escort_ship]
+        cmpw w0, w3
+        ld   r0, [w2+SHIP_ROLE]
+        jne  @grudge
+        cmp  r0, #ROLE_RAIDER
+        jeq  @yes
+@grudge:                              ; the wanted and hunters care only about the player, and nobody
+        call is_private               ; else takes that on
+        jeq  @no
+        ld   r0, [w3+SHIP_ROLE]
+        call is_private
+        jeq  @no
         ld   r0, [w2+SHIP_SIDE]
         ext  w0, r0
         addw w0, #enemies
@@ -305,6 +327,11 @@ is_enemy:
         shr  r0, r1
         and  r0, #1
         ret
+@yes:   test r0, r0                   ; not 0
+        ret
+@no:    mov  r0, #0
+        test r0, r0
+        ret
 @player:
         ld   r0, [w2+SHIP_HOSTILE]
         test r0, r0
@@ -312,6 +339,19 @@ is_enemy:
 @by_player:
         ld   r0, [w3+SHIP_HOSTILE]
         test r0, r0
+        ret
+
+; In: r0 = role. Out: Z=1 if such a ship is only between the player and a client.
+is_private:
+        cmp  r0, #ROLE_HUNTER
+        jeq  @done
+        test r0, r0
+        jeq  @other
+        cmp  r0, #ROLE_ESCORTED
+        jgeu @other
+        cmp  r0, r0
+@done:  ret
+@other: cmp  r0, #ROLE_HUNTER         ; it is not, so Z=0
         ret
 
 ; Whom each side attacks on sight, with a bit for each side. The player is decided by SHIP_HOSTILE.
@@ -335,6 +375,10 @@ fill_system:
         movw w0, #300
         stw  [traffic_timer], w0
         mov  r6, #4
+        ldw  w0, [escort_ship]
+        cmpw w0, #0
+        jeq  @next
+        mov  r6, #2                   ; a job has enough trouble of its own
 @next:  call new_traffic
         cmpw w0, #0
         jeq  @done
@@ -369,6 +413,9 @@ run_traffic:
         shlw w0, #1
         addw w0, #300                 ; 5 to 13 seconds
         stw  [traffic_timer], w0
+        ldw  w0, [escort_ship]
+        cmpw w0, #0
+        jne  @done
         call count_ships
         cmp  r0, #MOST_TRAFFIC
         jgeu @done
@@ -457,8 +504,11 @@ new_traffic:
         ld   r0, [RANDOM]
         st   [w2+SHIP_CLOCK], r0
         call pick_goal
-        cmp  r6, #SIDE_SKIMMER
+        cmp  r7, #JOB_PATROL
         jne  @done
+        mov  r0, r6
+        call hates_player
+        jgts @done
         mov  r0, #1
         st   [w2+SHIP_HOSTILE], r0
 @done:  movw w0, w2

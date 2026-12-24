@@ -280,10 +280,17 @@ print_middle:
         ret
 
         .var wrap_right, 1            ; print_wrapped stays left of this column
+        .var wrap_lines, 1
 
 ; Print a text on as many lines as it needs, from the cursor to `wrap_right`.
 ; Later lines start below the first letter. In: w0 = text.
 print_wrapped:
+        mov  r2, #255
+; Continue into print_page.
+
+; The same, but on so many lines at most. In: w0 = text, r2 = lines. Out: w0 = what is left of it.
+print_page:
+        st   [wrap_lines], r2
         pushw w2
         pushw w3
         movw w2, w0
@@ -302,6 +309,10 @@ print_wrapped:
         ld   r1, [wrap_right]
         cmp  r0, r1
         jleu @letter
+        ld   r0, [wrap_lines]
+        sub  r0, #1
+        jeq  @done
+        st   [wrap_lines], r0
         addw w3, #TEXT_WIDTH * LINE_HEIGHT
         stw  [cursor], w3
 @letter:
@@ -315,7 +326,8 @@ print_wrapped:
         jmp  @letter
 @space: call print_char
         jmp  @word
-@done:  popw w3
+@done:  movw w0, w2
+        popw w3
         popw w2
         ret
 
@@ -449,6 +461,9 @@ MESSAGE_SIZE  = 60
 MESSAGE_FRAMES = 150
         .var message, MESSAGE_SIZE
         .var message_end, 2           ; where more text goes
+        .var message_limit, 2         ; and the last byte it may use
+        .var message_top, 1           ; the row it starts on
+MESSAGE_ROW   = 102                   ; for one of two lines
         .var message_timer, 1
         .var message_changed, 1
 
@@ -469,9 +484,19 @@ clear_message:
         st   [message_timer], r0
         ret
 
+; Start the message one line higher, for a text that may take three. After start_message.
+raise_message:
+        mov  r0, #MESSAGE_ROW - LINE_HEIGHT
+        st   [message_top], r0
+        ret
+
 start_message:
         movw w0, #message
         stw  [message_end], w0
+        movw w0, #message + MESSAGE_SIZE - 1
+        stw  [message_limit], w0
+        mov  r0, #MESSAGE_ROW
+        st   [message_top], r0
         mov  r0, #0
         st   [message], r0
         mov  r0, #MESSAGE_FRAMES
@@ -489,7 +514,8 @@ add_message:
         st   [w1], r0
         test r0, r0
         jeq  @done
-        cmpw w1, #message + MESSAGE_SIZE - 1
+        ldw  w0, [message_limit]
+        cmpw w1, w0
         jeq  @full
         addw w1, #1
         addw w2, #1

@@ -160,7 +160,7 @@ NEWS_SWING    = 110                   ; how far news moves a price, in 256ths
         sub  r0, r1
         st   [w2], r0
         addw w2, #1
-        cmpw w2, #pilot + PILOT_SIZE
+        cmpw w2, #pilot + PILOT_MARKET + MARKET_SIZE
         jne  @next
 
         ld   r0, [pilot + PILOT_NEWS_DAYS]
@@ -267,8 +267,22 @@ NEWS_SWING    = 110                   ; how far news moves a price, in 256ths
         say  "No parts", 66, 16, ink=INK_GRAY
 @total: at   6, 100, INK_GRAY
         call print_hold
-        popw w2
+        call job_tons
+        test r0, r0
+        jeq  @done
+        push r0
+        at   6, 109
+        movw w0, #@jobs
+        call print
+        pop  r0
+        ext  w0, r0
+        call print_number
+        movw w0, #@tons
+        call print
+@done:  popw w2
         retf
+@jobs:  .byte "For jobs: ", 0
+@tons:  .byte " tons", 0
 @space: .byte " ", 0
 
 hold_row:                             ; In: r0 = line. Out: r2 = its row of pixels

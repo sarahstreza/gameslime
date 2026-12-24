@@ -107,7 +107,7 @@ draw_target:
         jeq  @gauges
 @new:   stw  [shown_target], w2
         st   [shown_hostile], r6
-        box  72, 0, 56, 16, 0
+        box  50, 0, 78, 16, 0
         cmpw w2, #0
         jeq  @done
         mov  r0, #INK_WHITE
@@ -115,9 +115,15 @@ draw_target:
         jeq  @ink
         mov  r0, #INK_RED
 @ink:   st   [ink], r0
-        ld   r0, [w2+SHIP_HULL]
+        ld   r0, [w2+SHIP_ROLE]
+        sub  r0, #ROLE_WANTED
+        cmp  r0, #JOBS_MOST
+        jgeu @hull
+        callf job_ship_name
+        jmp  @name
+@hull:  ld   r0, [w2+SHIP_HULL]
         call hull_name
-        movw w3, w0
+@name:  movw w3, w0
         call text_width
         mov  r1, r0
         mov  r0, #127
@@ -160,8 +166,12 @@ draw_message:
         jeq  @done
         mov  r0, #0
         st   [message_changed], r0
-        box  0, 101, 99, 17, 0
-        at   2, 102, INK_WHITE
+        box  0, 93, 99, 25, 0
+        ld   r2, [message_top]
+        mov  r0, #2
+        call set_cursor
+        mov  r0, #INK_WHITE
+        st   [ink], r0
         mov  r0, #98
         st   [wrap_right], r0
         movw w0, #message
@@ -215,6 +225,10 @@ print_jumps:
         jmp  print
 @one:   .byte " jump", 0
 @more:  .byte " jumps", 0
+
+.far print_jump_count:                ; the same for other banks
+        call print_jumps
+        retf
 
 ; ---- Marks, made of sprites
 
@@ -288,6 +302,10 @@ ship_color:
         ld   r1, [w2+SHIP_HOSTILE]
         test r1, r1
         jne  @set
+        ldw  w0, [escort_ship]        ; a friend
+        cmpw w0, w2
+        mov  r0, #MARK_LIME
+        jeq  @set
         mov  r0, #MARK_WHITE
 @set:   st   [mark_color], r0
         ret
@@ -424,6 +442,14 @@ draw_pointers:
         st   [w3+SPRITE_ATTR], r0
 @course:
         movw w3, #sprites + course_pointer * 8
+        ldw  w2, [escort_ship]        ; or toward the ship to keep safe
+        cmpw w2, #0
+        jeq  @place
+        call ship_color
+        ldw  w0, [w2+SHIP_SCREEN_X]
+        ldw  w1, [w2+SHIP_SCREEN_Y]
+        jmp  point_at
+@place:
         ld   r0, [course]
         cmp  r0, #COURSE_PLACE
         jne  @no_course

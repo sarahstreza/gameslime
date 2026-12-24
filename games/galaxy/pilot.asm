@@ -14,15 +14,37 @@ PILOT_ARMOR   = 15
 PILOT_KILLS   = 16                    ; 16 bits
 PILOT_SEEN    = 18                    ; a bit for each system visited
 PILOT_CARGO   = 20                    ; tons of each good
-PILOT_PARTS   = 26                    ; how many of each part
+PILOT_OLD_PARTS = 26                  ; 9 parts, in versions before 3
 PILOT_NEWS_DAYS = 35                  ; for how many more days there is news, or 0
 PILOT_NEWS_SYSTEM = 36
 PILOT_NEWS_GOOD = 37
 PILOT_NEWS_UP = 38                    ; 1 if the good is dear, 0 if it is cheap
 PILOT_MARKET  = 40                    ; for each system, how far each good is from its usual price
-PILOT_SIZE    = PILOT_MARKET + SYSTEMS * GOODS
-SAVE_VERSION  = 2
-OLD_SIZE      = 20                    ; version 1 ended before the cargo
+MARKET_SIZE   = SYSTEMS * GOODS
+PILOT_PARTS   = PILOT_MARKET + MARKET_SIZE ; how many of each part, with room for 16 parts
+PILOT_STANDING = PILOT_PARTS + 16     ; what each side thinks, with room for 6 sides
+PILOT_JOBS    = PILOT_STANDING + 6    ; the jobs they have taken
+PILOT_FINISHED = PILOT_JOBS + JOBS_MOST * HELD_SIZE ; the key of every job ever done, then zeros
+FINISHED_MOST = 128
+PILOT_SIZE    = PILOT_FINISHED + FINISHED_MOST * 2
+SAVE_VERSION  = 3
+SIZE_1        = 20                    ; version 1 ended before the cargo
+SIZE_2        = PILOT_PARTS           ; and version 2 before this
+
+; A job that the pilot has taken. What the quest file says about it is found by its key.
+HELD_KEY      = 0                     ; 16 bits
+HELD_STATE    = 2
+HELD_PLACE    = 3                     ; where it goes, or where an escort starts
+HELD_PAY      = 4                     ; 16 bits
+HELD_TONS     = 6                     ; in the hold now
+HELD_KIND     = 7
+HELD_SIZE     = 8
+JOBS_MOST     = 3
+
+STATE_NONE    = 0
+STATE_GOING   = 1
+STATE_DONE    = 2                     ; the client has yet to hear of it, at the next landing
+STATE_FAILED  = 3
 FUEL_PER_JUMP = 32
 FIRST_CREDITS = 1000
 
@@ -33,8 +55,9 @@ OWN_FUEL      = STATS                 ; a full tank, in 1/32 jumps
 OWN_CARGO     = STATS + 1             ; tons
 OWN_SPACE     = STATS + 2             ; left for parts
 OWN_SCANNER   = STATS + 3             ; 1 if it has one
-OWN_NOTHING   = STATS + 4             ; for parts that change only one thing
-OWN_SIZE      = STATS + 5
+OWN_HIDDEN    = STATS + 4             ; tons that customs may miss
+OWN_NOTHING   = STATS + 5             ; for parts that change only one thing
+OWN_SIZE      = STATS + 6
         .var own, OWN_SIZE
 
 ; Start a new pilot in work RAM. In: r0 = 1 for one life.
@@ -59,8 +82,12 @@ new_pilot:
         sar  r0, #2
         st   [w1], r0
         addw w1, #1
-        cmpw w1, #pilot + PILOT_SIZE
+        cmpw w1, #pilot + PILOT_MARKET + MARKET_SIZE
         jne  @price
+        mov  r0, #SKIMMERS_START
+        st   [pilot + PILOT_STANDING + SIDE_SKIMMER], r0
+        mov  r0, #0
+        st   [seats_filled], r0
         call work_out_ship
         jmp  refill
 SAVE_MARK     = $5347
@@ -71,6 +98,8 @@ save_pilot:
 
 ; Load the saved pilot. Out: Z=1 if there is one.
 load_pilot:
+        mov  r0, #0
+        st   [seats_filled], r0
         save_read from=save(0), count=PILOT_SIZE, to=ram(pilot)
         ldw  w0, [pilot + PILOT_MARK]
         cmpw w0, #SAVE_MARK
@@ -78,15 +107,32 @@ load_pilot:
         ld   r0, [pilot + PILOT_VERSION]
         cmp  r0, #SAVE_VERSION
         jeq  @ready
+        cmp  r0, #2
+        jeq  @second
         cmp  r0, #1
         jne  @done
-        fill_bytes 0, PILOT_SIZE - OLD_SIZE, to=ram(pilot + OLD_SIZE) ; from before there was trade
-        mov  r0, #SAVE_VERSION
-        st   [pilot + PILOT_VERSION], r0
-        call work_out_ship
+        fill_bytes 0, SIZE_2 - SIZE_1, to=ram(pilot + SIZE_1) ; from before there was trade
+        call @second
         ld   r0, [own + STAT_ARMOR]
         st   [pilot + PILOT_ARMOR], r0
-@ready: call work_out_ship
+        cmp  r0, r0
+        ret
+@second:                              ; from before there were jobs
+        fill_bytes 0, PILOT_SIZE - SIZE_2, to=ram(pilot + SIZE_2)
+        movw w0, #pilot + PILOT_OLD_PARTS
+        movw w1, #pilot + PILOT_PARTS
+@part:  ld   r4, [w0]
+        st   [w1], r4
+        addw w0, #1
+        addw w1, #1
+        cmpw w0, #pilot + PILOT_OLD_PARTS + 9
+        jne  @part
+        mov  r0, #SKIMMERS_START
+        st   [pilot + PILOT_STANDING + SIDE_SKIMMER], r0
+        mov  r0, #SAVE_VERSION
+        st   [pilot + PILOT_VERSION], r0
+@ready: callf forget_lost_jobs
+        call work_out_ship
         cmp  r0, r0                   ; Z=1
 @done:  ret
 
@@ -187,6 +233,7 @@ work_out_ship:
         st   [own + OWN_SPACE], r0
         mov  r0, #0
         st   [own + OWN_SCANNER], r0
+        st   [own + OWN_HIDDEN], r0
 
         movw w2, #parts
         movw w3, #pilot + PILOT_PARTS
@@ -233,15 +280,24 @@ refill:
         st   [pilot + PILOT_ARMOR], r0
         ret
 
-; Out: r0 = tons in the hold.
+; Out: r0 = tons in the hold, with what jobs have put there.
 cargo_total:
+        call job_tons
         movw w1, #pilot + PILOT_CARGO
         push r4
-        mov  r0, #0
 @next:  ld   r4, [w1]
         add  r0, r4
         addw w1, #1
         cmpw w1, #pilot + PILOT_CARGO + GOODS
         jne  @next
         pop  r4
+        ret
+
+; Out: r0 = tons in the hold that belong to jobs.
+job_tons:
+        ld   r0, [pilot + PILOT_JOBS + HELD_TONS]
+        ld   r1, [pilot + PILOT_JOBS + HELD_SIZE + HELD_TONS]
+        add  r0, r1
+        ld   r1, [pilot + PILOT_JOBS + HELD_SIZE * 2 + HELD_TONS]
+        add  r0, r1
         ret

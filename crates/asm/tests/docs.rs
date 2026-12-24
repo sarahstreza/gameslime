@@ -53,6 +53,28 @@ fn every_example_assembles() {
     assert!(count >= 23, "only {count} examples were found");
 }
 
+/// The examples of quest files are parts of one file, which needs these names from its game.
+#[test]
+fn the_quest_examples_make_a_quest_file() {
+    let file: String =
+        blocks(include_str!("../../../docs/QUESTS.md"), "yaml").into_iter().map(|(_, text)| text).collect();
+    let mut source = String::from(".title \"Test\"\n.id \"test\"\n.reset start\nFACE_MARMALADE = 0\n");
+    let places = ["PECTIN", "BRINE", "SALT_EXCHANGE", "CURD_STATION", "WEEP", "TERRINE", "SLACK"];
+    for (prefix, names) in [
+        ("PLACE", &places[..]),
+        ("HULL", &["TUREEN", "LADLE"]),
+        ("SIDE", &["CIVIL", "ACCORD", "UNSET", "BLOOM", "SKIMMER"]),
+    ] {
+        for (i, name) in names.iter().enumerate() {
+            source += &format!("{prefix}_{name} = {i}\n");
+        }
+    }
+    source += "start: jmp start\n.include \"quests.yaml\"\n";
+    if let Err(errors) = build_with(&source, &[("quests.yaml", file.into_bytes())]) {
+        panic!("{}", errors.join("\n"));
+    }
+}
+
 #[test]
 fn the_copy_example_shows_its_real_record() {
     let (_, example) = blocks(DOCS[2].1, "asm").into_iter().find(|(_, text)| text.contains("; record:")).unwrap();

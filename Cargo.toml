@@ -18,6 +18,10 @@ all = { level = "warn", priority = -1 }
 [profile.dev]
 opt-level = 1
 
+# Tests spend nearly all their time running the console.
+[profile.dev.package.slime-core]
+opt-level = 3
+
 # Speed matters more than build time: a phone has 16.7 ms for each frame.
 [profile.release]
 codegen-units = 1

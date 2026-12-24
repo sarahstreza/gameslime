@@ -3,6 +3,7 @@
 use crate::args;
 use crate::error::{Error, Location, Problem, Result, closest, problem};
 use crate::lexer::{Token, lex};
+use crate::quests;
 use crate::reserved;
 use std::collections::{HashMap, HashSet};
 
@@ -36,6 +37,8 @@ pub struct Source {
     pub errors: Vec<(usize, Error)>,
     /// Where each macro is defined.
     pub macros: HashMap<String, Location>,
+    /// A quest file has mistakes, so the names it defines are missing.
+    pub quests_missing: bool,
 }
 
 struct Expander<'a> {
@@ -46,6 +49,7 @@ struct Expander<'a> {
     files: HashSet<String>,
     /// Macros used so far, to tell their local labels apart.
     uses: usize,
+    quests_missing: bool,
 }
 
 pub fn expand(path: &str, read: Read) -> Source {
@@ -56,12 +60,13 @@ pub fn expand(path: &str, read: Read) -> Source {
         macros: HashMap::new(),
         files: HashSet::new(),
         uses: 0,
+        quests_missing: false,
     };
     if let Err(problem) = expander.file(path) {
         expander.error(&Location { file: path.into(), line: 1 }, None, problem);
     }
     let macros = expander.macros.into_iter().map(|(name, m)| (name, m.at)).collect();
-    Source { lines: expander.lines, errors: expander.errors, macros }
+    Source { lines: expander.lines, errors: expander.errors, macros, quests_missing: expander.quests_missing }
 }
 
 /// A path written in `file`, seen from where the assembler runs.
@@ -113,6 +118,10 @@ impl Expander<'_> {
         let Ok(text) = String::from_utf8(bytes) else {
             return problem(format!("`{path}` is not UTF-8 text"), "save it as UTF-8");
         };
+        if path.ends_with(".yaml") {
+            self.quests(path, &text);
+            return Ok(());
+        }
         let mut open: Option<(String, Macro)> = None;
         for (i, line) in text.lines().enumerate() {
             let at = Location { file: path.into(), line: i + 1 };
@@ -156,6 +165,23 @@ impl Expander<'_> {
                 Ok(())
             }
             None => Ok(()),
+        }
+    }
+
+    /// Add the lines that a quest file stands for.
+    fn quests(&mut self, path: &str, text: &str) {
+        let at = |line| Location { file: path.into(), line };
+        match quests::translate(text) {
+            Ok(lines) => {
+                for (line, text) in lines {
+                    let tokens = lex(&text).expect("the lines of a quest file are well formed");
+                    self.line(at(line), None, tokens, &[]);
+                }
+            }
+            Err(errors) => {
+                self.quests_missing = true;
+                errors.into_iter().for_each(|(line, problem)| self.error(&at(line), None, problem));
+            }
         }
     }
 

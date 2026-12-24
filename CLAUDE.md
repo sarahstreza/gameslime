@@ -6,7 +6,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 
 ## Where the truth is
 
-- `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler.
+- `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in `crates/core/src/isa.rs` drives the CPU and the tables in `docs/ISA.md`. After changing it, run `cargo run -p slime-docgen`.
 
@@ -40,5 +40,5 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/web` | The core as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in `docs/ISA.md` |
 | `crates/hashes` | Fixed cartridges for comparing builds |
-| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs` |
+| `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, and Galaxy of Slime, in `galaxy`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml` |
 | `web` | The page. `scripts/build-web.sh` puts it and the WASM in `target/site`, which GitHub Pages serves |

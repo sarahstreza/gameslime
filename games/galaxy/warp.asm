@@ -25,7 +25,10 @@ start_warp:
         movw w0, #no_course_text
         jmp  refuse
 
-@jump:  ld   r0, [pilot + PILOT_FUEL]
+@jump:  ldw  w0, [escort_ship]
+        cmpw w0, #0
+        jne  wait_for_escort
+        ld   r0, [pilot + PILOT_FUEL]
         cmp  r0, #FUEL_PER_JUMP
         jgeu @fuel
         movw w0, #no_fuel_text
@@ -235,6 +238,10 @@ arrive_in_system:
         ld   r0, [ships + SHIP_STATS + STAT_SPEED]
         call set_glide
         call reset_camera
+        mov  r0, #0
+        st   [leaving_port], r0
+        call place_missions
+        call place_hunters
         call fill_system
         call start_message
         ld   r0, [pilot + PILOT_SYSTEM]
@@ -267,7 +274,7 @@ land_or_choose:
 @next:  mov  r0, r4
         call place_gap
         cmpw w0, #LAND_ROOM
-        jltu @over
+        jltu land_here
         add  r4, #1
         ld   r0, [system + SYSTEM_PLACES]
         cmp  r4, r0
@@ -295,8 +302,12 @@ land_or_choose:
         popw w2
         mov  r0, #SOUND_PICK
         jmp  play_sound
+course_text: .byte "Course: ", 0
 
-@over:  ldw  w0, [ships + BODY_VX]
+; The rest of land_or_choose, over a place: land there if the player may. In: r4 = which place here,
+; and the caller's w2 is on the stack.
+land_here:
+        ldw  w0, [ships + BODY_VX]
         ldw  w1, [ships + BODY_VY]
         call distance
         cmpw w0, #LAND_SPEED
@@ -308,7 +319,26 @@ land_or_choose:
         add  r0, r4
         st   [pilot + PILOT_PLACE], r0
         popw w2
-        mov  r0, #0
+        ldw  w0, [escort_ship]
+        cmpw w0, #0
+        jne  wait_for_escort
+        ld   r0, [system + SYSTEM_SIDE]
+        call hates_player
+        jgts land
+        callf hail_port
+        ret
+
+; Someone still needs the player here.
+wait_for_escort:
+        mov  r0, #RADIO_ESCORT_WAIT
+        callf say_radio
+        ret
+
+.far land_now:                        ; for whoever has just paid to be let in
+        call land
+        retf
+
+land:   mov  r0, #0
         call set_engine
         mov  r0, #SOUND_LAND
         call play_sound
@@ -326,5 +356,4 @@ land_or_choose:
         call save_pilot
         mov  r0, #MODE_LANDED
         jmp  set_mode
-course_text: .byte "Course: ", 0
 slow_text:   .byte "Too fast to land. Brake with ", KEY_REVERSE, " then ", KEY_THRUST, 0

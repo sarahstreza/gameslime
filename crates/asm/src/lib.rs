@@ -2,7 +2,8 @@
 //!
 //! Work happens in this order, one module each:
 //!
-//! 1. `lexer` splits lines into tokens, and `source` expands includes and macros.
+//! 1. `lexer` splits lines into tokens, and `source` expands includes and macros. `quests` turns
+//!    quest files into source lines, from the tree that `yaml` reads.
 //! 2. `program` collects names, code, data, variables and assets.
 //! 3. `output` gives everything an address and writes the cartridge.
 //!
@@ -21,8 +22,10 @@ mod map;
 pub mod names;
 mod output;
 mod program;
+mod quests;
 mod reserved;
 mod source;
+mod yaml;
 
 pub use error::{Error, Location};
 pub use map::Map;
@@ -40,7 +43,12 @@ pub struct Output {
 
 /// Assemble the program that starts in the file `path`, using `read` for every file.
 pub fn assemble(path: &str, read: Read) -> Result<Output, Vec<Error>> {
-    let mut program = Program::collect(source::expand(path, read), read);
+    let source = source::expand(path, read);
+    if source.quests_missing {
+        // Every use of its names would be an error too, and hide the ones that matter.
+        return Err(source.errors.into_iter().map(|(_, error)| error).collect());
+    }
+    let mut program = Program::collect(source, read);
     program.lay_out();
     let (rom, map) = program.write();
     let mut errors = program.errors.into_inner();
