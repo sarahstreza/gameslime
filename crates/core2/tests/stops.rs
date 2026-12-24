@@ -185,7 +185,7 @@ fn hardware_registers() {
     for address in [0xFF_0000, 0xFF_0004, 0xFF_0008] {
         STORE.into_iter().for_each(|codes| word(codes, false, address, Stop::ReadOnly(address)));
     }
-    for address in [0xFF_000E, 0xFF_FFFC] {
+    for address in [0xFF_0014, 0xFF_FFFC] {
         LOAD.into_iter().for_each(|codes| word(codes, true, address, Stop::Unmapped(address)));
         STORE.into_iter().for_each(|codes| word(codes, false, address, Stop::Unmapped(address)));
     }

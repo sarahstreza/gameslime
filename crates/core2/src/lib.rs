@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod alu;
 pub mod cart;
+mod copier;
 mod cpu;
 pub mod float;
 pub mod isa;
@@ -19,8 +20,11 @@ pub mod machine;
 pub mod memory;
 mod random;
 pub mod stop;
+pub mod video;
 
 pub use cart::{Cart, CartError};
+pub use copier::CopyError;
 pub use machine::Machine;
 pub use memory::SAVE_SIZE;
 pub use stop::{Report, Stop};
+pub use video::VideoError;

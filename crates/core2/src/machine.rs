@@ -5,6 +5,7 @@ use crate::cart::Cart;
 use crate::memory::{RAM, RAM_END, SAVE_SIZE, TABLES, TABLES_END, VIDEO, VIDEO_END};
 use crate::random::Random;
 use crate::stop::{Report, Stop};
+use crate::video::{HEIGHT, Video};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
@@ -13,7 +14,7 @@ pub const CYCLES_PER_LINE: u64 = 1280;
 pub const LINES_PER_FRAME: u64 = 320;
 pub const CYCLES_PER_FRAME: u64 = CYCLES_PER_LINE * LINES_PER_FRAME;
 /// The first line of vertical blank.
-pub const VBLANK_LINE: u16 = 240;
+pub const VBLANK_LINE: u16 = HEIGHT as u16;
 
 pub(crate) const INT_VBLANK: u16 = 1;
 pub(crate) const INT_LINE: u16 = 2;
@@ -48,6 +49,9 @@ pub struct Machine {
     pub(crate) tables: Vec<u8>,
     pub(crate) save: Vec<u8>,
     pub(crate) save_changed: bool,
+    pub(crate) video_unit: Video,
+    /// Cycles that the current instruction takes on top of its own, for a copy.
+    pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
     pub(crate) cycles: u64,
     pub(crate) int_enable: u16,
@@ -76,6 +80,8 @@ impl Machine {
             tables: vec![0; (TABLES_END - TABLES) as usize],
             save: vec![0; SAVE_SIZE],
             save_changed: false,
+            video_unit: Video::new(),
+            halt: 0,
             cycles: 0,
             int_enable: 0,
             line_target: 0,
@@ -110,7 +116,7 @@ impl Machine {
     }
 
     /// One step of a machine that has not stopped. If an instruction fails, it has changed
-    /// nothing.
+    /// nothing. If a line cannot be drawn, time has reached that line.
     #[inline]
     fn try_step(&mut self) -> Result<(), Stop> {
         // Every check comes before any change, apart from these two. Saving all
@@ -125,8 +131,8 @@ impl Machine {
         };
         match result {
             Ok(cycles) => {
-                self.advance(cycles);
-                Ok(())
+                let halt = core::mem::take(&mut self.halt);
+                self.advance(cycles + halt)
             }
             Err(reason) => {
                 (self.cpu.pc, self.cpu.sp) = (pc, sp);
@@ -187,22 +193,27 @@ impl Machine {
     }
 
     #[inline]
-    fn advance(&mut self, cycles: u64) {
-        let line_end = self.cycles - self.cycles % CYCLES_PER_LINE + CYCLES_PER_LINE;
-        self.cycles += cycles;
-        // The longest instruction is far shorter than a line.
-        if self.cycles >= line_end {
-            let past = self.cycles - line_end;
+    fn advance(&mut self, cycles: u64) -> Result<(), Stop> {
+        let end = self.cycles + cycles;
+        let mut line_end = self.cycles - self.cycles % CYCLES_PER_LINE + CYCLES_PER_LINE;
+        // Only a copy can take several lines.
+        while end >= line_end {
             self.cycles = line_end;
-            self.start_line();
-            self.cycles += past;
+            self.start_line()?;
+            line_end += CYCLES_PER_LINE;
         }
+        self.cycles = end;
+        Ok(())
     }
 
     /// What happens on a line's first cycle, before the next instruction.
-    fn start_line(&mut self) {
+    fn start_line(&mut self) -> Result<(), Stop> {
         let line = self.line();
+        if line < VBLANK_LINE {
+            self.draw_line(line.into())?;
+        }
         if line == VBLANK_LINE {
+            self.finish_picture();
             self.pending |= self.int_enable & INT_VBLANK;
             if self.cpu.sleep == Sleep::UntilVblank {
                 self.cpu.sleep = Sleep::Awake;
@@ -211,6 +222,7 @@ impl Machine {
         if line == self.line_target {
             self.pending |= self.int_enable & INT_LINE;
         }
+        Ok(())
     }
 
     fn enter_interrupt(&mut self) -> Result<u64, Stop> {

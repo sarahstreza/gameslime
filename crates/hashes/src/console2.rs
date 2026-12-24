@@ -4,7 +4,7 @@ use crate::{Data, Hash};
 use slime_core2::float::{self, Math};
 use slime_core2::isa::{self, Half, Op, Tail};
 use slime_core2::machine::Sleep;
-use slime_core2::memory::{RAM, RAM_END, SAVE, TABLES};
+use slime_core2::memory::{PALETTES, RAM, RAM_END, SAVE, TABLES, VIDEO};
 use slime_core2::{Cart, Machine};
 
 const START: u32 = 0x80;
@@ -237,6 +237,104 @@ pub fn interrupts() -> u64 {
     for _ in 0..30 {
         m.run_frames(1).expect("this program never stops");
         hash_machine(&mut hash, &m);
+    }
+    hash.0
+}
+
+/// Run one instruction with an address and a pair in `p0`, awake or not.
+fn with_p0(m: &mut Machine, code: [u8; 2], address: u32, value: u32) -> Result<(), slime_core2::Report> {
+    const CODE: u32 = RAM_END - 0x10;
+    for (address, byte) in (CODE..).zip([&code[..], &address.to_le_bytes()].concat()) {
+        m.poke(address, byte);
+    }
+    (m.cpu.r[0], m.cpu.r[1]) = (value as u16, (value >> 16) as u16);
+    (m.cpu.pc, m.cpu.sleep) = (CODE, Sleep::Awake);
+    m.step()
+}
+
+/// 2,000 copies with random records, most of them valid.
+pub fn copies() -> u64 {
+    const RECORD: u32 = RAM + 0x4000;
+    let (mut hash, mut data) = (Hash::new(), Data(14));
+    let mut m = boot(&[], &[], &[]);
+    for address in RAM..RAM + 0x1000 {
+        m.poke(address, data.byte());
+    }
+    let mut finished = 0;
+    for _ in 0..2_000 {
+        let mode = data.word() & 3;
+        let count = data.word() & 0x3E;
+        let mut place = || [RAM, VIDEO, SAVE, TABLES][data.below(4)] + u32::from(data.word() & 0x7FE);
+        let (from, to) = (place(), place());
+        let from = if data.byte() < 8 { from | 1 } else { from };
+        let fields = [mode, data.word() % 16, from as u16, (from >> 16) as u16, to as u16, (to >> 16) as u16];
+        let strides = [count, 0, data.word() & 0x7E, count + (data.word() & 0x1E)];
+        for (address, byte) in (RECORD..).zip(fields.into_iter().chain(strides).flat_map(u16::to_le_bytes)) {
+            m.poke(address, byte);
+        }
+        match with_p0(&mut m, [0x35, 0], 0xFF_0010, RECORD) {
+            Ok(()) => finished += 1,
+            Err(report) => {
+                hash.bytes(report.to_string().bytes());
+                let mut next = boot(&[], &[], &[]);
+                for start in [RAM, VIDEO, SAVE, TABLES] {
+                    (start..start + 0x1000).for_each(|at| next.poke(at, m.peek(at).expect("it is memory")));
+                }
+                m = next;
+            }
+        }
+        hash.bytes(m.cycles().to_le_bytes());
+    }
+    assert!(finished > 1_500, "most copies should finish, but only {finished} did");
+    hash_machine(&mut hash, &m);
+    hash.bytes((VIDEO..VIDEO + 0x1000).filter_map(|address| m.peek(address)));
+    hash.0
+}
+
+/// 40 frames of random layers of every kind, all drawable.
+pub fn pictures() -> u64 {
+    const MAP: u32 = VIDEO + 0x8_0000;
+    let (mut hash, mut data) = (Hash::new(), Data(15));
+    // `vsync`, then `jmp` back to it.
+    let mut m = boot(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
+    for address in (VIDEO..VIDEO + 0x4_0000).chain(PALETTES..PALETTES + 0x2000) {
+        m.poke(address, data.byte());
+    }
+    for entry in (MAP..MAP + 0x1_0000).step_by(4) {
+        let value = data.long() & 0x3FFF_0FFF;
+        (entry..).zip(value.to_le_bytes()).for_each(|(address, byte)| m.poke(address, byte));
+    }
+    for _ in 0..40 {
+        // A line table, which some of the layers use.
+        for at in 0..240 * 4 {
+            let (position, step) = (data.long() & 0x1FF_FFFF, (data.long() & 0x3_FFFF).wrapping_sub(0x2_0000));
+            let value = if at % 4 < 2 { position } else { step };
+            (RAM + at * 4..).zip(value.to_le_bytes()).for_each(|(address, byte)| m.poke(address, byte));
+        }
+        for layer in 0..4 {
+            let start = 0xFF_0100 + layer * 0x40;
+            let kind = 1 + data.word() % 3;
+            let mode = kind | [0, 8, 8, 16][data.below(4)] | data.word() & 0b110_0100;
+            let mut size = || if kind == 1 { 64 << (data.byte() & 1) } else { 1 + data.word() % 256 };
+            let size = [size(), size()];
+            let position = [(); 7].map(|()| data.word());
+            let transform = [(); 3].map(|()| data.word() & 0x3FF);
+            let cuts = [(); 4].map(|()| if data.byte() < 64 { data.word() & 0x7F } else { 0 });
+            let words = [mode, data.word() & 0x0FFF, 0, (VIDEO >> 16) as u16, 0, (MAP >> 16) as u16]
+                .into_iter()
+                .chain(size)
+                .chain(position)
+                .chain(transform)
+                .chain([0, (RAM >> 16) as u16, data.word() % 257])
+                .chain(cuts);
+            for (address, value) in (start..).step_by(2).zip(words) {
+                // stw [address], r0
+                with_p0(&mut m, [0x15, 0], address, value.into()).expect("each value fits its register");
+            }
+        }
+        m.cpu.pc = START;
+        m.run_frames(2).expect("everything can be drawn");
+        hash.bytes(m.picture().iter().copied());
     }
     hash.0
 }

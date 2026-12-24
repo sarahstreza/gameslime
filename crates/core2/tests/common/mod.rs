@@ -2,7 +2,8 @@
 #![allow(dead_code)] // each test file uses a different part
 
 use slime_core2::alu::Flags;
-use slime_core2::{Cart, Machine};
+use slime_core2::machine::Sleep;
+use slime_core2::{Cart, Machine, Report};
 
 /// Where test code starts: the first address after the header.
 pub const START: u32 = 0x80;
@@ -74,4 +75,54 @@ pub fn memory(m: &Machine) -> Vec<u8> {
     let ranges =
         [0x80_0000..0x80_1000, 0x87_F000..0x88_0000, 0x90_0000..0x90_1000, 0xC0_0000..0xC0_8000, 0xD0_0000..0xD0_6000];
     ranges.into_iter().flatten().map(|address| m.peek(address).unwrap()).collect()
+}
+
+/// Where helpers put code that they run.
+const SCRATCH: u32 = 0x87_0000;
+
+/// Run one instruction from work RAM, awake or not.
+pub fn run(m: &mut Machine, code: &[u8]) -> Result<(), Report> {
+    poke(m, SCRATCH, code);
+    m.cpu.pc = SCRATCH;
+    m.cpu.sleep = Sleep::Awake;
+    m.step()
+}
+
+fn with_address(opcode: u8, registers: u8, address: u32) -> Vec<u8> {
+    [&[opcode, registers][..], &address.to_le_bytes()].concat()
+}
+
+/// Write a word as a program would, with `stw [address], r0`.
+pub fn try_set(m: &mut Machine, address: u32, value: u16) -> Result<(), Report> {
+    m.cpu.r[0] = value;
+    run(m, &with_address(0x15, 0x00, address))
+}
+
+pub fn set(m: &mut Machine, address: u32, value: u16) {
+    try_set(m, address, value).unwrap_or_else(|report| panic!("{report}"));
+}
+
+/// Write a pair with `stp [address], p0`.
+pub fn try_set_long(m: &mut Machine, address: u32, value: u32) -> Result<(), Report> {
+    set_p(m, 0, value);
+    run(m, &with_address(0x35, 0x00, address))
+}
+
+pub fn set_long(m: &mut Machine, address: u32, value: u32) {
+    try_set_long(m, address, value).unwrap_or_else(|report| panic!("{report}"));
+}
+
+/// Read a word with `ldw r0, [address]`.
+pub fn get(m: &mut Machine, address: u32) -> u16 {
+    run(m, &with_address(0x12, 0x00, address)).unwrap_or_else(|report| panic!("{report}"));
+    m.cpu.r[0]
+}
+
+/// Do nothing but `vsync` until a whole picture has been drawn from what is there now.
+pub fn draw(m: &mut Machine) -> Result<(), Report> {
+    // `vsync`, then `jmp` back to it.
+    poke(m, SCRATCH, &[&[0x06, 0x00][..], &with_address(0xC0, 0x00, SCRATCH)].concat());
+    m.cpu.pc = SCRATCH;
+    m.cpu.sleep = Sleep::Awake;
+    m.run_frames(2)
 }

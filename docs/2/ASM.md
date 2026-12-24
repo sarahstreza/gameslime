@@ -102,7 +102,21 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 
 | Names | Values |
 |---|---|
-| `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
+| `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` `BACKDROP` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
+| `COPY` | The register that starts a [copy](SPEC.md#copier). Use `stp` |
+| `COPY_MODE` `COPY_ROWS` `COPY_FROM` `COPY_TO` `COPY_COUNT` `COPY_FROM_STRIDE` `COPY_TO_STRIDE` `COPY_RECORD_SIZE` | Offsets in a copy's record, and its size, 20 |
+| `COPY_SKIP_0` `COPY_SKIP_CLEAR` `COPY_FILL` | Values of `COPY_MODE` |
+| `LAYER0` to `LAYER3` | Addresses of the registers of each [layer](SPEC.md#layers) |
+| `LAYER0_MODE` and the like | The address of one register: `LAYER` and a number, then the name in the SPEC |
+| `LAYER_MODE` and the like | The offset of a register in its layer, for code that works on any layer |
+| `LAYER_SIZE` | 64, from one layer's registers to the next |
+| `MODE_TILES` `MODE_INDEXED` `MODE_DIRECT` `MODE_WRAP` `MODE_TRANSFORM` `MODE_LINES` `BLEND_MIX` `BLEND_ADD` `BLEND_SUBTRACT` | The parts of `LAYER_MODE` |
+| `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
+| `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
+| `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
+| `PALETTE_SIZE` | 512, from one palette to the next |
+| `COLOR_SOLID` | $8000, the bit of a color that is not clear |
+| `SCREEN_WIDTH` `SCREEN_HEIGHT` | 320 and 240 |
 | `INT_VBLANK` `INT_LINE` | 1 and 2, the bits of `INT_ENABLE` |
 
 ## Errors
@@ -124,4 +138,4 @@ The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-Assets, the copy macros and quest files arrive with the hardware that uses them. Until then `.asset`, `.art` and including a `.yaml` file are errors.
+Assets and macros for copies are next. Quest files arrive with the first game that needs them. Until then `.asset`, `.art` and including a `.yaml` file are errors.
