@@ -419,3 +419,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 6. **Link port**: in the headless runner first, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
+
+Games to make when the console can run them:
+
+- **A flight sim**, grown from the flight over islands. It needs controllers, and the 3D unit for its land and planes.
