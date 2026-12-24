@@ -3,6 +3,7 @@
 
 use slime_asm::{Map, assemble};
 use slime_core2::input::Pad;
+use slime_core2::memory::SPRITES;
 use slime_core2::{Cart, Machine};
 
 const UP: u16 = 1;
@@ -12,6 +13,7 @@ const START: u16 = 1024;
 
 // The pools of objects, as in `objects.asm`.
 const OBJECT_SIZE: u32 = 48;
+const STARS: u32 = 48;
 const PRIZES: u32 = 4;
 const SHOTS: u32 = 48;
 const FOES: u32 = 24;
@@ -299,4 +301,39 @@ fn a_full_sky_is_ready_in_time() {
     assert_eq!(pilot.get("bombs"), 0);
     assert_eq!(alive(&pilot, pools[3]), 0, "a bomb dissolves the salt");
     pilot.hold(A, [0, 0], 30);
+}
+
+/// Put a grain at each place around the core. Only those within 7 pixels of it break the ship, and the
+/// screen shows the core where it really is.
+#[test]
+fn only_the_core_can_be_hit() {
+    let mut pilot = Pilot::playing(0);
+    // Until the ship has flown in. The first foes are still far away then.
+    pilot.hold(0, [0, 0], 45);
+    let objects = pilot.map.variable("objects").unwrap();
+    let [ship_kind, grain] = [SHIP * OBJECT_SIZE + 16, FIRST_GRAIN * OBJECT_SIZE].map(|at| objects + at);
+    let around = (-12..=12).step_by(3).flat_map(|x| (-12..=12).step_by(3).map(move |y| (x, y)));
+    // On the nose and on a fin.
+    for (x, y) in around.chain([(30, 0), (-10, -16), (-10, 14)]) {
+        for (name, value) in [("safe", 0), ("lives", 3)] {
+            pilot.set(name, value);
+        }
+        pilot.set_word(ship_kind, 1);
+        let core = ["core_x", "core_y"].map(|name| i32::from(pilot.get(name)));
+        let ship = pilot.object(SHIP).unwrap();
+        assert_eq!(core, [ship.x - 7, ship.y + 2]);
+        // The scale and the alpha are 256.
+        for (field, value) in [(2, core[0] + x), (6, core[1] + y), (16, 1), (22, 256), (24, 256), (28, 256)] {
+            pilot.set_word(grain + field, value as u16);
+        }
+        pilot.hold(0, [0, 0], 1);
+        assert_eq!(pilot.object(SHIP).is_none(), x * x + y * y <= 49, "a grain {x}, {y} from the core");
+        // The last sprite is the core, 12 pixels wide.
+        let sprite = SPRITES + (STARS + OBJECTS + 14) * 32;
+        if pilot.object(SHIP).is_some() {
+            pilot.hold(0, [0, 0], 1);
+            assert_eq!([0, 2].map(|at| i32::from(pilot.word(sprite + at)) + 6), core);
+        }
+        pilot.set_word(grain + 16, 0);
+    }
 }

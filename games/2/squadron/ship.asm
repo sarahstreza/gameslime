@@ -7,6 +7,14 @@ FIRE_TIME   = 7                       ; frames between shots
 SHOT_SPEED  = 9.0
 BOMB_DAMAGE = 14
 
+; The core, which is all that can be hit: how far it is from the middle of the ship, and how near the
+; middle of a grain must come to it. They touch on the screen then.
+CORE_X     = -7
+CORE_Y     = 2
+CORE_REACH = 7
+
+        .var core_x, 2                ; where it is on the screen
+        .var core_y, 2
         .var power, 2                 ; 1 to POWER_MOST
         .var reload, 2                ; frames until the next shot
         .var safe, 2                  ; frames without harm
@@ -108,6 +116,7 @@ fly_ship:
         sar  r0, #3
         add  r0, r1
         stw  [p7 + OB_ANGLE], r0
+        call find_core
         call draw_flame
 
         ; Fire while the button is down.
@@ -133,6 +142,20 @@ fly_ship:
         stw  [bombs], r0
         jmp  drop_bomb
 @done:  ret
+
+; The core turns with the ship. The ship only leans a little, so the sine of its angle is the angle.
+find_core:
+        ldw  r0, [p7 + OB_ANGLE]
+        mov  r1, #CORE_X * 6283 / 1000
+        muls p0, r0, r1
+        ldw  r0, [p7 + OB_Y + 2]
+        add  r0, r1
+        add  r0, #CORE_Y
+        stw  [core_y], r0
+        ldw  r0, [p7 + OB_X + 2]
+        add  r0, #CORE_X
+        stw  [core_x], r0
+        ret
 
 ; Where a stick would be for each sum of PAD_UP, PAD_DOWN, PAD_LEFT and PAD_RIGHT.
 cross_places:
@@ -288,25 +311,32 @@ hit_ship:
         ldw  r0, [p7 + OB_KIND]
         test r0, r0
         jeq  @done
-        ldw  r8, [p7 + OB_X + 2]
-        ldw  r9, [p7 + OB_Y + 2]
         ldw  r0, [safe]
         test r0, r0
         jne  @prizes
-        ; Only the jar can break, so a near miss is one.
+        ; A grain touches the core if it is within the circle around it. Look at the square first.
+        ldw  r8, [core_x]
+        ldw  r9, [core_y]
         movp p6, #grains
 @grain: ldw  r0, [p6 + OB_KIND]
         test r0, r0
         jeq  @next
         ldw  r0, [p6 + OB_X + 2]
         sub  r0, r8
-        add  r0, #12
-        cmp  r0, #24
+        mov  r4, r0
+        add  r0, #CORE_REACH
+        cmp  r0, #CORE_REACH * 2
         jgtu @next
         ldw  r0, [p6 + OB_Y + 2]
         sub  r0, r9
-        add  r0, #8
-        cmp  r0, #16
+        mov  r5, r0
+        add  r0, #CORE_REACH
+        cmp  r0, #CORE_REACH * 2
+        jgtu @next
+        muls p0, r4, r4
+        muls p1, r5, r5
+        add  r0, r2
+        cmp  r0, #CORE_REACH * CORE_REACH
         jgtu @next
         mov  r0, #0
         stw  [p6 + OB_KIND], r0
@@ -317,6 +347,9 @@ hit_ship:
         jne  @grain
 
 @prizes:
+        ; The whole ship catches them.
+        ldw  r8, [ship + OB_X + 2]
+        ldw  r9, [ship + OB_Y + 2]
         movp p7, #prizes
 @prize: ldw  r0, [p7 + OB_KIND]
         test r0, r0

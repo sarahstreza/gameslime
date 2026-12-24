@@ -208,6 +208,9 @@ const crank = (c) => {
 /** What the foes shoot. It has to be plain to see over everything. */
 const grain = (c) => c.fill(oval(6, 6, 4.9), "#e01c70").fill(oval(6, 6, 3.5), "#ffa0c8").fill(oval(5.8, 5.8, 2.4), "#ffffff");
 
+/** The slime's core, the only part of the ship that can be hit. Its size is what counts, so it is round. */
+const core = (c) => c.fill(oval(6, 6, 3.9), "#ffb020").fill(oval(6, 6, 2.6), "#fff080").fill(oval(5.6, 5.6, 1.5), "#ffffff");
+
 const bits = (c, i) => {
   [
     () => c.fill(poly([2, 4], [5, 2], [8, 4.4], [5.4, 7.6]), "#ffffff").fill(poly([5, 5], [8, 4.4], [5.4, 7.6]), "#b8a4dc"), // salt
@@ -278,7 +281,7 @@ const ACTORS = {
   ship: actor(56, 34, ship), flame: actor(28, 14, flame, { count: 3, outline: null }), glob: actor(18, 10, glob, { outline: "#0c4c34" }),
   pretzel: actor(36, 36, pretzel), cracker: actor(36, 36, cracker), chip: actor(40, 28, chip), shaker: actor(44, 64, shaker),
   crystal: actor(36, 36, crystal, { count: 3 }), mill: actor(96, 128, mill), crank: actor(112, 24, crank),
-  grain: actor(12, 12, grain, { outline: "#480c3c" }), bits: actor(10, 10, bits, { count: 4, outline: null }),
+  grain: actor(12, 12, grain, { outline: "#480c3c" }), core: actor(12, 12, core), bits: actor(10, 10, bits, { count: 4, outline: null }),
   prize: actor(24, 24, prize, { count: 3 }), signs: actor(12, 12, signs, { count: 3, outline: null }), logo: actor(240, 100, logo),
 };
 
@@ -302,20 +305,52 @@ const land = (() => {
   const around = (draw) => [-LAND, 0, LAND].forEach((x) => c.at(x, 0, 1, () => draw()));
   // Clouds in three bands. The game moves each band at its own speed.
   const random = randomizer(77);
-  const cloud = (x, floor, size) => {
-    const puffs = Array.from({ length: 7 }, (_, i) => {
-      const at = (i - 3) / 3;
-      const r = size * (0.34 + 0.4 * (1 - at * at) + random() * 0.12);
-      return [x + at * size * 1.9, floor - r * 0.55, r];
-    });
-    const top = floor - size * 1.25;
-    const shape = { bounds: [x - size * 3, top - 4, x + size * 3, floor], inside: (px, py) => puffs.some(([cx, cy, r]) => (px - cx) ** 2 + (py - cy) ** 2 < r * r) };
-    around(() => c.fill(shape, (px, py) => {
+  // Each kind is a list of puffs: how far across, how far up, and the radius, for a cloud of size 1. What
+  // is below 0 is cut off, so that clouds are flat below.
+  const some = (count, puff) => Array.from({ length: count }, (_, i) => puff((i / (count - 1)) * 2 - 1, random() * 0.12));
+  const KINDS = {
+    heap: () => some(7, (at, more) => { const r = 0.34 + 0.4 * (1 - at * at) + more; return [at * 1.9, r * 0.55, r]; }),
+    // It leans to one side, where it is as high as the band allows.
+    tower: () => [...some(6, (at, more) => [at * 1.5, 0.2, 0.36 + more]), [0.1, 0.6, 0.46], [0.75, 0.62, 0.48], [0.5, 1, 0.4], [-0.55, 0.42, 0.4], [0.8, 1.12, 0.28]],
+    // Long and low, with a hump at each end.
+    bank: () => [...some(12, (at, more) => [at * 2.7, 0.12, 0.27 + more]), [-1.5, 0.36, 0.42], [-0.95, 0.3, 0.36], [1.3, 0.34, 0.38], [1.75, 0.44, 0.44], [2.2, 0.26, 0.32]],
+    // Small and round, with a scrap that came off.
+    puff: () => [[-0.55, 0.26, 0.34], [0, 0.42, 0.46], [0.5, 0.24, 0.32], [1.25, 0.22, 0.17], [1.48, 0.2, 0.13]],
+    // Thin, and pulled apart by the wind.
+    wisp: () => [[0, 0.14, 1.7, 0.13], [0.7, 0.4, 1.1, 0.1], [-0.5, 0.58, 0.6, 0.07]].flatMap(([x, up, half, thick]) => some(40, (at) => [x + at * half, up + Math.sin(at * 4 + x) * 0.04, thick * (1.1 - at * at) + 0.015])),
+  };
+  const cloud = (x, floor, size, shape) => {
+    const puffs = shape.map(([across, up, r]) => [x + across * size, floor - up * size, r * size]);
+    const top = Math.min(...puffs.map(([, cy, r]) => cy - r));
+    const [left, right] = [Math.min(...puffs.map(([cx, , r]) => cx - r)), Math.max(...puffs.map(([cx, , r]) => cx + r))];
+    const inside = (px, py) => puffs.some(([cx, cy, r]) => (px - cx) ** 2 + (py - cy) ** 2 < r * r);
+    around(() => c.fill({ bounds: [left, top, right, floor], inside }, (px, py) => {
       const lit = Math.max(...puffs.filter(([cx, cy, r]) => (px - cx) ** 2 + (py - cy) ** 2 < r * r).map(([cx, cy, r]) => (-(px - cx) * 0.4 - (py - cy) * 0.9) / r));
       return mix(rgb("#a8a4d8"), rgb("#ffffff"), clamp(0.55 + lit * 0.62 - ((py - top) / (floor - top)) * 0.35));
     }));
   };
-  for (const [floor, size, count, seed] of [[46, 27, 4, 0], [82, 17, 6, 40], [98, 7.5, 11, 20]]) for (let i = 0; i < count; i++) cloud(((i + 0.2 + random() * 0.5) * LAND) / count + seed, floor, size * (0.75 + random() * 0.25));
+  // The kinds in each band, from left to right. Some are mirrored, and none has the same height as the next.
+  for (const [floor, size, lift, kinds] of [
+    [46, 27, 9, "heap wisp tower puff bank"],
+    [82, 17, 7, "tower bank puff heap wisp tower puff bank"],
+    [98, 7.5, 3, "puff bank heap wisp tower bank puff heap wisp bank tower puff heap"],
+  ]) {
+    const shapes = kinds.split(" ").map((kind, i) => {
+      const grown = size * (0.78 + random() * 0.2);
+      const mirror = random() < 0.5 ? -1 : 1;
+      const shape = KINDS[kind]().map(([across, up, r]) => [across * mirror, up, r]);
+      const [from, to] = [Math.min(...shape.map(([across, , r]) => across - r)) * grown, Math.max(...shape.map(([across, , r]) => across + r)) * grown];
+      // Low clouds have room to float higher.
+      const free = { puff: 1, wisp: 1.6, bank: 0.5 }[kind] ?? 0;
+      return { grown, shape, from, to, floor: Math.round(floor - lift * free * (0.5 + random() * 0.5) - (i % 2)) };
+    });
+    const gap = (LAND - shapes.reduce((sum, { from, to }) => sum + to - from, 0)) / shapes.length;
+    let x = random() * LAND;
+    for (const { grown, shape, from, to, floor } of shapes) {
+      cloud((x - from) % LAND, floor, grown, shape);
+      x += to - from + gap * (0.6 + random() * 0.8);
+    }
+  }
   // Two ranges of salt mountains.
   for (const [seed, first, low, high, light, dark] of [[4, 4, 172, 70, "#d4d8f8", "#a0a4dc"], [21, 7, 186, 46, "#ffffff", "#9c98cc"]]) {
     const ridge = waves(seed, first, 5);
