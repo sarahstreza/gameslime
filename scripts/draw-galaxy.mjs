@@ -6,10 +6,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
-import { BARS, WIDTH, barPicture } from "./galaxy-bars.mjs";
+import { BARS, HEIGHT, WIDTH, barPicture } from "./galaxy-bars.mjs";
 import { GLYPHS } from "./galaxy-font.mjs";
 import { chooseColors, fit } from "./galaxy-paint.mjs";
-import { PEOPLE, portrait } from "./galaxy-people.mjs";
+import { keepers, PEOPLE, portrait } from "./galaxy-people.mjs";
 
 const folder = process.argv[2] ?? fileURLToPath(new URL("../games/galaxy", import.meta.url));
 for (const part of ["bars", "people"]) mkdirSync(join(folder, "art", part), { recursive: true });
@@ -673,6 +673,11 @@ const lines = [
   ...words("cloud_map", cloudMap),
   ...words("far_map", starMap(3, 0.13, [1, 2, 3, 4])),
   ...words("near_map", starMap(4, 0.035, [3, 4, 5, 6])),
+  "; The picture of a bar in the top left corner, from tile 512 on.",
+  ...words("bar_map", Array.from({ length: 1024 }, (_, i) => (i % 32 < WIDTH / 8 && i < (HEIGHT / 8) * 32 ? 512 + (i % 32) + (i >> 5) * (WIDTH / 8) : 0))),
+  "; ---- Where the keeper of each bar stands: the middle, then the top", "",
+  "bar_keepers:",
+  ...keepers.map((at, i) => `        .byte ${at.join(", ")} ; ${PLACES[i][0]}`), "",
   "; ---- Pixels from the start of each letter to the next", "",
   `FIRST_GLYPH  = ${FIRST_GLYPH}`,
   "glyph_widths:",

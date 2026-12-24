@@ -1,10 +1,14 @@
 //! Flies `games/galaxy.asm` with a bot. It presses buttons as a player does, and looks up ships
 //! and places by the names of the game's variables, because most of space is off screen.
 
+#[path = "../common/mod.rs"]
 mod common;
+mod content;
+mod jobs;
 
-use common::game_with_map;
+use common::game_with;
 use slime_asm::Map;
+use slime_core::machine::Sleep;
 use slime_core::{Cart, Machine};
 use std::sync::LazyLock;
 
@@ -30,9 +34,18 @@ const LOST: u8 = 5;
 const MARKET: u8 = 6;
 const WORKSHOP: u8 = 7;
 const SHIPYARD: u8 = 8;
+const BAR: u8 = 9;
+const HAIL: u8 = 10;
 
 // Lines of a port's menu.
-const SERVICE: u8 = 2;
+const BAR_LINE: u8 = 1;
+const SERVICE: u8 = 3;
+
+// Where the save has parts, what factions think, jobs, and which jobs have been done.
+const PARTS: u16 = 136;
+const STANDING: usize = 152;
+const JOBS: usize = 158;
+const FINISHED: usize = 182;
 
 const SHIPS: u16 = 10;
 const SHIP_SIZE: u16 = 42;
@@ -61,7 +74,9 @@ const LINKS: [&[u8]; 16] = [
 /// The first place in each system, by the numbers of both.
 const FIRST_PLACES: [u8; 16] = [0, 2, 4, 6, 11, 9, 8, 12, 14, 15, 17, 18, 20, 21, 22, 23];
 
-static GAME: LazyLock<(Cart, Map)> = LazyLock::new(|| game_with_map("galaxy"));
+/// The game with this folder's quests.yaml, so that these tests do not depend on what the real one says.
+static GAME: LazyLock<(Cart, Map)> =
+    LazyLock::new(|| game_with("galaxy", &[("galaxy/quests.yaml", include_bytes!("quests.yaml"))]));
 
 /// A ship, as the game keeps it. Positions are in pixels and speeds in pixels per frame.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -127,9 +142,14 @@ impl Player {
         assert_eq!(self.byte("mode"), FLY);
     }
 
+    /// Play one frame, and stop when the game has finished its work and waits for the next.
     fn frame(&mut self, held: u16) {
         self.machine.set_pad(0, Some(held));
-        if let Err(report) = self.machine.run_frames(1) {
+        let mut result = self.machine.run_frames(1);
+        while result.is_ok() && self.machine.cpu.sleep == Sleep::Awake {
+            result = self.machine.step();
+        }
+        if let Err(report) = result {
             let place = GAME.1.describe(report.cpu.bank, report.cpu.pc);
             panic!("frame {}: {report}\n{place:?}", self.machine.frame());
         }
@@ -238,7 +258,7 @@ impl Player {
 
     /// Visit one of the shops. Their modes are in the order of the menu, but for the dock.
     fn enter(&mut self, shop: u8) {
-        self.choose(if shop == MARKET { 1 } else { shop - 4 });
+        self.choose(if shop == MARKET { 2 } else { shop - 3 });
         assert_eq!(self.byte("mode"), shop);
     }
 
@@ -590,7 +610,7 @@ const BRINE: [u32; 6] = [74, 40, 54, 70, 62, 72];
 fn shopper(credits: u32, hull: u8) -> Player {
     let mut save = pilot_at(0, 1, hull, 0, false);
     save[4..8].copy_from_slice(&credits.to_le_bytes());
-    save[40..].fill(0);
+    save[40..136].fill(0);
     let mut player = Player::new(Some(&save));
     player.tap(A);
     player.wait(5);
@@ -638,7 +658,7 @@ fn a_market_pays_what_it_shows() {
 fn trade_between_neighbors_pays() {
     // Salt from Brine, where the pans are, sells well at Pectin. Gears do too.
     let mut save = pilot_at(1, 2, 1, 4, false);
-    save[40..].fill(0);
+    save[40..136].fill(0);
     let mut player = Player::new(Some(&save));
     player.tap(A);
     player.wait(5);
@@ -712,7 +732,7 @@ fn parts_change_the_ship_and_sell_for_half() {
     assert_eq!(player.credits(), 3_000);
     // That fills the 12 units of space.
     player.tap(RIGHT);
-    assert_eq!((player.credits(), player.pilot(26 + 5)), (3_000, 3));
+    assert_eq!((player.credits(), player.pilot(PARTS + 5)), (3_000, 3));
     player.leave();
 
     player.enter(MARKET);
@@ -756,7 +776,7 @@ fn a_ship_trades_in_with_its_parts() {
     player.tap(A);
     // 18,500, and 3,000 for the Droplet, and 750 for the pod, less 14,000 for the Dumpling.
     assert_eq!((player.pilot(12), player.credits()), (3, 8_250));
-    assert_eq!((player.pilot(15), player.pilot(13), player.pilot(14), player.pilot(31)), (90, 128, 4, 0));
+    assert_eq!((player.pilot(15), player.pilot(13), player.pilot(14), player.pilot(PARTS + 5)), (90, 128, 4, 0));
     player.leave();
     // Fill it with more than a Dart can hold.
     player.enter(MARKET);
@@ -959,7 +979,10 @@ fn mash(seed: u32) {
     let mut state = seed;
     let system = (seed % 16) as u8;
     let hull = 1 + (seed / 3 % 6) as u8;
-    let mut player = Player::new(Some(&pilot_at(system, FIRST_PLACES[usize::from(system)], hull, 16, false)));
+    let place = FIRST_PLACES[usize::from(system)];
+    let mut save = pilot_at(system, place, hull, 16, false);
+    jobs::busy(&mut save, seed, place);
+    let mut player = Player::new(Some(&save));
     player.tap(A);
     player.wait(3);
     player.take_off();

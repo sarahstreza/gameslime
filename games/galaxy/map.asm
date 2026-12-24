@@ -172,6 +172,7 @@ draw_map:
         add  r6, #1
         cmp  r6, #SYSTEMS
         jne  @node
+        call mark_jobs
 
         box  0, 97, 128, 1, COLOR_GAUGE ; and what is known about the one at the cursor
         at   2, 100, INK_WHITE
@@ -203,15 +204,52 @@ draw_map:
         call print_number
         movw w0, #@tank
         call print
-        at   2, 119, INK_GRAY
+        at   2, 119, INK_LIME
+        ld   r0, [map_at]
+        callf job_in_system
+        jeq  @no_job
+        push r0
+        movw w0, #@job
+        call print
+        pop  r0
+        callf print_place_name
+        jmp  @done
+@no_job:
+        mov  r0, #INK_GRAY
+        st   [ink], r0
         movw w0, #@help
         call print
+@done:
         popw w3
         popw w2
         ret
 @here:  .byte "You are here", 0
 @tank:  .byte " in the tank", 0
+@job:   .byte "A job leads to ", 0
 @help:  .byte KEY_OK, " Set course   ", KEY_BACK, " Close", 0
+
+; Put a "!" at every system where a job leads.
+mark_jobs:
+        mov  r6, #0
+        mov  r0, #INK_LIME
+        st   [ink], r0
+@next:  mov  r0, r6
+        callf job_in_system
+        jeq  @other
+        mov  r0, r6
+        call system_row
+        movw w2, w0
+        ld   r0, [w2+SYSTEM_X]
+        add  r0, #4
+        ld   r2, [w2+SYSTEM_Y]
+        sub  r2, #2
+        call set_cursor
+        mov  r0, #'!'
+        call print_char
+@other: add  r6, #1
+        cmp  r6, #SYSTEMS
+        jne  @next
+        ret
 
 ; Out: r0 = jumps from the player to the system at the cursor.
 jumps_to_cursor:

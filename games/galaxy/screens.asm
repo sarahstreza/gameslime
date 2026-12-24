@@ -154,12 +154,14 @@ draw_choice:
         st   [sprites + SPRITE_ATTR], r0
         ret
 
-; ---- Pause: pages for the ship, its hold and the controls
+; ---- Pause: pages for the ship, its hold, jobs, factions and the controls
 
 PAGE_STATUS   = 0
 PAGE_HOLD     = 1
-PAGE_HELP     = 2
-PAGES         = 3
+PAGE_JOBS     = 2
+PAGE_STANDING = 3
+PAGE_HELP     = 4
+PAGES         = 5
         .var page, 1
 
 .far enter_pause:
@@ -170,7 +172,12 @@ PAGES         = 3
         retf
 
 .far run_pause:
-        ld   r0, [menu]
+        ld   r0, [page]
+        cmp  r0, #PAGE_JOBS
+        jne  @turn
+        callf run_jobs
+        jeq  @done
+@turn:  ld   r0, [menu]
         test r0, #MENU_LEFT | MENU_RIGHT
         jeq  @leave
         ld   r1, [page]
@@ -192,11 +199,20 @@ PAGES         = 3
         jeq  @hold
         cmp  r0, #PAGE_HELP
         jeq  @help
+        cmp  r0, #PAGE_JOBS
+        jeq  @jobs
+        cmp  r0, #PAGE_STANDING
+        jeq  @standing
         call draw_status
         retf
 @help:  call draw_help
         retf
 @hold:  callf draw_hold
+        retf
+@jobs:  callf draw_jobs
+        retf
+@standing:
+        callf draw_standing
         retf
 @leave: test r0, #MENU_OK | MENU_BACK | MENU_RESUME
         jeq  @done

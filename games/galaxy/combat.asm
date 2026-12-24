@@ -673,6 +673,13 @@ anger_side:
         mov  r0, #1
         st   [w2+SHIP_HOSTILE], r0
         ld   r0, [w2+SHIP_SIDE]
+        mov  r1, #FIRST_SHOT
+        test r0, r0
+        jne  @blame
+        mov  r0, #SIDE_ACCORD         ; the Accord speaks for those who have nobody
+        mov  r1, #FIRST_SHOT_CIVIL
+@blame: call change_standing
+        ld   r0, [w2+SHIP_SIDE]
         movw w1, #ships + SHIP_SIZE
         pushw w2
 @next:  ld   r4, [w1+SHIP_SIDE]
@@ -725,6 +732,8 @@ destroy_ship:
         call reward_player
 @gone:  cmpw w2, #ships
         jeq  @empty
+        mov  r0, #0
+        call ship_gone
         call drop_jar
 @empty: mov  r0, #0
         st   [w2+SHIP_HULL], r0
@@ -773,6 +782,12 @@ reward_player:
         addw w0, #1
         stw  [pilot + PILOT_KILLS], w0
         call start_message
+        ld   r0, [w2+SHIP_ROLE]
+        sub  r0, #ROLE_WANTED
+        cmp  r0, #JOBS_MOST
+        jltu @wanted
+        ld   r0, [w2+SHIP_SIDE]
+        call judge_kill
         ld   r0, [w2+SHIP_HULL]
         call hull_name
         call add_message
@@ -796,6 +811,17 @@ reward_player:
         call add_message
 @done:  popw w3
         ret
+@wanted:                              ; whoever offered the job settles the rest
+        push r0
+        call raise_message
+        pop  r0
+        callf job_ship_name
+        call add_message
+        movw w0, #paid_text
+        call add_message
+        popw w3
+        ret
+paid_text:      .byte " destroyed. Land anywhere to be paid", 0
 destroyed_text: .byte " destroyed", 0
 bounty_text:    .byte ": bounty ", 0
 credits_text:   .byte " cr", 0
@@ -827,6 +853,9 @@ next_target:
         jeq  @next
         ld   r1, [w2+SHIP_HULL]
         test r1, r1
+        jeq  @next
+        ldw  w1, [escort_ship]        ; not the one to keep safe
+        cmpw w1, w2
         jeq  @next
         stw  [ships + SHIP_TARGET], w2
 @done:  popw w2

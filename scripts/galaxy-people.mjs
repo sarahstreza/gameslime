@@ -347,8 +347,12 @@ export function portrait(name, size) {
   return canvas.pixels();
 }
 
+/** Where each barkeeper stands: the middle and the top, in the order they were drawn. */
+export const keepers = [];
+
 /** A barkeeper, drawn into the picture of their bar. */
 export function keeper(canvas, x, y, size, colors, wear) {
+  keepers.push([x, y - size]);
   canvas.at(x - size / 2, y - size, size / 64, (c) => {
     lidColor = colors[1];
     jelly(c, dome(32, 16, 46), colors, 32, 16, 46);

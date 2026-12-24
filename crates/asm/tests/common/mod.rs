@@ -32,8 +32,16 @@ pub fn game(name: &str) -> Cart {
 
 /// The same, with the map of its labels and variables.
 pub fn game_with_map(name: &str) -> (Cart, Map) {
+    game_with(name, &[])
+}
+
+/// The same, with other files in place of some of its own.
+pub fn game_with(name: &str, others: &[(&str, &[u8])]) -> (Cart, Map) {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games");
-    let read = |path: &str| std::fs::read(path).map_err(|error| error.to_string());
+    let read = |path: &str| match others.iter().find(|(other, _)| path.ends_with(other)) {
+        Some((_, bytes)) => Ok(bytes.to_vec()),
+        None => std::fs::read(path).map_err(|error| error.to_string()),
+    };
     let output = assemble(&format!("{folder}/{name}.asm"), &read)
         .unwrap_or_else(|errors| panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")));
     (Cart::load(output.rom).unwrap(), output.map)

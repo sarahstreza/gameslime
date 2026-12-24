@@ -1,11 +1,11 @@
 ; The workshop: fit parts to the ship, and take them off again for half their price.
 
 WORKSHOP_TOP  = 15                    ; the row of the first part, in pixels
-WORKSHOP_STEP = 9
+WORKSHOP_STEP = 8
 
         .var part_choice, 1           ; the part the cursor is on
 
-part_names: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @scanner
+part_names: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @scanner, @hidden
 @laser:   .byte "Heavy laser", 0
 @shield:  .byte "Shield gel", 0
 @armor:   .byte "Armor plate", 0
@@ -15,8 +15,9 @@ part_names: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @
 @tank:    .byte "Fuel tank", 0
 @rack:    .byte "Missile rack", 0
 @scanner: .byte "Scanner", 0
+@hidden:  .byte "Hidden hold", 0
 
-part_uses: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @scanner
+part_uses: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @scanner, @hidden
 @laser:   .byte "Hits twice as hard", 0
 @shield:  .byte "Shield +25", 0
 @armor:   .byte "Armor +30", 0
@@ -26,6 +27,7 @@ part_uses: .word @laser, @shield, @armor, @thrust, @gyro, @pod, @tank, @rack, @s
 @tank:    .byte "One more jump of fuel", 0
 @rack:    .byte "4 more missiles", 0
 @scanner: .byte "Radar sees twice as far", 0
+@hidden:  .byte "3 tons customs may miss", 0
 
 ; In: r0 = part. Out: w0 = its name, in this bank.
 part_name:
@@ -240,10 +242,11 @@ sell_part:
         movw w0, #@none
         jeq  complain
         ld   r0, [part_choice]
-        cmp  r0, #PART_POD
+        call part_row
+        ld   r1, [w0+PART_STAT]
+        cmp  r1, #OWN_CARGO
         jne  @sell
-        call part_row                 ; what is in the pod must fit elsewhere
-        ld   r0, [w0+PART_ADDS]
+        ld   r0, [w0+PART_ADDS]       ; what is in there must fit elsewhere
         ld   r1, [own + OWN_CARGO]
         sub  r1, r0
         push r1

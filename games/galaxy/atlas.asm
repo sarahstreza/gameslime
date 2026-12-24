@@ -148,6 +148,32 @@ PLACE_X       = 4
 PLACE_Y       = 6
 PLACE_SIZE    = 8
 
+; The numbers of the places, by the names that quests.yaml has for them.
+PLACE_PECTIN          = 0
+PLACE_CURD_STATION    = 1
+PLACE_BRINE           = 2
+PLACE_SALT_EXCHANGE   = 3
+PLACE_WEEP            = 4
+PLACE_WHEY_POINT      = 5
+PLACE_TERRINE         = 6
+PLACE_THE_MOLD        = 7
+PLACE_ISINGLASS       = 8
+PLACE_BLANCMANGE      = 9
+PLACE_SKIN_YARD       = 10
+PLACE_SET_POINT       = 11
+PLACE_MENISCUS        = 12
+PLACE_SURFACE_TENSION = 13
+PLACE_SLACK           = 14
+PLACE_RUNNEL          = 15
+PLACE_LOOSE_ENDS      = 16
+PLACE_UNDERTOW        = 17
+PLACE_AGAR            = 18
+PLACE_THE_DISH        = 19
+PLACE_MYCEL           = 20
+PLACE_PETRICHOR       = 21
+PLACE_THE_DREGS       = 22
+PLACE_SCUMLINE        = 23
+
 ; In: r0 = place. Out: w0 = its row in `places`.
 place_row:
         ext  w0, r0
@@ -287,6 +313,44 @@ load_place:
         call place_row
         ldw  w0, [w0]
         call print
+        retf
+
+.far print_where:                     ; its system too, unless it has the same name. In: r0 = place
+        pushw w2
+        pushw w3
+        mov  r7, r0
+        call place_row
+        ldw  w2, [w0+PLACE_NAME]
+        movw w0, w2
+        call print
+        mov  r0, r7
+        call place_system
+        call system_row
+        ldw  w3, [w0+SYSTEM_NAME]
+        pushw w3
+@same:  ld   r0, [w2]
+        ld   r1, [w3]
+        cmp  r0, r1
+        jne  @other
+        addw w2, #1
+        addw w3, #1
+        test r0, r0
+        jne  @same
+        popw w3
+        jmp  @done
+@other: movw w0, #@in
+        call print
+        popw w0
+        call print
+@done:  popw w3
+        popw w2
+        retf
+@in:    .byte ", in ", 0
+
+.far wrap_place_name:                 ; the same on as many lines as it takes. In: r0 = place
+        call place_row
+        ldw  w0, [w0+PLACE_NAME]
+        call print_wrapped
         retf
 
 .far print_place_about:               ; on as many lines as it takes. In: r0 = place

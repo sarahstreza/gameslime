@@ -31,6 +31,7 @@ SHIP_CLOCK    = 27                    ; counts frames, so that ships do not all 
 SHIP_SCREEN_X = 28                    ; its center on screen, 16 bits
 SHIP_SCREEN_Y = 30
 SHIP_STATS    = 32                    ; a copy of its hull's
+SHIP_ROLE     = 41                    ; ROLE_, in missions.asm
 SHIP_SIZE     = 42
 SHIPS         = 10
 
@@ -71,6 +72,7 @@ sprites_sight  = 116                  ; the line, then the mark on a ship: up to
         pushw w2
         mov  r0, #0
         st   [port_choice], r0        ; the next port starts at the top of its menu
+        st   [seats_filled], r0       ; and its bar has other people in it
         ld   r0, [pilot + PILOT_SYSTEM]
         callf load_system
         call empty_space
@@ -85,6 +87,9 @@ sprites_sight  = 116                  ; the line, then the mark on a ship: up to
         ldw  w0, [w2+HERE_Y]
         stw  [ships + PIXEL_Y], w0
         call reset_camera
+        mov  r0, #1
+        st   [leaving_port], r0
+        call place_missions
         call fill_system
         mov  r1, #COURSE_NONE         ; aim for the other place here, if there is one
         ld   r0, [system + SYSTEM_PLACES]
@@ -196,7 +201,11 @@ new_ship:
         call clear_sprites            ; other screens use the same ones for other images
         call clear_text
         callf redraw_hud
+        ld   r0, [steer]              ; the button that closed a menu should not fire
+        and  r0, #STEER_LASER | STEER_MISSILE
+        st   [still_held], r0
         retf
+        .var still_held, 1            ; weapons that wait until their button has been let go
 
 .far run_flight:
         callf draw_hud
@@ -209,6 +218,7 @@ new_ship:
         call run_shots
         call run_jars
         call run_traffic
+        call run_missions
         call move_camera
         call draw_places
         call draw_ships
@@ -243,6 +253,10 @@ command_player:
         test r0, r0
         jne  run_warp
         ld   r0, [steer]
+        ld   r1, [still_held]
+        and  r1, r0
+        st   [still_held], r1
+        xor  r0, r1
         st   [ships + SHIP_CONTROLS], r0
         ld   r0, [orders]
         test r0, #ORDER_TARGET
