@@ -1,0 +1,26 @@
+//! The Game Slime 2 console.
+//!
+//! This crate has no access to a clock, files, threads or a browser, so the same
+//! cartridge and inputs give the same result on every platform. It uses integer math,
+//! except in [`float`], which explains why that is safe. `docs/2/SPEC.md` and
+//! `docs/2/ISA.md` define what it does.
+
+#![no_std]
+#![deny(clippy::float_arithmetic)]
+
+extern crate alloc;
+
+pub mod alu;
+pub mod cart;
+mod cpu;
+pub mod float;
+pub mod isa;
+pub mod machine;
+pub mod memory;
+mod random;
+pub mod stop;
+
+pub use cart::{Cart, CartError};
+pub use machine::Machine;
+pub use memory::SAVE_SIZE;
+pub use stop::{Report, Stop};

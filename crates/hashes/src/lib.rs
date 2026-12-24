@@ -2,7 +2,9 @@
 //!
 //! Each case runs something fixed and hashes the result. The native program
 //! prints the hashes, and `scripts/compare-wasm.mjs` checks that the WASM build
-//! gives the same ones. Cases for frames and sound join when those exist.
+//! gives the same ones.
+
+mod console2;
 
 use slime_core::isa::{self, Half, Op, Tail};
 use slime_core::machine::Sleep;
@@ -18,6 +20,10 @@ pub const CASES: &[Case] = &[
     ("pictures", pictures),
     ("pads", pads),
     ("sounds", sounds),
+    ("Game Slime 2: every opcode", console2::every_opcode),
+    ("Game Slime 2: random walk", console2::random_walk),
+    ("Game Slime 2: floating point", console2::floating_point),
+    ("Game Slime 2: interrupts", console2::interrupts),
 ];
 
 /// The number of cases, for the WASM host.

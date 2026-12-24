@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Nothing here is built yet; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. The CPU, the memory map and the registers in [Timing and other registers](#timing-and-other-registers) are built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -54,6 +54,8 @@ WebGL would be faster, but its results differ between devices, which would break
 
 ## CPU: 16-bit, 24.576 MHz
 
+The [CPU reference](ISA.md) documents all 123 opcodes. In short:
+
 - Sixteen 16-bit registers `r0`–`r15`, which pair into eight 32-bit registers `p0`–`p7` (`p0` = `r1:r0`, low half in `r0`). Also `PC`, `SP` and flags `Z C N V`. Little-endian.
 - **Pairs hold addresses.** An address is 24 bits, so the top byte of the pair must be 0, or the machine stops. Pairs also add, subtract, compare and shift as 32-bit numbers.
 - **Instructions are made of 16-bit words:** one byte of opcode and two 4-bit register numbers, then up to two words of operands.
@@ -73,6 +75,7 @@ WebGL would be faster, but its results differ between devices, which would break
 ### Timing
 
 - 60 frames per second, 320 lines of 1,280 cycles. Lines 0–239 are visible and 80 are blank: a quarter of the frame.
+- The two interrupts are vertical blank, at the start of line 240, and one chosen line. Each takes 5 cycles to start.
 - A frame has 409,600 cycles and 800 sound samples, so a sample is exactly 512 cycles.
 
 ## Memory
@@ -89,7 +92,25 @@ One flat map. Loads, stores and the copier use the same addresses.
 | `$D04000–$D05FFF` | 8 KB | Palettes |
 | `$FF0000–$FFFFFF` | 64 KB | Registers |
 
-Everything else is unmapped and stops the machine.
+Everything else is unmapped and stops the machine, and so does writing to ROM. Bytes work in every kind of memory, but the registers only take whole words.
+
+At reset all RAM and registers are 0, except that `PC` comes from the cartridge, `SP` is `$880000` and save RAM holds the saved data.
+
+### Timing and other registers
+
+| Address | Access | Name | Contents |
+|---|---|---|---|
+| `$FF0000` | Read | `LINE` | The current line, 0–319 |
+| `$FF0002` | Both | `LINE_TARGET` | The line of the line interrupt, 0–319 |
+| `$FF0004` | Read | `FRAME` | Frames since reset; wraps |
+| `$FF0006` | Both | `INT_ENABLE` | Bit 0 vertical blank, bit 1 line. The other bits must be 0. Turning an interrupt off drops it if it is waiting |
+| `$FF0008` | Read | `RANDOM` | The next random number, 16 bits |
+| `$FF000A` | Write | `SEED` | Start the random numbers again from this |
+| `$FF000C` | Write | `LOG` | One character for the debug log, 0–255 |
+
+`RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
+
+### The rest of the map
 
 - **An asset is a label** in ROM. Code can read it directly, and `count(name)`, `width(name)` and the rest still give its details.
 - **The copier** moves blocks and rectangles faster than a loop can. It keeps Game Slime's rules, with 24-bit addresses in place of memory codes and asset IDs.
@@ -189,6 +210,21 @@ Players who connect directly can see each other's IP address. The page must say 
 - The cartridge header gives the console. The page and the runner read it and start the right core, and one list shows the games for both.
 - Game Slime 2 does not play Game Slime cartridges itself.
 - Each console has its own core crate. What both can share, such as the assembler's language, stays in one place.
+
+A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this header, and `$000080` is the first address after it:
+
+| Offset | Size | Contents |
+|---|---|---|
+| `$00` | 4 | Address where the game starts |
+| `$04` | 4 | Address of the vertical blank handler, or 0 |
+| `$08` | 4 | `SLIM` |
+| `$0C` | 1 | 2, the format and the console. Game Slime's is 1, at the same place |
+| `$0D` | 3 | Length of the ROM in bytes |
+| `$10` | 4 | Address of the line handler, or 0 |
+| `$14` | 4 | The first address after the game's variables; the stack stays above it |
+| `$18` | 8 | Game ID, padded with zeros |
+| `$20` | 32 | Title in UTF-8, padded with zeros |
+| `$40` | 64 | 0; reserved |
 
 ## Decisions
 

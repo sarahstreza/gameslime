@@ -145,10 +145,15 @@ name = "slime-core"
 version = "0.1.0"
 
 [[package]]
+name = "slime-core2"
+version = "0.1.0"
+
+[[package]]
 name = "slime-docgen"
 version = "0.1.0"
 dependencies = [
  "slime-core",
+ "slime-core2",
 ]
 
 [[package]]
@@ -156,6 +161,7 @@ name = "slime-hashes"
 version = "0.1.0"
 dependencies = [
  "slime-core",
+ "slime-core2",
 ]
 
 [[package]]

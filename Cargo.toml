@@ -22,6 +22,9 @@ opt-level = 1
 [profile.dev.package.slime-core]
 opt-level = 3
 
+[profile.dev.package.slime-core2]
+opt-level = 3
+
 # Speed matters more than build time: a phone has 16.7 ms for each frame.
 [profile.release]
 codegen-units = 1
