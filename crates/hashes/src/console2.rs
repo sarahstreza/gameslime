@@ -1,7 +1,9 @@
 //! The same kinds of cases for Game Slime 2.
 
 use crate::{Data, Hash};
+use slime_core2::cart::FEATURES;
 use slime_core2::float::{self, Math};
+use slime_core2::input::{PORTS, Pad};
 use slime_core2::isa::{self, Half, Op, Tail};
 use slime_core2::machine::Sleep;
 use slime_core2::memory::{PALETTES, RAM, RAM_END, SAVE, TABLES, VIDEO};
@@ -15,7 +17,7 @@ const ROM_SIZE: u32 = 0x2000;
 const STACK_LIMIT: u32 = 0x87_F000;
 
 /// A cartridge with this code and these handlers.
-fn boot(code: &[u8], vblank: &[u8], line: &[u8]) -> Machine {
+fn cartridge(code: &[u8], vblank: &[u8], line: &[u8]) -> Vec<u8> {
     let mut rom = vec![0; ROM_SIZE as usize];
     let mut put = |at: u32, bytes: &[u8]| rom[at as usize..][..bytes.len()].copy_from_slice(bytes);
     for (at, value) in [(0x00, START), (0x04, VBLANK), (0x0D, ROM_SIZE), (0x10, LINE), (0x14, STACK_LIMIT)] {
@@ -27,7 +29,11 @@ fn boot(code: &[u8], vblank: &[u8], line: &[u8]) -> Machine {
     put(START, code);
     put(VBLANK, vblank);
     put(LINE, line);
-    Machine::new(Cart::load(rom).expect("a valid cartridge"))
+    rom
+}
+
+fn boot(code: &[u8], vblank: &[u8], line: &[u8]) -> Machine {
+    Machine::new(Cart::load(cartridge(code, vblank, line)).expect("a valid cartridge"))
 }
 
 /// Everything about a machine that the programs here use: the first 4 KB of each kind of memory, and the stack.
@@ -371,6 +377,33 @@ pub fn sprites() -> u64 {
         with_p0(&mut m, [0x12, 0], 0xFF_0014, 0).expect("it can be read");
         hash.bytes(m.cpu.r[0].to_le_bytes());
         m.cpu.pc = START;
+    }
+    hash.0
+}
+
+/// 200 frames of random pads being used, plugged in and unplugged, with the sticks and without.
+pub fn pads() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(17));
+    for sticks in [0, 1] {
+        // `vsync`, then `jmp` back to it.
+        let mut rom = cartridge(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
+        rom[FEATURES] = sticks;
+        let mut m = Machine::new(Cart::load(rom).expect("a valid cartridge"));
+        for _ in 0..100 {
+            for port in 0..PORTS {
+                let mut stick = || [(); 2].map(|()| data.word() as i16 >> 6);
+                let (left, right) = (stick(), stick());
+                let pad = Pad { held: data.word(), left, right };
+                m.set_pad(port, (data.byte() > 40).then_some(pad));
+            }
+            m.run_frames(1).expect("nothing here can stop it");
+            for address in (0..0x80).step_by(2).filter(|offset| offset & 0x10 == 0) {
+                // ldw r0, [address]
+                with_p0(&mut m, [0x12, 0], 0xFF_0200 + address, 0).expect("it can be read");
+                hash.bytes(m.cpu.r[0].to_le_bytes());
+            }
+            m.cpu.pc = START;
+        }
     }
     hash.0
 }

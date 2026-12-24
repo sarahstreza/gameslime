@@ -9,6 +9,10 @@ pub const MAX_ROM: usize = 0x80_0000;
 const MAGIC: &[u8] = b"SLIM";
 /// The format version, which also says which console a cartridge is for.
 pub const VERSION: u8 = 2;
+/// Where the header says what the game uses.
+pub const FEATURES: usize = 0x40;
+/// The bit for the pads' sticks, L2 and R2.
+pub const STICKS: u8 = 1;
 
 /// Whether a file is a cartridge for this console. It may still be damaged.
 pub fn is_for_this_console(rom: &[u8]) -> bool {
@@ -25,6 +29,8 @@ pub struct Cart {
     pub line: u32,
     /// The first address after the game's variables. The stack stays above it.
     pub stack_limit: u32,
+    /// Whether the game uses the pads' sticks, L2 and R2.
+    pub sticks: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,6 +51,8 @@ pub enum CartError {
     Title,
     /// A byte that must be 0 is not.
     Reserved(usize),
+    /// `$40` holds something that this console does not know.
+    Features(u8),
 }
 
 impl Cart {
@@ -79,10 +87,14 @@ impl Cart {
             return Err(CartError::Id);
         }
         padded(&rom[0x20..0x40]).and_then(|title| core::str::from_utf8(title).ok()).ok_or(CartError::Title)?;
-        if let Some(at) = (0x40..HEADER_SIZE).find(|at| rom[*at] != 0) {
+        if rom[FEATURES] & !STICKS != 0 {
+            return Err(CartError::Features(rom[FEATURES]));
+        }
+        if let Some(at) = (FEATURES + 1..HEADER_SIZE).find(|at| rom[*at] != 0) {
             return Err(CartError::Reserved(at));
         }
-        Ok(Cart { rom, reset, vblank, line, stack_limit })
+        let sticks = rom[FEATURES] & STICKS != 0;
+        Ok(Cart { rom, reset, vblank, line, stack_limit, sticks })
     }
 }
 
@@ -111,6 +123,7 @@ impl fmt::Display for CartError {
             }
             CartError::Id => write!(f, "the game ID is not 1 to 8 lowercase letters, digits, `-` or `_`"),
             CartError::Title => write!(f, "the title is empty or not valid UTF-8"),
+            CartError::Features(bits) => write!(f, "the header asks for features ${bits:02X}, which are not all known"),
             CartError::Reserved(at) => write!(f, "the header's byte ${at:02X} is reserved, but is not 0"),
         }
     }

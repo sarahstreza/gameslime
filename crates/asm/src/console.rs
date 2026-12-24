@@ -159,6 +159,7 @@ impl Console {
                 ".long",
                 ".macro",
                 ".reset",
+                ".sticks",
                 ".title",
                 ".var",
                 ".vblank",

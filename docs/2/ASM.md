@@ -32,6 +32,8 @@ count_frame:
 
 `.console 2` must be the first line of the file that is given to `slime asm`, after any comments. Without it, a program is for Game Slime. Included files do not repeat it.
 
+`.sticks` anywhere in the source says that the game uses the pads' [sticks, L2 and R2](SPEC.md#controllers).
+
 The programs in [games/2](../../games/2) are larger examples.
 
 ## Differences
@@ -214,6 +216,12 @@ draw_block:
 | `SPRITE0_X` and the like | The address of one field: `SPRITE` and a number, then the name in the SPEC |
 | `SPRITE_X` and the like | The offset of a field in a sprite's record, for code that works on any sprite |
 | `SPRITE_FLIP_X` `SPRITE_FLIP_Y` `SPRITE_LAYER0` `SPRITE_LAYER1` `SPRITE_LAYER2` `SPRITE_LAYER3` `SPRITE_CUT` | The parts of `SPRITE_MODE` that layers do not have |
+| `PORT1` to `PORT4` | Addresses of the registers of each [controller port](SPEC.md#controllers) |
+| `PORT1_HELD` and the like | The address of one register: `PORT` and a number, then the name in the SPEC |
+| `PORT_HELD` and the like | The offset of a register in its port |
+| `PORT_SIZE` | 32, from one port's registers to the next |
+| `TYPE_NONE` `TYPE_PAD` | 0 and 1, the values of `PORT_TYPE` |
+| `PAD_UP` `PAD_DOWN` `PAD_LEFT` `PAD_RIGHT` `PAD_A` `PAD_B` `PAD_X` `PAD_Y` `PAD_L` `PAD_R` `PAD_START` `PAD_SELECT` `PAD_L2` `PAD_R2` | The buttons in `PORT_HELD`, `PORT_PRESSED` and `PORT_RELEASED` |
 | `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
 | `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
 | `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
@@ -235,7 +243,9 @@ game.asm:8: error: unknown register `w0` in `movp w0, #message`
 
 ## Running it
 
-`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--input` and `--wav` are errors until the hardware they need is built.
+`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--wav` is an error until there is sound.
+
+`--input` plays with a script of buttons, as on Game Slime. For a game with `.sticks` it also knows `+l2`, `+r2` and the sticks: `60 port1 left=256,0 +a` pushes the left stick to the right from frame 60, and `left=0,0` lets go.
 
 The map file is the same as Game Slime's, with bank 0 on every line.
 

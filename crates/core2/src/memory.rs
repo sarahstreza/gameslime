@@ -3,6 +3,7 @@
 //! Every access is checked before anything changes, so an instruction that
 //! stops the machine leaves no trace.
 
+use crate::input;
 use crate::isa::{self, LONGEST};
 use crate::machine::Machine;
 use crate::random::Random;
@@ -237,6 +238,7 @@ impl Machine {
             RANDOM => self.random.next(),
             SPRITES_LOST => self.sprites.lost_count,
             _ if Video::has_register(address) => self.video_unit.load(address),
+            _ if input::has_register(address) => self.load_port(address),
             _ => unreachable!("checked"),
         }
     }
@@ -250,6 +252,9 @@ impl Machine {
             LINE | FRAME | RANDOM | SPRITES_LOST => return Err(Stop::ReadOnly(address)),
             COPY | COPY_HIGH => return Err(Stop::HalfOfCopy),
             _ => {
+                if input::has_register(address) {
+                    return Err(Stop::ReadOnly(address));
+                }
                 return match Video::accepts(address, value) {
                     Some(true) => Ok(()),
                     Some(false) => Err(Stop::BadValue { address, value }),
@@ -290,7 +295,7 @@ fn second_word(address: u32) -> Result<u32, Stop> {
 fn check_load(address: u32) -> Result<(), Stop> {
     match address {
         LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST => Ok(()),
-        _ if Video::has_register(address) => Ok(()),
+        _ if Video::has_register(address) || input::has_register(address) => Ok(()),
         SEED | LOG | COPY | COPY_HIGH => Err(Stop::WriteOnly(address)),
         _ => Err(Stop::Unmapped(address)),
     }

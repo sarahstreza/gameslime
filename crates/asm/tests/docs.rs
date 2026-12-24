@@ -129,7 +129,13 @@ fn the_names_of_game_slime_2_are_documented() {
     table("## Layers", "**`MODE`**", "LAYER_");
     table("### Line tables", "All are signed", "");
     table("## Sprites", "**A sprite's `MODE`**", "SPRITE_");
-    assert_eq!(fields, 7 + 22 + 4 + 13);
+    table("## Controllers", "| Button |", "PORT_");
+    assert_eq!(fields, 7 + 22 + 4 + 13 + 8);
+    let buttons = section(DOCS2[2].1, "| Button |", "- **Input");
+    for (name, value) in spans(buttons).into_iter().zip(buttons.split('|').filter_map(|cell| cell.trim().parse().ok()))
+    {
+        assert_eq!(names2::value(name), Some(value), "{name}");
+    }
     // Modes, whose values are in the tables too.
     let modes = section(DOCS2[2].1, "**`MODE`**", "- **Scrolling").lines();
     let modes = modes.chain(section(DOCS2[2].1, "**A sprite's `MODE`**", "- **Order").lines());
@@ -140,14 +146,14 @@ fn the_names_of_game_slime_2_are_documented() {
     let listed = spans(section(DOCS2[0].1, "## Built-in names", "## Errors"));
     for name in names2::all() {
         // The page describes the numbered blocks and their fields together.
-        let known = ["LAYER", "SPRITE"].iter().any(|block| {
+        let known = ["LAYER", "SPRITE", "PORT"].iter().any(|block| {
             name.strip_prefix(block).is_some_and(|rest| {
                 let field = rest.trim_start_matches(|c: char| c.is_ascii_digit());
                 let numbered = field.len() < rest.len();
                 field.is_empty() || numbered && names2::value(&format!("{block}{field}")).is_some()
             })
         });
-        let in_spec = ["LAYER_", "SPRITE_"]
+        let in_spec = ["LAYER_", "SPRITE_", "PORT_"]
             .iter()
             .any(|block| name.strip_prefix(block).is_some_and(|field| spans(DOCS2[2].1).contains(&field)));
         assert!(listed.contains(&name) || known || in_spec, "`{name}` is not in docs/2/ASM.md");

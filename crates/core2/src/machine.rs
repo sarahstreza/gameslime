@@ -2,6 +2,7 @@
 
 use crate::alu::Flags;
 use crate::cart::Cart;
+use crate::input::{PORTS, Port};
 use crate::memory::{RAM, RAM_END, SAVE_SIZE, TABLES, TABLES_END, VIDEO, VIDEO_END};
 use crate::random::Random;
 use crate::sprite::Sprites;
@@ -52,6 +53,7 @@ pub struct Machine {
     pub(crate) save_changed: bool,
     pub(crate) video_unit: Video,
     pub(crate) sprites: Sprites,
+    pub(crate) ports: [Port; PORTS],
     /// Cycles that the current instruction takes on top of its own, for a copy.
     pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
@@ -84,6 +86,7 @@ impl Machine {
             save_changed: false,
             video_unit: Video::new(),
             sprites: Sprites::default(),
+            ports: Default::default(),
             halt: 0,
             cycles: 0,
             int_enable: 0,
@@ -217,6 +220,7 @@ impl Machine {
         }
         if line == VBLANK_LINE {
             self.finish_picture();
+            self.update_input();
             self.pending |= self.int_enable & INT_VBLANK;
             if self.cpu.sleep == Sleep::UntilVblank {
                 self.cpu.sleep = Sleep::Awake;

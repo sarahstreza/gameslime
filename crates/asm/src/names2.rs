@@ -10,7 +10,7 @@ pub const SKIP_0: i64 = 1;
 pub const SKIP_CLEAR: i64 = 2;
 pub const FILL: i64 = 3;
 
-const SINGLE: [(&str, i64); 59] = [
+const SINGLE: [(&str, i64); 76] = [
     ("LINE", 0xFF_0000),
     ("LINE_TARGET", 0xFF_0002),
     ("FRAME", 0xFF_0004),
@@ -70,6 +70,23 @@ const SINGLE: [(&str, i64); 59] = [
     ("LINE_RECORD_SIZE", 16),
     ("COLOR_SOLID", 0x8000),
     ("LAYER_SIZE", LAYER_SIZE),
+    ("PORT_SIZE", PORT_SIZE),
+    ("TYPE_NONE", 0),
+    ("TYPE_PAD", 1),
+    ("PAD_UP", 1),
+    ("PAD_DOWN", 2),
+    ("PAD_LEFT", 4),
+    ("PAD_RIGHT", 8),
+    ("PAD_A", 16),
+    ("PAD_B", 32),
+    ("PAD_X", 64),
+    ("PAD_Y", 128),
+    ("PAD_L", 0x100),
+    ("PAD_R", 0x200),
+    ("PAD_START", 0x400),
+    ("PAD_SELECT", 0x800),
+    ("PAD_L2", 0x1000),
+    ("PAD_R2", 0x2000),
 ];
 
 const LAYERS: i64 = 0xFF_0100;
@@ -120,17 +137,34 @@ const SPRITE_FIELDS: [(&str, i64); 13] = [
     ("USER", 26),
 ];
 
-/// Blocks of registers: name, first address, bytes apart, how many, fields.
-type Block = (&'static str, i64, i64, i64, &'static [(&'static str, i64)]);
+const PORTS: i64 = 0xFF_0200;
+/// Bytes from the registers of one controller port to those of the next.
+const PORT_SIZE: i64 = 0x20;
+const PORT_FIELDS: [(&str, i64); 8] = [
+    ("TYPE", 0),
+    ("HELD", 2),
+    ("PRESSED", 4),
+    ("RELEASED", 6),
+    ("LEFT_X", 8),
+    ("LEFT_Y", 10),
+    ("RIGHT_X", 12),
+    ("RIGHT_Y", 14),
+];
+
+/// Blocks of registers: name, first address, bytes apart, first number, how many, fields.
+type Block = (&'static str, i64, i64, i64, i64, &'static [(&'static str, i64)]);
 
 static NAMES: LazyLock<BTreeMap<String, i64>> = LazyLock::new(|| {
     let mut names: BTreeMap<String, i64> = SINGLE.iter().map(|(name, value)| (name.to_string(), *value)).collect();
-    let blocks: [Block; 2] =
-        [("LAYER", LAYERS, LAYER_SIZE, 4, &LAYER_FIELDS), ("SPRITE", SPRITES.into(), SPRITE_SIZE, 512, &SPRITE_FIELDS)];
-    for (block, first, size, count, fields) in blocks {
+    let blocks: [Block; 3] = [
+        ("LAYER", LAYERS, LAYER_SIZE, 0, 4, &LAYER_FIELDS),
+        ("SPRITE", SPRITES.into(), SPRITE_SIZE, 0, 512, &SPRITE_FIELDS),
+        ("PORT", PORTS, PORT_SIZE, 1, 4, &PORT_FIELDS),
+    ];
+    for (block, address, size, first, count, fields) in blocks {
         names.extend(fields.iter().map(|(field, offset)| (format!("{block}_{field}"), *offset)));
         for number in 0..count {
-            let (name, start) = (format!("{block}{number}"), first + number * size);
+            let (name, start) = (format!("{block}{}", first + number), address + number * size);
             names.extend(fields.iter().map(|(field, offset)| (format!("{name}_{field}"), start + offset)));
             names.insert(name, start);
         }

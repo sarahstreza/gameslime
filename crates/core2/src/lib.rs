@@ -15,6 +15,7 @@ pub mod cart;
 mod copier;
 mod cpu;
 pub mod float;
+pub mod input;
 pub mod isa;
 pub mod machine;
 pub mod memory;

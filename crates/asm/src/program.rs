@@ -116,7 +116,7 @@ pub struct Program<'a> {
     pub banks: BTreeMap<u8, Vec<Item>>,
     /// The address of each item and of the end of each bank, once known.
     pub addresses: BTreeMap<u8, Vec<usize>>,
-    /// `.title` and `.id`, then `.reset`, `.vblank` and `.line`, with their lines.
+    /// `.title` and `.id`, then `.reset`, `.vblank`, `.line` and `.sticks`, with their lines.
     pub settings: HashMap<&'static str, (usize, String)>,
     pub constants: Memo<Number>,
     sizes: Memo<i64>,
@@ -361,6 +361,10 @@ impl<'a> Program<'a> {
                 cursor.end()?;
                 let key = [".reset", ".vblank", ".line"].into_iter().find(|key| *key == name).expect("matched above");
                 self.set(key, label, index)
+            }
+            ".sticks" => {
+                cursor.end()?;
+                self.set(".sticks", String::new(), index)
             }
             ".asset" => self.asset(index, rest, state),
             ".endasset" => problem("there is no asset to end", "remove `.endasset`; an asset with `file=` is one line"),

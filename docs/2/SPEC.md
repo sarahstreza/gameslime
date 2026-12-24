@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything up to the [3D unit](#3d-unit) is built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything up to the [3D unit](#3d-unit) is built, and so are the [controllers](#controllers). The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -111,6 +111,7 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF0010` | Write | `COPY` | The address of a [copy](#copier) to do, 4 bytes. Only `stp` works |
 | `$FF0014` | Read | `SPRITES_LOST` | How many [sprites](#sprites) did not fit in the last picture |
 | `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
+| `$FF0200` | Read | `PORT1` | [Controller port](#controllers) 1. The others follow at `$FF0220`, `$FF0240` and `$FF0260` |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
 
@@ -381,7 +382,34 @@ Players who connect directly can see each other's IP address. The page must say 
 
 ## Controllers
 
-4 ports, updated once a frame as in Game Slime. The standard pad gains two analog sticks and the L2 and R2 buttons, which 3D games need. The touch pad gets one stick, shown when a game asks for it.
+4 ports. `PORT1` to `PORT4` are the addresses of their registers, which can only be read:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `TYPE` | 0 = nothing is plugged in, 1 = a pad |
+| +2 | 2 | `HELD` | Buttons down now, a sum of the values below |
+| +4 | 2 | `PRESSED` | Buttons that went down at this update |
+| +6 | 2 | `RELEASED` | Buttons that came up at this update |
+| +8 | 2 | `LEFT_X` | The left stick, from −256 at the left to 256 at the right |
+| +10 | 2 | `LEFT_Y` | The same, from −256 at the top to 256 at the bottom |
+| +12 | 2 | `RIGHT_X` | The right stick |
+| +14 | 2 | `RIGHT_Y` | |
+
+| Button | Value | Button | Value |
+|---|---|---|---|
+| `PAD_UP` | 1 | `PAD_Y` | 128 |
+| `PAD_DOWN` | 2 | `PAD_L` | 256 |
+| `PAD_LEFT` | 4 | `PAD_R` | 512 |
+| `PAD_RIGHT` | 8 | `PAD_START` | 1024 |
+| `PAD_A` | 16 | `PAD_SELECT` | 2048 |
+| `PAD_B` | 32 | `PAD_L2` | 4096 |
+| `PAD_X` | 64 | `PAD_R2` | 8192 |
+
+- **Input updates once a frame, at the start of vertical blank**, before any handler runs and before `vsync` returns. It then holds still. Until the first update, every register is 0.
+- **Sticks are 8.8 fixed point**, so 256 is 1: `mulq` with a speed gives the speed for how far the stick is pushed. A stick pushed diagonally reaches about 181 both ways.
+- **Most games only need the cross and the buttons.** Without [`.sticks`](ASM.md#a-complete-program) in its source, a game has a pad like Game Slime's: the sticks, L2 and R2 read as 0, and the page turns the left stick into the cross.
+- **With `.sticks`**, a game sees all of the pad. The cross and the sticks are then apart, so the game decides what each does. Touch has a stick in place of the cross, and the keyboard has the cross but no sticks. So let either of them do what the game needs most, such as steering.
+- Touch, the keyboard and every gamepad are one pad in port 1.
 
 ## Cartridge and tools
 
@@ -403,7 +431,8 @@ A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this he
 | `$14` | 4 | The first address after the game's variables; the stack stays above it |
 | `$18` | 8 | Game ID, padded with zeros |
 | `$20` | 32 | Title in UTF-8, padded with zeros |
-| `$40` | 64 | 0; reserved |
+| `$40` | 1 | What the game uses: bit 0 is for the [sticks](#controllers). The others must be 0 |
+| `$41` | 63 | 0; reserved |
 
 ## The PC, later
 
