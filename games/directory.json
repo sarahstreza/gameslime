@@ -41,6 +41,14 @@
     "pictureFrame": 5700
   },
   {
+    "game": "2/squadron",
+    "about": "A slime in a jam jar takes on the whole fleet of the salt. The first game for Game Slime 2, the next console.",
+    "controls": [
+      ["◀ ▶ ▲ ▼", "Fly"], ["A", "Fire"], ["B", "Bomb"], ["START", "Pause"], ["SELECT + START", "Leave"]
+    ],
+    "pictureFrame": 2950
+  },
+  {
     "game": "2/islands",
     "about": "A glider flies over islands that never end. The first picture from Game Slime 2, the next console. It flies itself.",
     "controls": [],

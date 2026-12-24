@@ -126,3 +126,39 @@ pub fn draw(m: &mut Machine) -> Result<(), Report> {
     m.cpu.sleep = Sleep::Awake;
     m.run_frames(2)
 }
+
+/// A solid color from 5-bit channels.
+pub fn rgb(r: u16, g: u16, b: u16) -> u16 {
+    0x8000 | b << 10 | g << 5 | r
+}
+
+pub fn colors(m: &mut Machine, address: u32, colors: &[u16]) {
+    poke(m, address, &colors.iter().flat_map(|color| color.to_le_bytes()).collect::<Vec<_>>());
+}
+
+/// The 5-bit color of a pixel of the finished picture, with the top bit set.
+pub fn pixel(m: &Machine, x: usize, y: usize) -> u16 {
+    let [r, g, b, a] = m.picture().as_chunks::<4>().0[y * slime_core2::video::WIDTH + x];
+    assert_eq!(a, 255);
+    let five = |value: u8| {
+        assert_eq!(value, value >> 3 << 3 | value >> 5, "a 5-bit value shown with 8 bits");
+        u16::from(value >> 3)
+    };
+    rgb(five(r), five(g), five(b))
+}
+
+/// Random numbers.
+pub struct Data(pub u64);
+
+impl Data {
+    pub fn below(&mut self, limit: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 8) % limit
+    }
+
+    pub fn word(&mut self) -> u16 {
+        self.below(0x1_0000) as u16
+    }
+}

@@ -5,6 +5,7 @@
 //! It reads text from `text_start` and `text_size`, and the picture and the sound from
 //! `picture_start` and `samples_start`.
 
+use slime_core2::input::Pad;
 use std::cell::RefCell;
 
 enum Machine {
@@ -136,14 +137,24 @@ pub extern "C" fn take_save() -> bool {
     })
 }
 
-/// Say which buttons are held on the pad in port 1. The game sees them from the next frame.
-/// Game Slime 2 has no pads yet.
+/// Whether the game uses the pad's sticks, L2 and R2.
 #[unsafe(no_mangle)]
-pub extern "C" fn set_pad(held: u32) {
-    CONSOLE.with_borrow_mut(|console| {
-        if let Some(Machine::One(machine)) = &mut console.machine {
-            machine.set_pad(0, Some(held as u16));
+pub extern "C" fn uses_sticks() -> bool {
+    CONSOLE.with_borrow(|console| matches!(&console.machine, Some(Machine::Two(machine)) if machine.cart.sticks))
+}
+
+/// Say what is held on the pad in port 1, and where its sticks are: right and down, from -256 to
+/// 256. The game sees it from the next frame, except for what its console or cartridge does not use.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_pad(held: u32, left_x: i32, left_y: i32, right_x: i32, right_y: i32) {
+    let stick = |x: i32, y: i32| [x, y].map(|value| value.clamp(-256, 256) as i16);
+    CONSOLE.with_borrow_mut(|console| match &mut console.machine {
+        Some(Machine::One(machine)) => machine.set_pad(0, Some(held as u16)),
+        Some(Machine::Two(machine)) => {
+            let pad = Pad { held: held as u16, left: stick(left_x, left_y), right: stick(right_x, right_y) };
+            machine.set_pad(0, Some(pad));
         }
+        None => {}
     });
 }
 

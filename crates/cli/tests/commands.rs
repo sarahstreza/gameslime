@@ -131,6 +131,20 @@ fn plays_with_scripted_input() {
     assert!(errors.trim_end().ends_with("only 9 frames play\n  fix: use `--frames 10` or more"), "{errors}");
 }
 
+/// The game logs `A` plus how far right the left stick is, until L2 goes down.
+#[test]
+fn plays_game_slime_2_with_scripted_input() {
+    let folder = folder("input2");
+    let source = ".console 2\n.title \"A\"\n.id \"a\"\n.sticks\n.reset start\nstart: vsync\n\
+                  ldw r0, [PORT1_LEFT_X]\nadd r0, #'A'\nstw [LOG], r0\nldw r0, [PORT1_PRESSED]\n\
+                  test r0, #PAD_L2\njeq start\nbrk\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    std::fs::write(folder.join("a.input"), "2 port1 left=1,0\n3 port1 left=2,-5 +l2\n").unwrap();
+    assert!(slime(&folder, &["asm", "a.asm"]).0);
+    let (_, output, errors) = slime(&folder, &["run", "a.slime", "--input", "a.input", "--frames", "10"]);
+    assert!(output.starts_with("AABC"), "{output} {errors}");
+}
+
 /// A square wave from the second frame on: 16-bit stereo, with a frame's 800 samples and the first one.
 #[test]
 fn saves_the_sound() {

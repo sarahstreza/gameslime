@@ -5,11 +5,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deflateSync } from "node:zlib";
 import { BARS, HEIGHT, WIDTH, barPicture } from "./galaxy-bars.mjs";
 import { GLYPHS } from "./galaxy-font.mjs";
 import { chooseColors, fit } from "./galaxy-paint.mjs";
 import { keepers, PEOPLE, portrait } from "./galaxy-people.mjs";
+import { encodePng } from "./png.mjs";
 
 const folder = process.argv[2] ?? fileURLToPath(new URL("../games/galaxy", import.meta.url));
 for (const part of ["bars", "people"]) mkdirSync(join(folder, "art", part), { recursive: true });
@@ -75,35 +75,9 @@ function strip(pictures) {
   return all;
 }
 
-const CRC = Array.from({ length: 256 }, (_, n) => {
-  for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
-  return n >>> 0;
-});
-
 function writePng(name, picture, colors) {
-  const chunk = (type, data) => {
-    const body = Buffer.concat([Buffer.from(type), data]);
-    const crc = ~body.reduce((sum, byte) => CRC[(sum ^ byte) & 255] ^ (sum >>> 8), ~0) >>> 0;
-    const ends = [Buffer.alloc(4), Buffer.alloc(4)];
-    ends[0].writeUInt32BE(data.length);
-    ends[1].writeUInt32BE(crc);
-    return Buffer.concat([ends[0], body, ends[1]]);
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(picture.width, 0);
-  header.writeUInt32BE(picture.height, 4);
-  header.set([8, 6], 8); // 8 bits each of red, green, blue and alpha
-  const rows = Buffer.alloc(picture.height * (1 + picture.width * 4));
-  for (let y = 0, at = 0; y < picture.height; y++) {
-    at++; // no filter
-    for (let x = 0; x < picture.width; x++, at += 4) {
-      const index = picture.get(x, y);
-      if (index) rows.set([...colors[index], 255], at);
-    }
-  }
-  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const parts = [signature, chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))];
-  writeFileSync(join(folder, "art", `${name}.png`), Buffer.concat(parts));
+  const pixels = Array.from(picture.pixels, (index) => (index ? colors[index] : null));
+  writeFileSync(join(folder, "art", `${name}.png`), encodePng(picture.width, picture.height, pixels));
 }
 
 // ---- Shapes. A shape is a test of whether a point is inside it, with a palette entry.

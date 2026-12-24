@@ -1,6 +1,6 @@
 //! Every built-in name of Game Slime 2 and its value, as listed in `docs/2/ASM.md`.
 
-use slime_core2::memory::{PALETTES, SAVE, VIDEO};
+use slime_core2::memory::{PALETTES, SAVE, SPRITES, VIDEO};
 use slime_core2::video::{HEIGHT, WIDTH};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -10,7 +10,7 @@ pub const SKIP_0: i64 = 1;
 pub const SKIP_CLEAR: i64 = 2;
 pub const FILL: i64 = 3;
 
-const SINGLE: [(&str, i64); 48] = [
+const SINGLE: [(&str, i64); 76] = [
     ("LINE", 0xFF_0000),
     ("LINE_TARGET", 0xFF_0002),
     ("FRAME", 0xFF_0004),
@@ -20,11 +20,15 @@ const SINGLE: [(&str, i64); 48] = [
     ("LOG", 0xFF_000C),
     ("BACKDROP", 0xFF_000E),
     ("COPY", COPY),
+    ("SPRITES_LOST", 0xFF_0014),
     ("INT_VBLANK", 1),
     ("INT_LINE", 2),
     ("VIDEO", VIDEO as i64),
     ("SAVE", SAVE as i64),
     ("PALETTES", PALETTES as i64),
+    ("SPRITES", SPRITES as i64),
+    ("SPRITE_COUNT", 512),
+    ("SPRITE_SIZE", SPRITE_SIZE),
     ("PALETTE_SIZE", 512),
     ("SCREEN_WIDTH", WIDTH as i64),
     ("SCREEN_HEIGHT", HEIGHT as i64),
@@ -48,6 +52,13 @@ const SINGLE: [(&str, i64); 48] = [
     ("BLEND_MIX", 32),
     ("BLEND_ADD", 64),
     ("BLEND_SUBTRACT", 96),
+    ("SPRITE_FLIP_X", 0x100),
+    ("SPRITE_FLIP_Y", 0x200),
+    ("SPRITE_LAYER0", 0),
+    ("SPRITE_LAYER1", 0x400),
+    ("SPRITE_LAYER2", 0x800),
+    ("SPRITE_LAYER3", 0xC00),
+    ("SPRITE_CUT", 0x1000),
     ("TILE_OFFSET", 1 << 16),
     ("TILE_PALETTE", 1 << 24),
     ("FLIP_X", 1 << 28),
@@ -59,6 +70,23 @@ const SINGLE: [(&str, i64); 48] = [
     ("LINE_RECORD_SIZE", 16),
     ("COLOR_SOLID", 0x8000),
     ("LAYER_SIZE", LAYER_SIZE),
+    ("PORT_SIZE", PORT_SIZE),
+    ("TYPE_NONE", 0),
+    ("TYPE_PAD", 1),
+    ("PAD_UP", 1),
+    ("PAD_DOWN", 2),
+    ("PAD_LEFT", 4),
+    ("PAD_RIGHT", 8),
+    ("PAD_A", 16),
+    ("PAD_B", 32),
+    ("PAD_X", 64),
+    ("PAD_Y", 128),
+    ("PAD_L", 0x100),
+    ("PAD_R", 0x200),
+    ("PAD_START", 0x400),
+    ("PAD_SELECT", 0x800),
+    ("PAD_L2", 0x1000),
+    ("PAD_R2", 0x2000),
 ];
 
 const LAYERS: i64 = 0xFF_0100;
@@ -90,14 +118,57 @@ const LAYER_FIELDS: [(&str, i64); 22] = [
     ("CUT_BOTTOM", 48),
 ];
 
+/// Bytes from one sprite's record to the next.
+const SPRITE_SIZE: i64 = 32;
+/// The fields of a sprite and their offsets.
+const SPRITE_FIELDS: [(&str, i64); 13] = [
+    ("X", 0),
+    ("Y", 2),
+    ("IMAGE", 4),
+    ("WIDTH", 8),
+    ("HEIGHT", 10),
+    ("MODE", 12),
+    ("PALETTE", 14),
+    ("ANGLE", 16),
+    ("SCALE_X", 18),
+    ("SCALE_Y", 20),
+    ("SHEAR", 22),
+    ("ALPHA", 24),
+    ("USER", 26),
+];
+
+const PORTS: i64 = 0xFF_0200;
+/// Bytes from the registers of one controller port to those of the next.
+const PORT_SIZE: i64 = 0x20;
+const PORT_FIELDS: [(&str, i64); 8] = [
+    ("TYPE", 0),
+    ("HELD", 2),
+    ("PRESSED", 4),
+    ("RELEASED", 6),
+    ("LEFT_X", 8),
+    ("LEFT_Y", 10),
+    ("RIGHT_X", 12),
+    ("RIGHT_Y", 14),
+];
+
+/// Blocks of registers: name, first address, bytes apart, first number, how many, fields.
+type Block = (&'static str, i64, i64, i64, i64, &'static [(&'static str, i64)]);
+
 static NAMES: LazyLock<BTreeMap<String, i64>> = LazyLock::new(|| {
     let mut names: BTreeMap<String, i64> = SINGLE.iter().map(|(name, value)| (name.to_string(), *value)).collect();
-    for layer in 0..4 {
-        let start = LAYERS + layer * LAYER_SIZE;
-        names.insert(format!("LAYER{layer}"), start);
-        names.extend(LAYER_FIELDS.iter().map(|(field, offset)| (format!("LAYER{layer}_{field}"), start + offset)));
+    let blocks: [Block; 3] = [
+        ("LAYER", LAYERS, LAYER_SIZE, 0, 4, &LAYER_FIELDS),
+        ("SPRITE", SPRITES.into(), SPRITE_SIZE, 0, 512, &SPRITE_FIELDS),
+        ("PORT", PORTS, PORT_SIZE, 1, 4, &PORT_FIELDS),
+    ];
+    for (block, address, size, first, count, fields) in blocks {
+        names.extend(fields.iter().map(|(field, offset)| (format!("{block}_{field}"), *offset)));
+        for number in 0..count {
+            let (name, start) = (format!("{block}{}", first + number), address + number * size);
+            names.extend(fields.iter().map(|(field, offset)| (format!("{name}_{field}"), start + offset)));
+            names.insert(name, start);
+        }
     }
-    names.extend(LAYER_FIELDS.iter().map(|(field, offset)| (format!("LAYER_{field}"), *offset)));
     names
 });
 

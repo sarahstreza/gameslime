@@ -32,6 +32,8 @@ count_frame:
 
 `.console 2` must be the first line of the file that is given to `slime asm`, after any comments. Without it, a program is for Game Slime. Included files do not repeat it.
 
+`.sticks` anywhere in the source says that the game uses the pads' [sticks, L2 and R2](SPEC.md#controllers).
+
 The programs in [games/2](../../games/2) are larger examples.
 
 ## Differences
@@ -111,6 +113,7 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | Type | Options | Contents | One element |
 |---|---|---|---|
 | `tiles` | None | PNG or `.art`, cut into 8×8 tiles | A tile, 64 bytes |
+| `sprites` | `width=`, `height=` in pixels, 1–256; required | PNG or `.art`, cut into images of that size | An image, a byte for each pixel |
 | `indexed` | None | PNG or `.art`, for a layer of `MODE_INDEXED` | A pixel, 1 byte |
 | `direct` | None | PNG, for a layer of `MODE_DIRECT` | A pixel, 2 bytes |
 | `palette` | None | PNG, or data with one `.word` per color | A color, 2 bytes |
@@ -118,7 +121,8 @@ gravity_per_second: .float GRAVITY * FRAMES_PER_SECOND
 | `data` | None | Any file, byte for byte, or data | A byte |
 
 - `file="name"`, `.art` and `.endasset` work as [on Game Slime](../ASM.md#assets).
-- `count(name)` is the number of elements. `width(name)` and `height(name)` give the size of an `indexed` or `direct` picture in pixels, and of a `tilemap` in tiles.
+- `count(name)` is the number of elements. `width(name)` and `height(name)` give the size of an `indexed` or `direct` picture or of one `sprites` image in pixels, and of a `tilemap` in tiles.
+- **A `sprites` asset is a sheet of images**, taken from left to right and then from top to bottom. Image n starts at `n * width(name) * height(name)`, in the asset and in its copy in video RAM. For a sprite with direct pixels, use a `direct` asset that is one image wide, with its images one below the other.
 
 ```asm
         .asset sky_colors, palette
@@ -156,7 +160,7 @@ load_sky:
 ```
 
 - **A `palette` from a PNG** is a clear color and then each different color in the picture, in reading order, up to 255.
-- **`palette=name`** is required for `tiles` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
+- **`palette=name`** is required for `tiles`, `sprites` and `indexed` from a PNG. Every pixel becomes the first index whose color is the same after rounding. One that is not there is an error, which names the nearest color.
 - `base=n` counts the palette's colors from index n in place of 0. Load it there too.
 
 ## Macros for copies
@@ -201,6 +205,7 @@ draw_block:
 |---|---|
 | `LINE` `LINE_TARGET` `FRAME` `INT_ENABLE` `RANDOM` `SEED` `LOG` `BACKDROP` | Addresses of the [registers](SPEC.md#timing-and-other-registers). Use `ldw` and `stw` |
 | `COPY` | The register that starts a [copy](SPEC.md#copier). Use `stp` |
+| `SPRITES_LOST` | How many [sprites](SPEC.md#sprites) did not fit in the last picture. Use `ldw` |
 | `COPY_MODE` `COPY_ROWS` `COPY_FROM` `COPY_TO` `COPY_COUNT` `COPY_FROM_STRIDE` `COPY_TO_STRIDE` `COPY_RECORD_SIZE` | Offsets in a copy's record, and its size, 20 |
 | `COPY_SKIP_0` `COPY_SKIP_CLEAR` `COPY_FILL` | Values of `COPY_MODE` |
 | `LAYER0` to `LAYER3` | Addresses of the registers of each [layer](SPEC.md#layers) |
@@ -208,6 +213,17 @@ draw_block:
 | `LAYER_MODE` and the like | The offset of a register in its layer, for code that works on any layer |
 | `LAYER_SIZE` | 64, from one layer's registers to the next |
 | `MODE_TILES` `MODE_INDEXED` `MODE_DIRECT` `MODE_WRAP` `MODE_TRANSFORM` `MODE_LINES` `BLEND_MIX` `BLEND_ADD` `BLEND_SUBTRACT` | The parts of `LAYER_MODE` |
+| `SPRITES` `SPRITE_COUNT` `SPRITE_SIZE` | Where the [sprite table](SPEC.md#sprites) starts, its 512 sprites, and the 32 bytes from one to the next |
+| `SPRITE0` to `SPRITE511` | Addresses of the sprites |
+| `SPRITE0_X` and the like | The address of one field: `SPRITE` and a number, then the name in the SPEC |
+| `SPRITE_X` and the like | The offset of a field in a sprite's record, for code that works on any sprite |
+| `SPRITE_FLIP_X` `SPRITE_FLIP_Y` `SPRITE_LAYER0` `SPRITE_LAYER1` `SPRITE_LAYER2` `SPRITE_LAYER3` `SPRITE_CUT` | The parts of `SPRITE_MODE` that layers do not have |
+| `PORT1` to `PORT4` | Addresses of the registers of each [controller port](SPEC.md#controllers) |
+| `PORT1_HELD` and the like | The address of one register: `PORT` and a number, then the name in the SPEC |
+| `PORT_HELD` and the like | The offset of a register in its port |
+| `PORT_SIZE` | 32, from one port's registers to the next |
+| `TYPE_NONE` `TYPE_PAD` | 0 and 1, the values of `PORT_TYPE` |
+| `PAD_UP` `PAD_DOWN` `PAD_LEFT` `PAD_RIGHT` `PAD_A` `PAD_B` `PAD_X` `PAD_Y` `PAD_L` `PAD_R` `PAD_START` `PAD_SELECT` `PAD_L2` `PAD_R2` | The buttons in `PORT_HELD`, `PORT_PRESSED` and `PORT_RELEASED` |
 | `FLIP_X` `FLIP_Y` `TILE_OFFSET` `TILE_PALETTE` | The parts of a tile entry. Multiply the last two by an offset or a palette |
 | `LINE_U` `LINE_V` `LINE_DU` `LINE_DV` `LINE_RECORD_SIZE` | Offsets in a record of a [line table](SPEC.md#line-tables), and its size, 16 |
 | `VIDEO` `SAVE` `PALETTES` | Where video RAM, save RAM and the palettes start |
@@ -229,11 +245,13 @@ game.asm:8: error: unknown register `w0` in `movp w0, #message`
 
 ## Running it
 
-`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--input` and `--wav` are errors until the hardware they need is built.
+`slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, and `--png` saves the last picture. `--wav` is an error until there is sound.
+
+`--input` plays with a script of buttons, as on Game Slime. For a game with `.sticks` it also knows `+l2`, `+r2` and the sticks: `60 port1 left=256,0 +a` pushes the left stick to the right from frame 60, and `left=0,0` lets go.
 
 The map file is the same as Game Slime's, with bank 0 on every line.
 
 ## What is missing
 
-- Assets for sounds arrive with the sound hardware, and a type for sprites with the sprites.
+- Assets for sounds arrive with the sound hardware.
 - Quest files arrive with the first game that needs them. Until then including a `.yaml` file is an error.

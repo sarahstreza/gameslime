@@ -447,7 +447,7 @@ impl Program<'_> {
     }
 
     fn asset_bytes(&self, asset: &Asset) -> Result<Vec<u8>> {
-        let size = self.asset_info(self.asset_index(&asset.name)?)?.size;
+        let image = self.asset_info(self.asset_index(&asset.name)?)?.image;
         match &asset.contents {
             Contents::Data(parts) => {
                 let mut bytes = Vec::new();
@@ -457,16 +457,16 @@ impl Program<'_> {
                 }
                 Ok(bytes)
             }
-            Contents::Art { picture, .. } => Ok(picture.cut(size)),
+            Contents::Art { picture, .. } => Ok(picture.cut(image)),
             Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
                 Console::One => asset::colors(picture),
                 Console::Two => asset::colors16(picture),
             },
             Contents::Picture(picture) if asset.kind == Type::Direct => asset::direct(picture),
             Contents::Picture(picture) if self.console == Console::Two => {
-                Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(size))
+                Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(image))
             }
-            Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(size)),
+            Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(image)),
             Contents::Sound(_, bytes) | Contents::File(bytes) => Ok(bytes.clone()),
         }
     }

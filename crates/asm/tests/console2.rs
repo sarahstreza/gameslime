@@ -195,6 +195,18 @@ numbers_end:
 }
 
 #[test]
+fn sticks() {
+    let program = ".console 2\n.title \"T\"\n.id \"t\"\n.reset start\nstart: brk\n";
+    let feature = |source: &str| build_with(source, &[]).unwrap().rom[0x40];
+    assert_eq!(feature(program), 0);
+    assert_eq!(feature(&format!("{program}.sticks")), 1);
+    check(&[
+        (".sticks\n.sticks", "2: `.sticks` is already given at game.asm:6 / remove one of them"),
+        (".sticks 1", "1: did not expect `1` here / remove it, or put it on its own line"),
+    ]);
+}
+
+#[test]
 fn hello_world_runs() {
     let output = build_with(include_str!("../../../games/2/hello.asm"), &[]).unwrap();
     let mut machine = Machine::new(Cart::load(output.rom).unwrap());

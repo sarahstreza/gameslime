@@ -20,7 +20,7 @@ const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
 const { Commands, Gamepads } = await module("gamepads.js");
 const { readSetting, writeSetting } = await module("settings.js");
-const { BUTTONS, crossButtons, diamondButtons, gamepadButtons } = await module("pad.js");
+const { BUTTONS, crossButtons, diamondButtons, furthest, gamepadButtons, stickAt } = await module("pad.js");
 
 const file = (name) => readFileSync(new URL(name, build));
 const wasm = file("slime.wasm");
@@ -59,7 +59,7 @@ test("every game in the directory starts, and has what its entry shows", async (
 });
 
 // Compares pixels, because versions of Node may compress the same picture differently.
-test("the galaxy's art is what its script draws", (t) => {
+for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]]) test(`the art of ${name} is what its script draws`, (t) => {
   const pixels = (png) => {
     const parts = [];
     for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
@@ -68,10 +68,10 @@ test("the galaxy's art is what its script draws", (t) => {
     }
     return parts;
   };
-  const drawn = mkdtempSync(join(tmpdir(), "galaxy-"));
+  const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
   t.after(() => rmSync(drawn, { recursive: true }));
-  execFileSync(process.execPath, [fileURLToPath(new URL("draw-galaxy.mjs", import.meta.url)), drawn]);
-  const kept = fileURLToPath(new URL("../games/galaxy", import.meta.url));
+  execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
+  const kept = fileURLToPath(new URL(`../games/${folder}`, import.meta.url));
   const read = (...path) => readFileSync(join(...path));
   assert.equal(read(kept, "art.asm").toString(), read(drawn, "art.asm").toString());
   const pictures = (folder) => readdirSync(join(folder, "art"), { recursive: true }).sort();
@@ -109,7 +109,7 @@ test("the slime walks where the pad says", async () => {
     for (let x = 0; x < 128; x++) if (game.picture[(94 * 128 + x) * 4 + 1] !== 0x20) return x;
   };
   const play = (held, frames) => {
-    game.setPad(held);
+    game.setPad({ held });
     for (let frame = 0; frame < frames; frame++) game.runFrame();
   };
   play(0, 5);
@@ -216,6 +216,29 @@ test("holding L2 and R2 for half a second leaves, once", () => {
   assert.equal(leaves(9700, 6, 7), true);
 });
 
+test("a stick rests near its center and stops at its edge", () => {
+  assert.deepEqual(stickAt(0.1, -0.1), [0, 0]);
+  assert.deepEqual(stickAt(), [0, 0], "a gamepad without one");
+  assert.deepEqual(stickAt(-1, 0), [-1, 0]);
+  assert.deepEqual(stickAt(0, 7), [0, 1]);
+  const [x, y] = stickAt(1, 1);
+  assert.ok(Math.abs(Math.hypot(x, y) - 1) < 1e-9 && x === y, "a corner is as far as an edge");
+  assert.ok(stickAt(0.16, 0)[0] < 0.02, "it starts gently");
+  assert.deepEqual(furthest([0.1, 0], [0, -0.5], [0.3, 0.3]), [0, -0.5]);
+  assert.deepEqual(furthest(), [0, 0]);
+});
+
+test("a game that uses the sticks sees all of a gamepad", () => {
+  let pressed = [6, 7, 12];
+  const gamepads = new Gamepads(() => [pad(pressed, [1, 0, 0, -1])]);
+  assert.deepEqual([gamepads.held, gamepads.leaving], [BUTTONS.up | BUTTONS.right, true]);
+  gamepads.sticks = true;
+  assert.deepEqual([gamepads.held, gamepads.leaving], [BUTTONS.up | BUTTONS.l2 | BUTTONS.r2, false]);
+  assert.deepEqual([gamepads.left, gamepads.right], [[1, 0], [0, -1]]);
+  pressed = [8, 9];
+  assert.equal(gamepads.leaving, true);
+});
+
 test("a jump makes a sound", async () => {
   const game = await Console.start(wasm, file("hop.slime"));
   const loudest = () => game.samples.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
@@ -224,7 +247,7 @@ test("a jump makes a sound", async () => {
   for (let frame = 0; frame < 5; frame++) game.runFrame();
   assert.equal(game.samples.length, 800 * 2);
   assert.equal(loudest(), 0);
-  game.setPad(BUTTONS.a);
+  game.setPad({ held: BUTTONS.a });
   game.runFrame();
   assert.ok(loudest() > 1000, `the loudest sample is ${loudest()}`);
   for (let frame = 0; frame < 30; frame++) game.runFrame();
@@ -332,7 +355,7 @@ test("a cartridge for Game Slime 2 runs on that console", async () => {
   const game = await Console.start(wasm, file("2/islands.slime"));
   assert.deepEqual([game.width, game.height, game.picture.length], [320, 240, 320 * 240 * 4]);
   for (let frame = 0; frame < 200; frame++) {
-    game.setPad(BUTTONS.a); // it has no pads yet, but the page does not need to know
+    game.setPad({ held: BUTTONS.a, left: [1, 0] }); // it uses neither
     game.runFrame();
     assert.equal(game.samples.length, 0);
   }
@@ -346,6 +369,22 @@ test("a cartridge for Game Slime 2 runs on that console", async () => {
   assert.equal(hello2.log.trim(), "Hello from Game Slime 2!");
 });
 
+test("Slime Squadron starts, and uses the stick", async () => {
+  // A short flight that ends with the stick at `left`.
+  const fly = async (left) => {
+    const game = await Console.start(wasm, file("2/squadron.slime"));
+    assert.equal(game.sticks, true);
+    for (const [frames, pad] of [[30, { held: 0 }], [2, { held: BUTTONS.start }], [60, { held: 0 }], [20, { held: 0, left }]]) {
+      game.setPad(pad);
+      for (let frame = 0; frame < frames; frame++) game.runFrame();
+    }
+    return Buffer.from(game.picture);
+  };
+  const [level, again, up] = await Promise.all([[0, 0], [0, 0], [0, -1]].map(fly));
+  assert.ok(level.equals(again));
+  assert.ok(!level.equals(up));
+});
+
 test("a save of another size is left alone", async () => {
   for (const [cartridge, size] of [["hello.slime", 8192], ["2/hello.slime", 32_768]]) {
     for (const wrong of [0, 5, size === 8192 ? 32_768 : 8192]) await Console.start(wasm, file(cartridge), new Uint8Array(wrong));
@@ -353,13 +392,28 @@ test("a save of another size is left alone", async () => {
   }
 });
 
-test("a save comes back in the next session", async (t) => {
-  // This game adds 1 to the first byte of save RAM, then writes it to the log.
+/** Build a program that is only for tests, from the folder this file is in. `t` is the test. */
+const buildTest = (t, name) => {
   const folder = mkdtempSync(join(tmpdir(), "slime-"));
   t.after(() => rmSync(folder, { recursive: true }));
-  copyFileSync(new URL("test-save.asm", import.meta.url), join(folder, "test.asm"));
+  copyFileSync(new URL(name, import.meta.url), join(folder, "test.asm"));
   execFileSync(fileURLToPath(new URL("../target/release/slime", import.meta.url)), ["asm", "test.asm"], { cwd: folder });
-  const cartridge = new Uint8Array(readFileSync(join(folder, "test.slime"))).buffer;
+  return new Uint8Array(readFileSync(join(folder, "test.slime"))).buffer;
+};
+
+test("the sticks, L2 and R2 reach a game that uses them", async (t) => {
+  const game = await Console.start(wasm, buildTest(t, "test-sticks.asm"));
+  assert.equal(game.sticks, true);
+  game.setPad({ held: BUTTONS.a | BUTTONS.r2, left: [-1, 0.5], right: [0, 1] });
+  game.runFrame();
+  game.runFrame();
+  assert.equal(game.log, "06482");
+  for (const other of ["hop.slime", "2/islands.slime"]) assert.equal((await Console.start(wasm, file(other))).sticks, false);
+});
+
+test("a save comes back in the next session", async (t) => {
+  // This game adds 1 to the first byte of save RAM, then writes it to the log.
+  const cartridge = buildTest(t, "test-save.asm");
   const id = gameId(cartridge);
   assert.equal(id, "testsave");
   const storage = memory();

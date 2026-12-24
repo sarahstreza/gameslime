@@ -97,6 +97,21 @@ fn tiles_and_maps() {
     assert_eq!(map, [5, 0, 0, 0x10, 6, 0, 2, 3]);
 }
 
+#[test]
+fn sprites() {
+    // Two images of 2x3 pixels, side by side.
+    let source =
+        ".asset s, sprites, width=2, height=3\n.art \".=0 a=1 b=2\"\n\"a.b.\"\n\".a.b\"\n\"aabb\"\n.endasset\n";
+    assert_eq!(asset(source, &[], "s", 12), [1, 0, 0, 1, 1, 1, 2, 0, 0, 2, 2, 2]);
+    let rom = build(&format!("{source}x: .word count(s), width(s), height(s)"), &[]).rom;
+    assert_eq!(rom[FRAGMENT2..][..6], words(&[2, 2, 3]));
+    // From a sheet, with the palette at 16.
+    let files = [("a.png", png(2, &[CLEAR, BLUE, RED, RED]))];
+    let sheet = ".asset colors, palette, file=\"a.png\"\n\
+                 .asset s, sprites, width=1, height=2, file=\"a.png\", palette=colors, base=16";
+    assert_eq!(asset(sheet, &files, "s", 4), [0, 18, 17, 18]);
+}
+
 const ASSETS: &str = ".asset t, tiles\n.art \".=0\"\n\"........\"\n\"........\"\n\"........\"\n\"........\"\n\"........\"\n\
                       \"........\"\n\"........\"\n\"........\"\n.endasset\n\
                       .asset m, tilemap, width=3, height=2\n.long 1, 2, 3, 4, 5, 6\n.endasset\n";
@@ -146,12 +161,21 @@ fn errors_say_what_to_do() {
     ];
     for (source, expected) in [
         (
-            ".asset a, sprites, size=8",
-            "1: there is no asset type `sprites` / use one of: tiles indexed direct palette tilemap data",
+            ".asset a, pcm",
+            "1: there is no asset type `pcm` / use one of: tiles sprites indexed direct palette tilemap data",
         ),
         (
             ".asset a, indexed, file=\"a.png\"",
             "1: a PNG needs a palette to look its colors up in / add `palette=name`, the name of a `palette` asset; it can come from the same PNG",
+        ),
+        (
+            ".asset a, sprites, size=8",
+            "1: a `sprites` asset has no option `size` / its options are: width height file palette base",
+        ),
+        (".asset a, sprites, width=8", "1: this `sprites` asset needs `height=` / add `height=` and a number"),
+        (
+            ".asset a, sprites, width=3, height=2\n.art \"a=1\"\n\"aaa\"\n.endasset",
+            "1: the picture is 3x1 pixels, which does not divide into 3x2 images / make its width a multiple of 3 and its height a multiple of 2",
         ),
         (".asset a, direct", "1: a `direct` asset needs a picture / add `file=` and the name of a PNG"),
         (

@@ -5,7 +5,8 @@
 
 use crate::float;
 use crate::machine::Machine;
-use crate::memory::{BACKDROP, LAYERS, PALETTES, TABLES, VIDEO};
+use crate::memory::{BACKDROP, LAYERS, PALETTES, SPRITES, VIDEO};
+use crate::sprite::SpriteError;
 use crate::stop::Stop;
 use alloc::vec::Vec;
 
@@ -29,18 +30,19 @@ const LARGEST: u16 = 4096;
 /// The top bit of a color that is not clear.
 const SOLID: u16 = 0x8000;
 /// Bytes in one palette.
-const PALETTE_SIZE: usize = 512;
+pub(crate) const PALETTE_SIZE: usize = 512;
 
-// Bits of `MODE`.
-const KIND: u16 = 3;
+// Bits of `MODE`. Those that sprites have too are public.
+pub(crate) const KIND: u16 = 3;
 const TILES: u16 = 1;
-const INDEXED: u16 = 2;
+pub(crate) const INDEXED: u16 = 2;
+pub(crate) const DIRECT: u16 = 3;
 const WRAP: u16 = 4;
-const TRANSFORM: u16 = 8;
+pub(crate) const TRANSFORM: u16 = 8;
 const LINES: u16 = 16;
-const BLEND: u16 = 96;
-const MIX: u16 = 32;
-const ADD: u16 = 64;
+pub(crate) const BLEND: u16 = 96;
+pub(crate) const MIX: u16 = 32;
+pub(crate) const ADD: u16 = 64;
 const ALL_MODES: u16 = 127;
 
 /// Something that cannot be drawn.
@@ -84,6 +86,10 @@ pub enum VideoError {
         layer: u8,
         address: u32,
     },
+    Sprite {
+        number: u16,
+        problem: SpriteError,
+    },
 }
 
 /// The registers and the picture.
@@ -107,6 +113,10 @@ impl Video {
     pub fn new() -> Video {
         let black = [0, 0, 0, 255].repeat(WIDTH * HEIGHT);
         Video { backdrop: 0, layers: [[0; LAYER_WORDS]; LAYER_COUNT], drawing: black.clone(), finished: black }
+    }
+
+    fn layer(&self, number: u8) -> Layer<'_> {
+        Layer { number, words: &self.layers[usize::from(number)] }
     }
 
     pub fn has_register(address: u32) -> bool {
@@ -194,10 +204,25 @@ impl Walk {
 
 /// Look an index up in a palette. The result is 0 if it is clear.
 #[inline(always)]
-fn look_up_color(palette: &[u8; PALETTE_SIZE], index: u8, offset: u8) -> u16 {
+pub(crate) fn look_up_color(palette: &[u8; PALETTE_SIZE], index: u8, offset: u8) -> u16 {
     let at = usize::from(index.wrapping_add(offset)) * 2;
     let color = u16::from_le_bytes([palette[at], palette[at + 1]]);
     if index == 0 { 0 } else { color }
+}
+
+/// How far a point in an image moves for a pixel of the screen right (`du`, `dv`) and down (`ru`, `rv`),
+/// in the order `du`, `ru`, `dv`, `rv`. The formulas are from the spec. `None` if a scale is 0.
+pub(crate) fn steps((sin, cos): (i64, i64), scale_x: i64, scale_y: i64, shear: i64) -> Option<[i64; 4]> {
+    if scale_x == 0 || scale_y == 0 {
+        return None;
+    }
+    let (scale_x, scale_y) = (scale_x << 14, scale_y << 14);
+    Some([
+        (cos * 256 + sin * shear) / scale_x,
+        (sin * 256 - cos * shear) / scale_x,
+        -sin * 256 / scale_y,
+        cos * 256 / scale_y,
+    ])
 }
 
 struct Layer<'a> {
@@ -245,22 +270,9 @@ impl Layer<'_> {
                 [0, 1, 2, 3].map(|field| i64::from(i32::from_le_bytes(record.as_chunks::<4>().0[field])));
             return Ok(Some(Walk { u: u + x * du, v: v + x * dv, du, dv }));
         }
-        // The steps for a pixel right and a pixel down, from the spec.
-        let (du, ru, dv, rv) = if mode & TRANSFORM != 0 {
-            let (sin, cos) = float::sin_cos(self.word(28));
-            let (scale_x, scale_y, shear) = (self.signed(30) << 14, self.signed(32) << 14, self.signed(34));
-            if scale_x == 0 || scale_y == 0 {
-                return Ok(None);
-            }
-            (
-                (cos * 256 + sin * shear) / scale_x,
-                (sin * 256 - cos * shear) / scale_x,
-                -sin * 256 / scale_y,
-                cos * 256 / scale_y,
-            )
-        } else {
-            (0x1_0000, 0, 0, 0x1_0000)
-        };
+        let transform = || steps(float::sin_cos(self.word(28)), self.signed(30), self.signed(32), self.signed(34));
+        let steps = if mode & TRANSFORM != 0 { transform() } else { Some([0x1_0000, 0, 0, 0x1_0000]) };
+        let Some([du, ru, dv, rv]) = steps else { return Ok(None) };
         // Pixels are looked up at their middles, so count in halves.
         let (h, k) = (2 * (x - self.signed(24)) + 1, 2 * (y as i64 - self.signed(26)) + 1);
         let position = |offset| i64::from(self.long(offset) as i32);
@@ -283,7 +295,7 @@ impl Layer<'_> {
         let (mode, video) = (self.word(0), &machine.video[..]);
         let (width, height) = (self.word(12), self.word(14));
         let wrap = mode & WRAP != 0;
-        let palettes = machine.tables[(PALETTES - TABLES) as usize..].as_chunks::<PALETTE_SIZE>().0;
+        let palettes = machine.tables[(PALETTES - SPRITES) as usize..].as_chunks::<PALETTE_SIZE>().0;
         let (palette, offset) = (usize::from(self.word(2) >> 8), self.word(2) as u8);
 
         let tiles = mode & KIND == TILES;
@@ -356,8 +368,8 @@ fn put_over(line: &mut [u16], colors: &[u16], mix: impl Fn(u16, u16) -> u16) {
     }
 }
 
-/// Put the colors of a layer over a line. Clear ones have a top bit of 0 and change nothing.
-fn blend(line: &mut [u16], colors: &[u16], mode: u16, alpha: u16) {
+/// Put the colors of a layer or a sprite over a line. Clear ones have a top bit of 0 and change nothing.
+pub(crate) fn blend(line: &mut [u16], colors: &[u16], mode: u16, alpha: u16) {
     let part = |new: u16| (new * alpha + 128) >> 8;
     match mode & BLEND {
         0 => put_over(line, colors, |new, _| new),
@@ -375,18 +387,19 @@ impl Machine {
 
     /// Draw a visible line from the state at this moment.
     pub(crate) fn draw_line(&mut self, y: usize) -> Result<(), Stop> {
+        let cuts = [0, 1, 2, 3].map(|number| self.video_unit.layer(number).columns(y));
+        self.place_sprites(y, cuts.clone())?;
         let mut line = [self.video_unit.backdrop; WIDTH];
-        for (number, words) in (0..).zip(&self.video_unit.layers) {
-            let layer = Layer { number, words };
-            let columns = layer.columns(y);
+        for (number, columns) in (0..).zip(cuts) {
+            let layer = self.video_unit.layer(number);
             let mode = layer.word(0);
-            if mode & KIND == 0 || columns.is_empty() {
-                continue;
+            if mode & KIND != 0 && !columns.is_empty() {
+                let mut colors = [0; WIDTH];
+                let colors = &mut colors[columns.clone()];
+                layer.colors(self, y, columns.clone(), colors)?;
+                blend(&mut line[columns], colors, mode, layer.word(40));
             }
-            let mut colors = [0; WIDTH];
-            let colors = &mut colors[columns.clone()];
-            layer.colors(self, y, columns.clone(), colors)?;
-            blend(&mut line[columns], colors, mode, layer.word(40));
+            self.draw_sprites(y, number.into(), &mut line);
         }
         let target = self.video_unit.drawing[y * WIDTH * 4..].as_chunks_mut::<4>().0;
         for (target, color) in target.iter_mut().zip(line) {
@@ -402,5 +415,6 @@ impl Machine {
     /// Every visible line is drawn, so show the picture and start on the next.
     pub(crate) fn finish_picture(&mut self) {
         core::mem::swap(&mut self.video_unit.drawing, &mut self.video_unit.finished);
+        self.sprites.finish_picture();
     }
 }

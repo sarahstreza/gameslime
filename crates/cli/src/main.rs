@@ -8,6 +8,7 @@ use slime_asm::Map;
 use slime_core::sound::SAMPLE_RATE;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine, SAVE_SIZE};
+use slime_core2::input::Pad;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -118,10 +119,10 @@ fn write_wav(path: &str, samples: &[[i16; 2]]) -> Result<(), String> {
     std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
 }
 
-fn read_script(options: &Options) -> Result<Script, String> {
-    let Some(path) = options.input else { return Script::parse("", "") };
+fn read_script(options: &Options, sticks: bool) -> Result<Script, String> {
+    let Some(path) = options.input else { return Script::parse("", "", sticks) };
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let script = Script::parse(path, &text)?;
+    let script = Script::parse(path, &text, sticks)?;
     match script.last_frame() {
         Some(last) if last >= options.frames => Err(format!(
             "{path}: error: input on frame {last} comes after the end, because only {} frames play\n  fix: use `--frames {}` or more",
@@ -156,10 +157,10 @@ fn run(options: &Options) -> Result<(), String> {
         machine.load_save(&read_save(path, SAVE_SIZE)?);
     }
     machine.set_pad(0, Some(0));
-    let script = read_script(options)?;
+    let script = read_script(options, false)?;
     let mut sound = Vec::new();
     let result = (0..options.frames).try_for_each(|frame| {
-        script.apply(frame, &mut machine);
+        script.changes(frame).for_each(|(port, pad)| machine.set_pad(port, Some(pad.held)));
         let result = machine.run_frames(1);
         let new = machine.take_samples();
         if options.wav.is_some() {
@@ -182,20 +183,23 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The same for Game Slime 2, which has no sound or pads yet.
+/// The same for Game Slime 2, which has no sound yet.
 fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     let path = options.path;
-    for (option, value) in [("--input", options.input), ("--wav", options.wav)] {
-        if value.is_some() {
-            return Err(format!("`{option}` does not work with Game Slime 2 cartridges yet\n  fix: leave it out"));
-        }
+    if options.wav.is_some() {
+        return Err("`--wav` does not work with Game Slime 2 cartridges yet\n  fix: leave it out".into());
     }
     let cart = slime_core2::Cart::load(rom).map_err(|error| format!("{path}: {error}"))?;
     let mut machine = slime_core2::Machine::new(cart);
     if let Some(path) = options.save_in {
         machine.load_save(&read_save(path, machine.save().len())?);
     }
-    let result = machine.run_frames(options.frames);
+    machine.set_pad(0, Some(Pad::default()));
+    let script = read_script(options, machine.cart.sticks)?;
+    let result = (0..options.frames).try_for_each(|frame| {
+        script.changes(frame).for_each(|(port, pad)| machine.set_pad(port, Some(pad)));
+        machine.run_frames(1)
+    });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
         write_png(path, machine.picture(), [slime_core2::video::WIDTH, slime_core2::video::HEIGHT])?;

@@ -6,7 +6,7 @@ use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::output::writes_to_rom;
 use crate::program::Program;
-use slime_core2::cart::VERSION;
+use slime_core2::cart::{FEATURES, STICKS, VERSION};
 use slime_core2::isa::{self, Half, Tail};
 use slime_core2::memory::{ADDRESSES, REGISTERS};
 
@@ -113,6 +113,9 @@ impl Program<'_> {
         rom[0x0D..0x10].copy_from_slice(&length.to_le_bytes()[..3]);
         let stack_limit = (self.end_of_variables() as u32).next_multiple_of(2);
         rom[0x14..0x18].copy_from_slice(&stack_limit.to_le_bytes());
+        if self.settings.contains_key(".sticks") {
+            rom[FEATURES] |= STICKS;
+        }
         self.write_names(rom);
     }
 

@@ -83,18 +83,25 @@
     display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; align-items: center;
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
-  #pad > :nth-child(odd) { justify-self: start; }
-  #pad > :nth-child(even) { justify-self: end; }
+  /* The stick and the cross share a place. Which one shows depends on the game. */
+  #pad > * { justify-self: start; }
+  #pad > :nth-child(2), #pad > [data-control="diamond"], #pad > [data-control="start"] { justify-self: end; }
+  #pad:not(.sticks) .extra, #pad.sticks .cross { display: none; }
   .key {
     display: grid; place-content: center; box-sizing: border-box;
     background: #24382c; border: 2px solid #3d5c48; color: #a9cf9b; font-size: 15px;
   }
+  .shoulders { display: flex; gap: 8px; }
+  .sticks .shoulders { width: var(--cluster); }
+  .sticks .shoulder { flex: 1; }
   .shoulder { width: 96px; height: 36px; border-radius: 12px; }
   .small { width: 96px; height: 32px; border-radius: 16px; font-size: 12px; }
   .cluster { position: relative; width: var(--cluster); height: var(--cluster); }
   .cluster .key { position: absolute; width: var(--key); height: var(--key); }
   [data-control="diamond"] .key { border-radius: 50%; }
   [data-control="cross"] .key { border-radius: 10px; }
+  .stick { box-sizing: border-box; border: 2px solid #3d5c48; border-radius: 50%; background: #1c2d23; }
+  .cluster .knob { inset: 0; margin: auto; width: 50%; height: 50%; border-radius: 50%; }
   .top { left: 33%; top: 0; } .bottom { left: 33%; bottom: 0; }
   .west { left: 0; top: 33%; } .east { right: 0; top: 33%; }
   .held { background: #5fd068; border-color: #a8f0a0; color: #14201a; }
@@ -109,7 +116,7 @@
   </nav>
   <div id="directory" hidden>
     <h1>Game Slime</h1>
-    <p id="gamepad-help" hidden>Controller: ▲ ▼ to choose, A to play. Hold L2 and R2 to come back here.</p>
+    <p id="gamepad-help" hidden>Controller: ▲ ▼ to choose, A to play. To come back here, hold L2 and R2, or SELECT and START if the game uses those.</p>
     <ul id="games"></ul>
   </div>
   <div id="player" hidden>
@@ -122,9 +129,16 @@
       <pre id="error" role="alert"></pre>
     </main>
     <div id="pad">
-      <div class="key shoulder" data-control="l">L</div>
-      <div class="key shoulder" data-control="r">R</div>
-      <div class="cluster" data-control="cross">
+      <div class="shoulders">
+        <div class="key shoulder extra" data-control="l2">L2</div>
+        <div class="key shoulder" data-control="l">L</div>
+      </div>
+      <div class="shoulders">
+        <div class="key shoulder" data-control="r">R</div>
+        <div class="key shoulder extra" data-control="r2">R2</div>
+      </div>
+      <div class="cluster stick extra" data-control="stick"><div class="key knob"></div></div>
+      <div class="cluster cross" data-control="cross">
         <div class="key top" data-button="up">▲</div>
         <div class="key west" data-button="left">◀</div>
         <div class="key east" data-button="right">▶</div>

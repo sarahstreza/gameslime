@@ -25,7 +25,7 @@ impl Type {
         use Type::*;
         match console {
             Console::One => &[Tiles, Sprites, Palette, Tilemap, Pcm, Data],
-            Console::Two => &[Tiles, Indexed, Direct, Palette, Tilemap, Data],
+            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Data],
         }
     }
 
@@ -42,8 +42,9 @@ impl Type {
         }
     }
 
-    pub fn options(self) -> &'static [&'static str] {
+    pub fn options(self, console: Console) -> &'static [&'static str] {
         match self {
+            Type::Sprites if console == Console::Two => &["width", "height", "file", "palette", "base"],
             Type::Tiles | Type::Indexed => &["file", "palette", "base"],
             Type::Sprites => &["size", "file", "palette", "base"],
             Type::Palette | Type::Data | Type::Direct => &["file"],
@@ -66,8 +67,8 @@ pub struct Info {
     pub length: usize,
     /// Bytes in one element.
     pub element: usize,
-    /// Pixels along the side of a tile or sprite image.
-    pub size: usize,
+    /// Pixels across and down a tile or sprite image.
+    pub image: [usize; 2],
     pub rate: u16,
     pub loop_point: u16,
     pub width: u16,
@@ -83,7 +84,7 @@ impl Info {
     pub fn details(&self) -> [u8; 4] {
         let two = |a: u16, b: u16| [a.to_le_bytes(), b.to_le_bytes()].concat().try_into().expect("four bytes");
         match self.kind {
-            Type::Sprites => [self.size.ilog2() as u8 - 2, 0, 0, 0],
+            Type::Sprites => [self.image[0].ilog2() as u8 - 2, 0, 0, 0],
             Type::Tilemap => two(self.width, self.height),
             Type::Pcm => two(self.rate, self.loop_point),
             _ => [0; 4],
@@ -103,25 +104,29 @@ impl<P: Copy> Picture<P> {
         self.pixels.len() / self.width
     }
 
-    /// Check that the picture can be cut into squares of this size.
-    pub fn check_size(&self, size: usize) -> Result<()> {
+    /// Check that the picture can be cut into images of this width and height.
+    pub fn check_size(&self, [across, down]: [usize; 2]) -> Result<()> {
         let (width, height) = (self.width, self.height());
-        if width.is_multiple_of(size) && height.is_multiple_of(size) {
+        if width.is_multiple_of(across) && height.is_multiple_of(down) {
             return Ok(());
         }
         problem(
-            format!("the picture is {width}x{height} pixels, which does not divide into {size}x{size} images"),
-            format!("make its width and height multiples of {size}"),
+            format!("the picture is {width}x{height} pixels, which does not divide into {across}x{down} images"),
+            if across == down {
+                format!("make its width and height multiples of {across}")
+            } else {
+                format!("make its width a multiple of {across} and its height a multiple of {down}")
+            },
         )
     }
 
-    /// Cut into squares, left to right and then top to bottom.
-    pub fn cut(&self, size: usize) -> Vec<P> {
+    /// Cut into images of this width and height, left to right and then top to bottom.
+    pub fn cut(&self, [across, down]: [usize; 2]) -> Vec<P> {
         let mut out = Vec::with_capacity(self.pixels.len());
-        for top in (0..self.height()).step_by(size) {
-            for left in (0..self.width).step_by(size) {
-                for row in top..top + size {
-                    out.extend_from_slice(&self.pixels[row * self.width + left..][..size]);
+        for top in (0..self.height()).step_by(down) {
+            for left in (0..self.width).step_by(across) {
+                for row in top..top + down {
+                    out.extend_from_slice(&self.pixels[row * self.width + left..][..across]);
                 }
             }
         }
@@ -357,9 +362,9 @@ mod tests {
     #[test]
     fn pictures_are_cut_in_reading_order() {
         let picture = Picture { width: 4, pixels: (0..16).collect::<Vec<u8>>() };
-        assert_eq!(picture.cut(2), [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]);
-        assert!(picture.check_size(4).is_ok());
-        assert!(picture.check_size(8).is_err());
+        assert_eq!(picture.cut([2, 2]), [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15]);
+        assert!(picture.check_size([4, 4]).is_ok());
+        assert!(picture.check_size([8, 8]).is_err());
     }
 
     fn wav(channels: u16, rate: u32, bits: u16, samples: &[u8]) -> Vec<u8> {

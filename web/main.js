@@ -57,7 +57,7 @@ const play = (game, id, speaker, signal) => {
     let error;
     try {
       for (let due = clock.tick(now); due > 0; due--) {
-        game.setPad(pad.held);
+        game.setPad(pad.state);
         game.runFrame();
         speaker?.play(game.samples);
       }
@@ -74,6 +74,12 @@ const play = (game, id, speaker, signal) => {
   requestAnimationFrame(update);
 };
 
+/** Draw the pad for a game that uses the sticks, L2 and R2, or for one that does not. */
+const useSticks = (used) => {
+  gamepads.sticks = used;
+  element("pad").classList.toggle("sticks", used);
+};
+
 /** Load a game and play it. It waits for the Play button unless a tap has already allowed sound. */
 const open = async ({ cartridge: file }, signal) => {
   const button = element("play");
@@ -87,6 +93,7 @@ const open = async ({ cartridge: file }, signal) => {
     const id = gameId(cartridge);
     const game = await Console.start(wasm, cartridge, readSave(id, storage));
     if (signal.aborted) return;
+    useSticks(game.sticks);
     // This also clears it.
     [canvas.width, canvas.height] = [game.width, game.height];
     resize();
@@ -187,6 +194,7 @@ try {
   const route = () => {
     leave.abort();
     leave = new AbortController();
+    useSticks(false);
     const game = gameAt(location.hash, games);
     listIsBehind = game !== undefined && !element("directory").hidden;
     element("directory").hidden = game !== undefined;

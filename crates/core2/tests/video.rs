@@ -1,7 +1,7 @@
 //! Pictures, checked by hand and against a second, slower drawing of the spec's formulas.
 
 mod common;
-use common::{boot, draw, get, poke, rom, set, set_long, try_set};
+use common::{Data, boot, colors, draw, get, pixel, poke, rgb, rom, set, set_long, try_set};
 use slime_core2::video::{HEIGHT, PICTURE_SIZE, WIDTH};
 use slime_core2::{Machine, Stop, VideoError};
 
@@ -44,26 +44,6 @@ const SUBTRACT: u16 = 96;
 
 fn layer(number: u32, field: u32) -> u32 {
     0xFF_0100 + number * 0x40 + field
-}
-
-/// A solid color from 5-bit channels.
-fn rgb(r: u16, g: u16, b: u16) -> u16 {
-    0x8000 | b << 10 | g << 5 | r
-}
-
-fn colors(m: &mut Machine, address: u32, colors: &[u16]) {
-    poke(m, address, &colors.iter().flat_map(|color| color.to_le_bytes()).collect::<Vec<_>>());
-}
-
-/// The 5-bit color of a pixel of the finished picture, with the top bit set.
-fn pixel(m: &Machine, x: usize, y: usize) -> u16 {
-    let [r, g, b, a] = m.picture().as_chunks::<4>().0[y * WIDTH + x];
-    assert_eq!(a, 255);
-    let five = |value: u8| {
-        assert_eq!(value, value >> 3 << 3 | value >> 5, "a 5-bit value shown with 8 bits");
-        u16::from(value >> 3)
-    };
-    rgb(five(r), five(g), five(b))
 }
 
 /// A machine with a direct layer 0 of 4×3 pixels, whose colors are red = 1 + column, green = 1 + row.
@@ -153,7 +133,7 @@ fn registers_keep_what_they_can_hold() {
             set(&mut m, address, 0);
         }
     }
-    for address in [layer(0, 50), layer(0, 62), layer(4, 0), 0xFF_00FE, 0xFF_0014] {
+    for address in [layer(0, 50), layer(0, 62), 0xFF_0280, 0xFF_00FE, 0xFF_0018] {
         assert_eq!(try_set(&mut m.clone(), address, 0).unwrap_err().reason, Stop::Unmapped(address));
     }
 }
@@ -427,22 +407,6 @@ fn layers_that_cannot_be_drawn_stop_the_machine() {
             set(&mut m, layer(number, CUT_TOP), 240);
         }
         draw(&mut m).unwrap();
-    }
-}
-
-/// Random numbers for the test below.
-struct Data(u64);
-
-impl Data {
-    fn below(&mut self, limit: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 8) % limit
-    }
-
-    fn word(&mut self) -> u16 {
-        self.below(0x1_0000) as u16
     }
 }
 

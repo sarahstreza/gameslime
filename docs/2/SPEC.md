@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything up to [Sprites](#sprites) is built. The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything up to the [3D unit](#3d-unit) is built, and so are the [controllers](#controllers). The rest is not; the [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -109,7 +109,9 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF000C` | Write | `LOG` | One character for the debug log, 0–255 |
 | `$FF000E` | Both | `BACKDROP` | The color behind everything. Its top bit does nothing |
 | `$FF0010` | Write | `COPY` | The address of a [copy](#copier) to do, 4 bytes. Only `stp` works |
+| `$FF0014` | Read | `SPRITES_LOST` | How many [sprites](#sprites) did not fit in the last picture |
 | `$FF0100` | Both | `LAYER0` | [Layer](#layers) 0. The others follow at `$FF0140`, `$FF0180` and `$FF01C0` |
+| `$FF0200` | Read | `PORT1` | [Controller port](#controllers) 1. The others follow at `$FF0220`, `$FF0240` and `$FF0260` |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
 
@@ -286,23 +288,54 @@ A value that a register cannot hold stops the machine when it is written.
 
 ## Sprites
 
-512 records of 32 bytes. Everything about a sprite is in its own record.
+512 of them, each a 32-byte record in the sprite table. `SPRITE_X` is the offset of a field, and `SPRITE0_X` its address in sprite 0. The records are memory like any other: bytes work, and the copier can write many at once.
 
-| Field | Size | Meaning |
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `X` | The column of the screen where the image's left edge is, before turning and scaling; signed |
+| +2 | 2 | `Y` | The line where its top is; signed |
+| +4 | 4 | `IMAGE` | Address in video RAM of its pixels, row by row |
+| +8 | 2 | `WIDTH` | Pixels across, 1–256 |
+| +10 | 2 | `HEIGHT` | Pixels down, 1–256 |
+| +12 | 2 | `MODE` | See below. 0 is off, and then nothing else in the record matters |
+| +14 | 2 | `PALETTE` | A [palette field](#color), for indexed pixels |
+| +16 | 2 | `ANGLE` | 65,536 is a full turn, clockwise |
+| +18 | 2 | `SCALE_X` | 8.8 fixed point; 256 is actual size, 512 is double. Negative flips; 0 shows nothing |
+| +20 | 2 | `SCALE_Y` | The same, down |
+| +22 | 2 | `SHEAR` | 8.8 fixed point, signed: how far a row moves right for each pixel down |
+| +24 | 2 | `ALPHA` | For [blending](#blending), 0–256 |
+| +26 | 6 | `USER` | Free for the game to use |
+
+**A sprite's `MODE`** is a sum of these. The first six mean the same as in a [layer's](#layers). Bits 2, 4, 7 and 13–15 are 0.
+
+| Name | Value | Meaning |
 |---|---|---|
-| `X`, `Y` | 2 each | Top left corner before turning and scaling; signed |
-| `IMAGE` | 4 | Address in video RAM |
-| `WIDTH`, `HEIGHT` | 2 each | 1–256 |
-| `ATTR` | 2 | On, flips, layer, format, blending with the same bits as a layer |
-| `PALETTE` | 2 | Palette, and an offset added to indexed pixels |
-| `ANGLE` | 2 | 65,536 is a full turn, about the center |
-| `SCALE_X`, `SCALE_Y` | 2 each | 8.8 fixed point; 256 is actual size |
-| `SHEAR` | 2 | 8.8 fixed point |
-| `ALPHA` | 2 | Amount for mixing |
-| `USER` | 6 | Free for the game to use |
+| | 0 | Off |
+| `MODE_INDEXED` | 2 | Indexed pixels |
+| `MODE_DIRECT` | 3 | Direct pixels |
+| `MODE_TRANSFORM` | 8 | Use `ANGLE`, `SCALE_X`, `SCALE_Y` and `SHEAR`, which are ignored otherwise |
+| `BLEND_MIX` | 32 | [Blending](#blending) |
+| `BLEND_ADD` | 64 | |
+| `BLEND_SUBTRACT` | 96 | |
+| `SPRITE_FLIP_X` | 256 | Mirror the image left to right, before the transform |
+| `SPRITE_FLIP_Y` | 512 | Mirror it top to bottom |
+| `SPRITE_LAYER0` | 0 | Just above layer 0 |
+| `SPRITE_LAYER1` | 1024 | Just above layer 1 |
+| `SPRITE_LAYER2` | 2048 | Just above layer 2 |
+| `SPRITE_LAYER3` | 3072 | Just above layer 3 |
+| `SPRITE_CUT` | 4096 | Leave out what the layer's `CUT_` registers leave out, for split screens |
 
-- Angle, scale and shear together can express any affine transform. They replace the raw matrix of the SNES and the Game Boy Advance, whose entries map the screen back to the image and are easy to get backwards.
-- **Limit:** 8,192 sprite pixels on a line, enough for 256 sprites 32 pixels wide. Sprites past the limit are not drawn, and a register counts them.
+- **Order:** a sprite draws just above its layer, even if that layer is off. Of two on the same layer, the higher number is in front.
+- **The transform** is a [layer's](#the-transform), with the middle of the image staying where it is. With W and H for its width and height, h = 2 × (x − `X`) + 1 − W and k = 2 × (y − `Y`) + 1 − H, the screen's pixel (x, y) shows column (W × 65,536 + h × *du* + k × *ru*) ÷ 2 ÷ 65,536, rounded down, and the row in the same way. A sprite without a transform uses the same formula at actual size. Nothing is smoothed.
+- **Limit:** sprites can cover 8,192 pixels of a line, enough for 256 that are 32 pixels wide. Every pixel of the screen inside a sprite's image counts, even where the image is clear. Those off the screen or cut away do not. The console counts from sprite 511 down. The first that does not fit is left out of that line, and so are all the lower numbers on it. The sprites in front are therefore the last to go.
+- **`SPRITES_LOST`** is how many sprites were left out of at least one line of the last finished picture.
+- **Changes** show from the next line on, as for layers.
+
+These stop the machine at the start of any visible line, for every sprite that is on, wherever it is:
+
+- A `MODE` that is not a sum of the values above, a palette field with one of its top bits set, or an `ALPHA` over 256
+- A width or height that is not 1–256
+- Pixels that are not wholly in video RAM, or direct pixels at an odd address
 
 ## 3D unit
 
@@ -349,7 +382,34 @@ Players who connect directly can see each other's IP address. The page must say 
 
 ## Controllers
 
-4 ports, updated once a frame as in Game Slime. The standard pad gains two analog sticks and the L2 and R2 buttons, which 3D games need. The touch pad gets one stick, shown when a game asks for it.
+4 ports. `PORT1` to `PORT4` are the addresses of their registers, which can only be read:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 2 | `TYPE` | 0 = nothing is plugged in, 1 = a pad |
+| +2 | 2 | `HELD` | Buttons down now, a sum of the values below |
+| +4 | 2 | `PRESSED` | Buttons that went down at this update |
+| +6 | 2 | `RELEASED` | Buttons that came up at this update |
+| +8 | 2 | `LEFT_X` | The left stick, from −256 at the left to 256 at the right |
+| +10 | 2 | `LEFT_Y` | The same, from −256 at the top to 256 at the bottom |
+| +12 | 2 | `RIGHT_X` | The right stick |
+| +14 | 2 | `RIGHT_Y` | |
+
+| Button | Value | Button | Value |
+|---|---|---|---|
+| `PAD_UP` | 1 | `PAD_Y` | 128 |
+| `PAD_DOWN` | 2 | `PAD_L` | 256 |
+| `PAD_LEFT` | 4 | `PAD_R` | 512 |
+| `PAD_RIGHT` | 8 | `PAD_START` | 1024 |
+| `PAD_A` | 16 | `PAD_SELECT` | 2048 |
+| `PAD_B` | 32 | `PAD_L2` | 4096 |
+| `PAD_X` | 64 | `PAD_R2` | 8192 |
+
+- **Input updates once a frame, at the start of vertical blank**, before any handler runs and before `vsync` returns. It then holds still. Until the first update, every register is 0.
+- **Sticks are 8.8 fixed point**, so 256 is 1: `mulq` with a speed gives the speed for how far the stick is pushed. A stick pushed diagonally reaches about 181 both ways.
+- **Most games only need the cross and the buttons.** Without [`.sticks`](ASM.md#a-complete-program) in its source, a game has a pad like Game Slime's: the sticks, L2 and R2 read as 0, and the page turns the left stick into the cross.
+- **With `.sticks`**, a game sees all of the pad. The cross and the sticks are then apart, so the game decides what each does. Touch has the left stick in place of the cross, and the keyboard has the cross but no sticks. So let either of them do what the game needs most, such as steering.
+- Touch, the keyboard and every gamepad are one pad in port 1.
 
 ## Cartridge and tools
 
@@ -371,7 +431,8 @@ A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this he
 | `$14` | 4 | The first address after the game's variables; the stack stays above it |
 | `$18` | 8 | Game ID, padded with zeros |
 | `$20` | 32 | Title in UTF-8, padded with zeros |
-| `$40` | 64 | 0; reserved |
+| `$40` | 1 | What the game uses: bit 0 is for the [sticks](#controllers). The others must be 0 |
+| `$41` | 63 | 0; reserved |
 
 ## The PC, later
 
@@ -413,9 +474,13 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 
 1. **CPU, memory map and assembler**, with a CPU reference like Game Slime's. **Built**, with [programs that draw text](../../games/2/README.md).
 2. **Copier, color and layers**, with transforms, blending and line tables. **Built**, with [a flight over islands](../../games/2/README.md#islandsasm) that also runs on the page.
-3. **Sprites and controllers**, then a first small 2D game.
+3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.**
 5. **3D unit**, then a small 3D game.
 6. **Link port**: in the headless runner first, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
+
+Games to make when the console can run them:
+
+- **A flight sim**, grown from the flight over islands. It needs the 3D unit for its land and planes.

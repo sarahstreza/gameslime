@@ -3,6 +3,7 @@
 //! Every access is checked before anything changes, so an instruction that
 //! stops the machine leaves no trace.
 
+use crate::input;
 use crate::isa::{self, LONGEST};
 use crate::machine::Machine;
 use crate::random::Random;
@@ -21,7 +22,8 @@ pub const SAVE_END: u32 = SAVE + SAVE_SIZE as u32;
 /// Bytes of save RAM.
 pub const SAVE_SIZE: usize = 0x8000;
 /// The sprite table, with the palettes right after it.
-pub const TABLES: u32 = 0xD0_0000;
+pub const SPRITES: u32 = 0xD0_0000;
+pub const TABLES: u32 = SPRITES;
 pub const TABLES_END: u32 = 0xD0_6000;
 pub const PALETTES: u32 = 0xD0_4000;
 /// The registers of the hardware. Each is one word.
@@ -40,6 +42,7 @@ pub(crate) const BACKDROP: u32 = 0xFF_000E;
 /// Two words, which only work together.
 const COPY: u32 = 0xFF_0010;
 const COPY_HIGH: u32 = 0xFF_0012;
+const SPRITES_LOST: u32 = 0xFF_0014;
 /// The registers of layer 0. The other layers follow.
 pub(crate) const LAYERS: u32 = 0xFF_0100;
 
@@ -73,7 +76,10 @@ impl Machine {
                 self.save_changed = true;
                 Some(bytes)
             }
-            TABLES..TABLES_END => self.tables.get_mut(at(TABLES)..)?.first_chunk_mut(),
+            TABLES..TABLES_END => {
+                self.sprites.changed |= address < PALETTES;
+                self.tables.get_mut(at(TABLES)..)?.first_chunk_mut()
+            }
             _ => None,
         }
     }
@@ -98,7 +104,10 @@ impl Machine {
                 self.save_changed = true;
                 self.save.get_mut(at(SAVE)..)
             }
-            TABLES..TABLES_END => self.tables.get_mut(at(TABLES)..),
+            TABLES..TABLES_END => {
+                self.sprites.changed |= address < PALETTES;
+                self.tables.get_mut(at(TABLES)..)
+            }
             _ => None,
         }
     }
@@ -227,7 +236,9 @@ impl Machine {
             FRAME => self.frame(),
             INT_ENABLE => self.int_enable,
             RANDOM => self.random.next(),
+            SPRITES_LOST => self.sprites.lost_count,
             _ if Video::has_register(address) => self.video_unit.load(address),
+            _ if input::has_register(address) => self.load_port(address),
             _ => unreachable!("checked"),
         }
     }
@@ -238,9 +249,12 @@ impl Machine {
             INT_ENABLE => 3,
             SEED => 0xFFFF,
             LOG => 0xFF,
-            LINE | FRAME | RANDOM => return Err(Stop::ReadOnly(address)),
+            LINE | FRAME | RANDOM | SPRITES_LOST => return Err(Stop::ReadOnly(address)),
             COPY | COPY_HIGH => return Err(Stop::HalfOfCopy),
             _ => {
+                if input::has_register(address) {
+                    return Err(Stop::ReadOnly(address));
+                }
                 return match Video::accepts(address, value) {
                     Some(true) => Ok(()),
                     Some(false) => Err(Stop::BadValue { address, value }),
@@ -280,8 +294,8 @@ fn second_word(address: u32) -> Result<u32, Stop> {
 
 fn check_load(address: u32) -> Result<(), Stop> {
     match address {
-        LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM => Ok(()),
-        _ if Video::has_register(address) => Ok(()),
+        LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST => Ok(()),
+        _ if Video::has_register(address) || input::has_register(address) => Ok(()),
         SEED | LOG | COPY | COPY_HIGH => Err(Stop::WriteOnly(address)),
         _ => Err(Stop::Unmapped(address)),
     }
