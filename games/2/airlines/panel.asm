@@ -25,11 +25,6 @@ SIGN_FLAPS   = 11
 SIGN_TRIM    = 12
 PANEL_SIGNS  = 13
 
-        .macro sign image, x, y, wide, high, mode
-        .word \x, \y
-        .long \image
-        .word \wide, \high, \mode, 0, 0, 256, 256, 0, 256, 0, 0, 0
-        .endm
 STILL = MODE_DIRECT | SPRITE_LAYER2
 TURNS = MODE_DIRECT | SPRITE_LAYER2 | MODE_TRANSFORM
 

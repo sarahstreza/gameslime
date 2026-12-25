@@ -1,12 +1,7 @@
 ; The title, the menu that follows it, and what is kept in save RAM.
 
 MENU_ROW   = 12                       ; each item has two rows
-MENU_ITEMS = 5
-ITEM_FROM   = 0
-ITEM_RUNWAY = 1
-ITEM_START  = 2
-ITEM_HELP   = 3
-ITEM_STICK  = 4
+MENU_ITEMS = 7
 VALUE_AT    = 11                      ; the column of what is chosen
 
         .var item, 2                  ; the one that is lit
@@ -40,6 +35,11 @@ title_begins:
         stw  [chase_heading + 2], r0
         mov  r0, #VIEW_AROUND
         stw  [view], r0
+        mov  r0, #1
+        stw  [time_rate], r0
+        call measure_height
+        call begin_day
+        print_at credit_text, 4, 28, GREEN_TEXT
         mov  r0, #0
         stw  [numbers_shown], r0
         stw  [readout], r0
@@ -150,7 +150,7 @@ menu:   call fly_itself
         movp p0, #play_begins
         jmp  go_to
 @done:  ret
-choices: .long choose_port, choose_strip, choose_start, choose_help, choose_stick
+choices: .long choose_port, choose_strip, choose_start, choose_time, choose_weather, choose_help, choose_stick
 
 fly_itself:
         ldw  r0, [helped]
@@ -234,6 +234,21 @@ choose_start:
         xor  r0, #1
         stw  [start_chosen], r0
         ret
+; The sky behind the menu shows both of these.
+choose_time:
+        ldw  r0, [time_chosen]
+        add  r0, r8
+        mov  r1, #HOURS
+        call wrap
+        stw  [time_chosen], r0
+        jmp  begin_day
+choose_weather:
+        ldw  r0, [weather_chosen]
+        add  r0, r8
+        mov  r1, #WEATHERS
+        call wrap
+        stw  [weather_chosen], r0
+        jmp  begin_day
 choose_help:
         ldw  r0, [helped]
         xor  r0, #1
@@ -263,8 +278,10 @@ show_menu:
         print_at from_word, 3, MENU_ROW, GREEN_TEXT
         print_at strip_word, 3, MENU_ROW + 2, GREEN_TEXT
         print_at start_word, 3, MENU_ROW + 4, GREEN_TEXT
-        print_at help_word, 3, MENU_ROW + 6, GREEN_TEXT
-        print_at stick_word, 3, MENU_ROW + 8, GREEN_TEXT
+        print_at time_word, 3, MENU_ROW + 6, GREEN_TEXT
+        print_at weather_word, 3, MENU_ROW + 8, GREEN_TEXT
+        print_at help_word, 3, MENU_ROW + 10, GREEN_TEXT
+        print_at stick_word, 3, MENU_ROW + 12, GREEN_TEXT
         ; The arrow.
         ldw  r0, [item]
         ext  p1, r0
@@ -295,37 +312,54 @@ show_menu:
         mov  r4, #WHITE_TEXT
         call print
         call show_choices
-        print_at fly_text, 3, MENU_ROW + 11, GOLD_TEXT
-        print_at credit_text, 3, MENU_ROW + 16, GREEN_TEXT
+        print_at fly_text, 3, MENU_ROW + 14, GOLD_TEXT
         ; The logbook, once there is something in it.
         ldw  r0, [landings]
         test r0, r0
         jeq  @done
-        print_at logbook_text, 3, MENU_ROW + 14, WHITE_TEXT
+        print_at logbook_text, 3, MENU_ROW + 16, WHITE_TEXT
         ldw  r0, [landings]
         ext  p0, r0
-        movp p1, #TEXT + ((MENU_ROW + 14) * 64 + 13) * 4
+        movp p1, #TEXT + ((MENU_ROW + 16) * 64 + 13) * 4
         mov  r8, #4
         call print_value
         ldw  r0, [best_touch]
         ext  p0, r0
-        movp p1, #TEXT + ((MENU_ROW + 14) * 64 + 24) * 4
+        movp p1, #TEXT + ((MENU_ROW + 16) * 64 + 24) * 4
         mov  r8, #4
         jmp  print_value
 @done:  ret
 
 show_choices:
         call @start
+        call @time
+        call @weather
         call @help
-        one_of up_climbs, pull_text, push_text, 4
+        one_of up_climbs, pull_text, push_text, 6
         ret
+@time:  ldw  r0, [time_chosen]
+        movp p1, #TEXT + ((MENU_ROW + 6) * 64 + VALUE_AT) * 4
+        movp p2, #time_names
+        jmp  @name
+@weather:
+        ldw  r0, [weather_chosen]
+        movp p1, #TEXT + ((MENU_ROW + 8) * 64 + VALUE_AT) * 4
+        movp p2, #weather_names
+@name:  ext  p0, r0
+        shlp p0, #2
+        addp p0, p2
+        ldp  p0, [p0]
+        mov  r4, #WHITE_TEXT
+        jmp  print
 @start: one_of start_chosen, ready_text, final_text, 2
         ret
-@help:  one_of helped, alone_text, help_text, 3
+@help:  one_of helped, alone_text, help_text, 5
         ret
 from_word:    .byte "FROM", 0
 strip_word:   .byte "RUNWAY", 0
 start_word:   .byte "START", 0
+time_word:    .byte "TIME", 0
+weather_word: .byte "WEATHER", 0
 help_word:    .byte "HELP", 0
 stick_word:   .byte "STICK", 0
 ready_text:   .byte "READY TO TAKE OFF", 0
@@ -334,6 +368,20 @@ alone_text:   .byte "OFF: ALL BY HAND", 0
 help_text:    .byte "ON: IT HOLDS ITSELF", 0
 pull_text:    .byte "PULL BACK TO CLIMB", 0
 push_text:    .byte "PUSH UP TO CLIMB", 0
+time_names:   .long afternoon_text, sunset_text, night_text, sunrise_text, morning_text, noon_text
+afternoon_text: .byte "AFTERNOON", 0
+sunset_text:  .byte "SUNSET", 0
+night_text:   .byte "NIGHT", 0
+sunrise_text:    .byte "SUNRISE", 0
+morning_text: .byte "MORNING", 0
+noon_text:    .byte "NOON", 0
+weather_names: .long few_text, no_clouds_text, gray_text, rain_text, fog_text, changing_text
+few_text:     .byte "A FEW CLOUDS", 0
+no_clouds_text:  .byte "CLEAR", 0
+gray_text:    .byte "OVERCAST", 0
+rain_text:    .byte "RAIN", 0
+fog_text:     .byte "FOG", 0
+changing_text: .byte "CHANGING", 0
 fly_text:     .byte "A: FLY   X: MAP", 0
 credit_text:  .byte "LAND: ESA WORLDCOVER, CC BY 4.0", 0 ; its license asks for this
 logbook_text: .byte "LANDINGS          BEST      FT/MIN", 0
@@ -342,7 +390,7 @@ logbook_text: .byte "LANDINGS          BEST      FT/MIN", 0
 
 ; Save RAM starts with this, or it holds nothing of ours yet.
 KEEP_MARK = $5A1A
-KEPT_SIZE = 20
+KEPT_SIZE = 24
 
         .var kept, KEPT_SIZE
 KEPT_STICK    = 2
@@ -352,6 +400,8 @@ KEPT_LANDINGS = 8
 KEPT_BEST     = 10
 KEPT_CODE     = 12                    ; of the airport, because its number can change with the packs
 KEPT_STRIP    = 16
+KEPT_TIME     = 18
+KEPT_WEATHER  = 20
 
 load_save:
         movp p4, #home_code
@@ -369,7 +419,16 @@ load_save:
         stw  [landings], r0
         ldw  r0, [kept + KEPT_BEST]
         stw  [best_touch], r0
-        movp p4, #kept + KEPT_CODE
+        ; Older ones have zeros here, which are the first of each.
+        ldw  r0, [kept + KEPT_TIME]
+        cmp  r0, #HOURS
+        jgeu @sky
+        stw  [time_chosen], r0
+@sky:   ldw  r0, [kept + KEPT_WEATHER]
+        cmp  r0, #WEATHERS
+        jgeu @place
+        stw  [weather_chosen], r0
+@place: movp p4, #kept + KEPT_CODE
 @port:  movp p0, #sessile_172
         stp  [plane], p0
         ; The airport with that code.
@@ -415,6 +474,10 @@ save_all:
         stw  [kept + KEPT_LANDINGS], r0
         ldw  r0, [best_touch]
         stw  [kept + KEPT_BEST], r0
+        ldw  r0, [time_chosen]
+        stw  [kept + KEPT_TIME], r0
+        ldw  r0, [weather_chosen]
+        stw  [kept + KEPT_WEATHER], r0
         ldw  r0, [port_chosen]
         call airport_at
         ldp  p1, [p0 + AIRPORT_CODE]
