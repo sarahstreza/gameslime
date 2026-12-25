@@ -48,7 +48,7 @@ To put a game on the page, add it to [`games/directory.json`](games/directory.js
 
 To build the web page into `target/site`, run `scripts/build-web.sh`.
 
-To get every game's cartridge without building, download `cartridges.zip` from the [latest release](https://github.com/sarahstreza/gameslime/releases/latest).
+To get every game's cartridge without building, download `cartridges.zip` from the [latest release](https://github.com/sarahstreza/gameslime/releases/latest). Game Slime's are in its folder `gameslime`, and Game Slime 2's in `gameslime2`.
 
 ## License
 

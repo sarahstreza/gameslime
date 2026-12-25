@@ -16,10 +16,7 @@ jobs:
       - run: scripts/build-web.sh
       - run: node --test scripts/test-web.mjs
       # Every game's cartridge, to download from the run's page and play with `slime run`.
-      - run: |
-          mkdir -p target/cartridges/2
-          cp target/site/*/*.slime target/cartridges/
-          cp target/site/*/2/*.slime target/cartridges/2/
+      - run: scripts/collect-cartridges.sh
       - uses: actions/upload-artifact@v7
         with:
           name: cartridges

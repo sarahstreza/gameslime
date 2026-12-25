@@ -13,7 +13,7 @@ Every push to `main` publishes a release. Open the [latest release](https://gith
 | `libretro-android-arm64` | Nearly every Android phone, with the 64-bit RetroArch |
 | `libretro-android-armv7`, `libretro-android-x86_64` | Other Android devices |
 
-The games are in `cartridges.zip` of the same release. Those in its folder `2` are for Game Slime 2.
+The games are in `cartridges.zip` of the same release. It has a folder for each console, `gameslime` and `gameslime2`, to copy to where you keep your ROMs.
 
 For the core of another branch, open its run of [Libretro core](https://github.com/sarahstreza/gameslime/actions/workflows/libretro.yml) and download the artifact of the same name. GitHub asks you to sign in, and keeps artifacts for 90 days.
 
