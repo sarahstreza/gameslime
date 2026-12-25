@@ -41,6 +41,16 @@
     "pictureFrame": 5700
   },
   {
+    "game": "2/soccer",
+    "about": "Soccer between 96 clubs of four countries that you have never heard of. For Game Slime 2. Quick matches against the console, a second pad, or just to watch, with all the rules, replays and team sheets. A season and a manager's job come next.",
+    "controls": [
+      ["Left stick or ◀ ▶ ▲ ▼", "Run and aim"], ["B", "Pass · hold to defend"], ["A", "Shoot · tackle"],
+      ["Y", "Cross · slide"], ["X", "Through ball · keeper out"], ["R2", "Sprint"], ["L2", "Shield · jockey"],
+      ["L", "Switch player"], ["START", "Pause"]
+    ],
+    "pictureFrame": 2200
+  },
+  {
     "game": "2/wing",
     "about": "The slime in the jam jar flies into the third dimension, with two wingmates, against the fleet of the salt. For Game Slime 2. Five missions: a flight over salt flats, a lake with hills to fly over freely, a belt of candy in space, a hunt for tankers that ends in a duel, and a battle over a station that ends in its trench.",
     "controls": [
