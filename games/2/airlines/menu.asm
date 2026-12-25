@@ -372,8 +372,8 @@ load_save:
         stw  [port_chosen], r8
         ret
 @found: stw  [port_chosen], r8
-        ldw  r1, [kept]
-        cmp  r1, #KEEP_MARK
+        ldw  r4, [kept]
+        cmp  r4, #KEEP_MARK
         jne  @done
         ; Its runway, if it still has that many.
         ldw  r1, [p0 + AIRPORT_STRIPS]

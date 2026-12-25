@@ -294,6 +294,29 @@ fn it_lands_and_the_logbook_keeps_it() {
 }
 
 #[test]
+fn what_was_chosen_is_still_there_the_next_time() {
+    let mut pilot = Pilot::new();
+    pilot.hold(0, [0, 0], 20);
+    pilot.press(START);
+    // Another airport, the other end of its runway, in the air, and no help.
+    for _ in 0..4 {
+        pilot.press(RIGHT);
+        pilot.press(DOWN);
+    }
+    let names = ["port_chosen", "strip_chosen", "start_chosen", "helped"];
+    let chosen = names.map(|name| pilot.get(name));
+    assert_eq!(chosen[1..], [1, 1, 0]);
+    pilot.press(A);
+    assert_eq!(pilot.stage(), "play");
+    let mut again = Pilot::new();
+    assert_ne!(again.get("port_chosen"), chosen[0]);
+    again.machine.load_save(pilot.machine.save());
+    again.hold(0, [0, 0], 20);
+    assert_eq!(again.stage(), "title");
+    assert_eq!(names.map(|name| again.get(name)), chosen);
+}
+
+#[test]
 fn a_flight_can_start_at_every_runway() {
     let mut pilot = Pilot::flying(0, 1);
     let ports = pilot.word(pilot.long(pilot.at("ports")) + 6);
