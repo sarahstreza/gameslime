@@ -475,6 +475,7 @@ weathers:
         weather 0.0, 1.0, 550.0, 9000.0, 1.0, 7.0, 90.0       ; rain
         weather 0.0, 1.0, 0.0, 1800.0, 0.0, 0.5, 1800.0       ; fog: a cloud on the ground
         weather 0.0, 1.0, 130.0, 4000.0, 0.0, 3.0, 90.0       ; low clouds
+FOG        = 4
 LOW_CLOUDS = 5
 CHANGING = 6
 WEATHERS = 7

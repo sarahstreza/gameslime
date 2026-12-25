@@ -19,6 +19,7 @@ Each stage is a whole game that can be played on the page.
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Built |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Built |
+| 6 | Short lessons, and a logbook of firsts, airports and ranks | Built |
 
 ## Flying
 
@@ -27,10 +28,31 @@ Each stage is a whole game that can be played on the page.
 - **Pulling back climbs**, as in a plane. The menu turns it around.
 - **The cross steers until a stick has moved**, because a keyboard has no stick. From then on it sets the flaps and the trim, which B with the cross or the stick always does.
 - **A crash is short.** One line says what went wrong, and A flies the same start again.
-- **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway. The logbook keeps how many there were, and the softest.
+- **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway.
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
 - **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it levels its wings, holds its heading, and stays as high as it is or goes on to climb or sink as it did. Its height then changes evenly, because 16 times as fast every nod would be a jump, and gusts would only shake it. It ends by itself close to the ground, before a stall, 8 km before the airport that was chosen on the map, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
+
+## Lessons
+
+Y in the menu lists them. [`lessons.asm`](lessons.asm) has a table with all of them.
+
+- **All are open from the start**, and take a few minutes each. Who only wants to land may begin there.
+- **A lesson cannot be failed.** Each step waits until something in the plane is as it should be, for however long that takes. After a crash, A begins the lesson again.
+- **Each has a bonus for something bold**, such as leaning 60 degrees or taxiing with 35 knots. It can be done at any time in the lesson, and nothing depends on it.
+- **A lesson brings its own plane, airport, time and weather.** What the menu says is set aside, and is back afterwards.
+- **When it is over, one can fly on from there.**
+
+To add a step, add a `step` to a lesson: the text, how something has to be, where that is in the memory, the value, and for how many pictures. To add a lesson, add a record and its steps, and count it in `LESSONS`. There is room for 16, because save RAM has a bit for each, and the list has room for 8.
+
+## The logbook
+
+L in the menu opens it. [`logbook.asm`](logbook.asm) has it all.
+
+- **It counts different things and not the same ones**, so that people try more of them: airports, planes, lessons, and 12 kinds of landings. A rank comes from all of them. No number in it ever gets smaller, and it does not mention crashes.
+- **What is new gets a line in the report of the landing.** So one finds out that a landing in the fog counts by doing it. The page shows what is left.
+- **A landing beside a runway counts as one of the 12**, because it is one if one can walk away from it.
+- **The map says where one has been.** Save RAM keeps the codes of up to 1,024 airports, because their numbers change with the packs.
 
 ## The radio
 

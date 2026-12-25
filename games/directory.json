@@ -91,11 +91,11 @@
   },
   {
     "game": "2/airlines",
-    "about": "Fly anywhere on Earth, from any of 4,500 real airports with their real runways, in a small plane, a big jet, or one of three between them. Take off, look around, and land in one piece, by day or by night, in sunshine or in fog. Tune the radio, and the tower tells you the way. In the clouds, the autopilot and the radar lead you down. For Game Slime 2. A flight simulator that is still growing.",
+    "about": "Fly anywhere on Earth, from any of 4,500 real airports with their real runways, in a small plane, a big jet, or one of three between them. Take off, look around, and land in one piece, by day or by night, in sunshine or in fog. Tune the radio, and the tower tells you the way. In the clouds, the autopilot and the radar lead you down. New to flying? Y in the menu has short lessons. For Game Slime 2. A flight simulator.",
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["R2 L2", "Power"], ["L R", "Rudder"], ["A", "Brakes"], ["A + B", "Wheels up or down"],
       ["B + stick or cross", "Flaps ◀ ▶, trim ▲ ▼"], ["Right stick", "Look around"],
-      ["SELECT", "Cockpit or outside"], ["START", "Pause"], ["X", "Radio, autopilot, and to say an order back. In the menu and the pause, the map"], ["Y", "Faster time, high up"]
+      ["SELECT", "Cockpit or outside"], ["START", "Pause"], ["X", "Radio, autopilot, and to say an order back. In the menu and the pause, the map"], ["Y", "Faster time, high up. In the menu, lessons"]
     ],
     "pictureFrame": 330
   },

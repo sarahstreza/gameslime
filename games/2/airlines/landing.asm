@@ -392,6 +392,7 @@ judge_landing:
         sub  r0, #1
         stw  [report_time], r0
         jeq  clear_report
+        jmp  show_news
 @done:  ret
 @look:  ldw  r0, [landing]
         test r0, r0
@@ -476,10 +477,12 @@ judge_landing:
         mov  r8, #3
         call print_value
 @said:  effect sound_good
-        ; Only a runway counts for the logbook.
+        call note_landing
+        ldp  p5, [worst_touch]
+        ; Landings beside a runway are not counted.
         ldp  p0, [strip_found]
         cmpp p0, #0
-        jeq  @done
+        jeq  @save
         ldw  r0, [landings]
         add  r0, #1
         stw  [landings], r0
@@ -550,7 +553,14 @@ give_tips:
         stw  [goal_new], r0
         movp p0, #goal_tip
         jmp  show_tip
-@learn: ldw  r0, [helped]
+@learn: ; A lesson says what is next, if it is not what the tips say anyway.
+        ldp  p1, [lesson_step]
+        cmpp p1, #0
+        jeq  @usual
+        ldp  p0, [p1 + STEP_TEXT]
+        cmpp p0, #0
+        jne  show_tip
+@usual: ldw  r0, [helped]
         test r0, r0
         movp p0, #0
         jeq  show_tip

@@ -1,4 +1,4 @@
-; Slime Airlines: a flight simulator. So far it has a Sessile 172 and the whole Earth.
+; Slime Airlines: a flight simulator, with five planes and the whole Earth.
 ; Read airlines/DESIGN.md first.
 ; Run it with: slime run games/2/airlines.slime --input games/pictures/2/airlines.input --frames 1800 --png airlines.png
         .console 2
@@ -30,6 +30,8 @@
         .include "airlines/approach.asm"
         .include "airlines/map.asm"
         .include "airlines/menu.asm"
+        .include "airlines/lessons.asm"
+        .include "airlines/logbook.asm"
         .include "airlines/planes.asm"
 
 FRAMES_EACH = 2                       ; for each picture, so there are 30 in a second
@@ -419,6 +421,8 @@ play_begins:
         call begin_radio
         call begin_traffic
         call begin_guide
+        call begin_logbook
+        call place_lesson
         movp p0, #0
         call play_tune
         mov  r0, #1
@@ -459,12 +463,16 @@ play:   ldw  r0, [pressed]
         call guide_plane
         call choose_rate
         call fly_on
+        call count_time
         call hear_plane
         ldp  p0, [broken]
         cmpp p0, #0
         jne  @crash
         call run_radio
         call judge_landing
+        call watch_lesson
+        test r0, r0
+        jne  @learned
         ldw  r0, [stage_time]
         and  r0, #7
         cmp  r0, #4                   ; not in the same picture as the controllers
@@ -476,6 +484,9 @@ play:   ldw  r0, [pressed]
         jeq  give_tips
         ret
 @crash: movp p0, #crash_begins
+        jmp  go_to
+@learned:
+        movp p0, #praise_begins
         jmp  go_to
 @waiting:
         ldw  r0, [pressed]
