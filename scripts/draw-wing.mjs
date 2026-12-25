@@ -31,6 +31,7 @@ const PLAIN = {
 /** Colors that give their own light. */
 const BRIGHT = {
   BOLT: "#b4ff50", BOLT_CORE: "#f8ffd8", GRAIN: "#ff70c0", GRAIN_CORE: "#fff0fa",
+  STAR: "#ffffff", STAR_WARM: "#ffc890", STAR_BLUE: "#90b8ff", SPECK: "#c8c0f0",
   FLAME: "#ffa030", FLAME_CORE: "#fff4c0", LAMP: "#ff4040", COIN: "#ffd84c", COIN_DARK: "#e09020",
 };
 /** A color, its mode, how much of it covers what is behind, and its texture. */
@@ -146,6 +147,8 @@ function model(name, build) {
   if (process.env.VERBOSE) console.log(name, shape.triangles);
 }
 
+/** Angles above the horizon, in degrees. The sky has a color for each, and blends them in between. */
+const SKY_ANGLES = [90, 60, 28, 12, 4, 0, -12];
 /** Both sides of something: `make` gets 1 for the right and -1 for the left. */
 const pair = (make) => [1, -1].forEach(make);
 
@@ -404,6 +407,152 @@ model("mill_core", (s) => {
 
 // ---- The land
 
+/** A rock of some sides, with rings of points that are not quite where they should be. */
+const boulder = (s, paints, radius, sides, seed, squash = 1) => {
+  const random = randomizer(seed);
+  const rows = [-1, -0.62, 0, 0.62, 1];
+  s.solid(paints, rows.map((up, row) => (abs(up) === 1 ? [[0, up * radius * squash, 0]] : Array.from({ length: sides }, (_, k) => {
+    const [angle, far] = [((k + (row % 2) / 2) / sides) * TURN, sqrt(1 - up * up) * radius * (0.82 + 0.36 * random())];
+    return [cos(angle) * far, (up + (random() - 0.5) * 0.24) * radius * squash, sin(angle) * far];
+  }))));
+};
+// What drifts in the belt. The large ones do not break.
+model("candy", (s) => boulder(s, ["BERRY", "BERRY_LIGHT", "WHITE"], 3.6, 6, 31));
+model("boulder", (s) => {
+  boulder(s, ["ROCK_DARK", "PEAK", "PEAK_DARK", "ROCK_DARK"], 9.5, 8, 4, 0.9);
+  // Sugar that grew on it.
+  for (const [x, y, z, tall] of [[5, 5, -4, 4.4], [-6, 3, -4, 3.6], [1, -7, -4, 3.8], [-3, 6, 4, 4]]) {
+    const out = hypot(x, y, z);
+    const at = (far) => [x, y, z].map((part) => (part / out) * far);
+    const foot = at(7.4);
+    s.solid(["SALT", "SALT_SHADE"], [[[1.3, 0, 0], [0, 1.3, 0], [0, 0, 1.3], [-1.3, 0, 0], [0, -1.3, 0], [0, 0, -1.3]].slice(0, 4).map((off) => foot.map((part, i) => part + off[i])), [at(7.4 + tall)]], { ends: [false, false] });
+  }
+});
+model("cookie", (s) => {
+  s.along(["CRACKER", "CRACKER_DARK"], [[-1.6, 7.4], [0, 8.4], [1.6, 7.4]], 12, { endPaint: "CRACKER" });
+  const random = randomizer(8);
+  s.paint("CRUST_DARK");
+  for (let k = 0; k < 16; k++) {
+    const [angle, far, z, wide] = [k * 2.4, 1 + sqrt(random()) * 5, k % 2 ? 1.75 : -1.75, 0.6 + random() * 0.5];
+    const [x, y] = [cos(angle) * far, sin(angle) * far];
+    s.outward([[x - wide, y, z], [x, y + wide, z], [x + wide, y, z], [x, y - wide, z]], [x, y, 0]);
+  }
+});
+model("donut", (s) => {
+  // Large enough to fly through: from 12 to 22 around its middle.
+  const [LONG, ROUND] = [14, 6];
+  const rings = Array.from({ length: LONG }, (_, i) => Array.from({ length: ROUND }, (_, k) => {
+    const [a, b] = [(i / LONG) * TURN, ((k + 0.5) / ROUND) * TURN];
+    const far = 17 + cos(b) * 5;
+    return [cos(a) * far, sin(a) * far, sin(b) * 4.4];
+  }));
+  const corners = rings.map((ring) => ring.map((point) => s.corner(point)));
+  for (const paint of ["BERRY", "BERRY_LIGHT", "CRUST"]) {
+    for (let i = 0; i < LONG; i++) for (let k = 0; k < ROUND; k++) {
+      const [j, m] = [(i + 1) % LONG, (k + 1) % ROUND];
+      const points = [rings[i][k], rings[j][k], rings[j][m], rings[i][m]];
+      // The icing is on the side that one flies to.
+      const iced = middle(points)[2] < -0.6;
+      if (paint !== (iced ? (i % 2 ? "BERRY" : "BERRY_LIGHT") : "CRUST")) continue;
+      const a = ((i + 0.5) / LONG) * TURN;
+      s.paint(paint).outward(points, [cos(a) * 17, sin(a) * 17, 0], [corners[i][k], corners[j][k], corners[j][m], corners[i][m]]);
+    }
+  }
+  const random = randomizer(3);
+  for (let k = 0; k < 14; k++) {
+    const [a, far] = [((k + random() * 0.5) / 14) * TURN, 15.4 + random() * 3.4];
+    const [x, y] = [cos(a) * far, sin(a) * far];
+    const [c, d] = [cos(k * 2) * 1.1, sin(k * 2) * 1.1];
+    s.paint(["COIN", "BLUE_LIGHT", "WHITE"][k % 3]).outward([[x - c + d * 0.3, y - d - c * 0.3, -4.75], [x + c + d * 0.3, y + d - c * 0.3, -4.75], [x + c - d * 0.3, y + d + c * 0.3, -4.75], [x - c - d * 0.3, y - d + c * 0.3, -4.75]], [x, y, 0]);
+  }
+});
+model("speck", (s) => s.along("SPECK", [[-0.5, 0], [0, 0.07], [0.5, 0]], 3, { ends: [false, false] }));
+
+// The frigate of Captain Saltine, whose deck is at 0. It is 320 long and points ahead.
+model("frigate", (s) => {
+  const wide = (z) => (z > 60 ? 27 - (z - 60) * 0.17 : 27);
+  const ring = (z, k = 1) => [[-wide(z) * k, -0.8, z], [wide(z) * k, -0.8, z], [(wide(z) + 6) * k, -8, z], [wide(z) * 0.6 * k, -20, z], [-wide(z) * 0.6 * k, -20, z], [-(wide(z) + 6) * k, -8, z]];
+  // The hull without its deck, which has plates of its own.
+  s.solid(["DARK", "SALT_SHADE", "STEEL", "DARK", "STEEL", "SALT_SHADE"], [ring(-160), ring(-60), ring(60), ring(160)], { ends: [true, true], endPaint: "STEEL" });
+  const random = randomizer(14);
+  const plates = [];
+  for (let k = 0; k < 20; k++) for (let i = 0; i < 4; i++) plates.push([["SALT", "SALT_SHADE", "WHITE", "SALT_SHADE", "STEEL"][floor(random() * 5)], k, i]);
+  for (const [paint, k, i] of plates.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const [near, far] = [-160 + k * 16, -144 + k * 16];
+    const at = (side, z) => [((side - 2) / 2) * wide(z), 0.1, z];
+    s.paint(paint).outward([at(i, near), at(i + 1, near), at(i + 1, far), at(i, far)], [0, -50, 0]);
+  }
+  // Pipes and boxes, no higher than 3.5.
+  for (let k = 0; k < 22; k++) {
+    const z = -152 + k * 14;
+    const x = (random() - 0.5) * 1.7 * (wide(z) - 6);
+    const [a, b, tall] = [1 + random() * 3, 2 + random() * 5, 1 + random() * 2.5];
+    s.box([["STEEL", "DARK"], ["LID", "NOSE"], ["DARK", "PEAK_DARK"]][k % 3], [x - a, 0, z - b], [x + a, tall, z + b], { ends: [false, true], endPaint: ["WHITE", "SALT", "STEEL"][k % 3] });
+  }
+  // Lights along both edges.
+  pair((side) => {
+    for (let k = 0; k < 10; k++) s.box("COIN", [side * (wide(-150 + k * 32) - 0.6) - 0.5, 0.1, -150 + k * 32], [side * (wide(-150 + k * 32) - 0.6) + 0.5, 1, -147 + k * 32], { ends: [false, true] });
+  });
+  for (const x of [-18, 0, 18]) {
+    s.along(["DARK", "STEEL"], [[-172, 7], [-158, 6]], 8, { at: [x, -9, 0], ends: [false, false] });
+    s.along("FLAME", [[-171, 6], [-170.9, 6]], 8, { at: [x, -9, 0], ends: [true, false] });
+  }
+});
+model("tower", (s) => {
+  s.box(["SALT_SHADE", "STEEL"], [-3.4, -1, -3.4], [3.4, 15, 3.4], { ends: [false, false] });
+  s.solid(["SALT", "SALT_SHADE"], [[[-5, 15, -4.4], [5, 15, -4.4], [5, 15, 4.4], [-5, 15, 4.4]], [[-4, 21, -3.4], [4, 21, -3.4], [4, 21, 3.4], [-4, 21, 3.4]]], { endPaint: "LID" });
+  s.box("LAMP", [-4.7, 17, -4.4], [4.7, 18.6, -3.4], { ends: [false, false] });
+  s.upright("DARK", [[21, 0.4], [27, 0.2]], 4, { at: [2, 0, 0], ends: [false, false] });
+});
+model("vent", (s) => {
+  // The way to its reactor.
+  s.upright(["STEEL", "DARK"], [[0, 5.4], [2.4, 4.6]], 8, { ends: [false, false] });
+  s.upright("LAMP", [[1.6, 4.2], [3.4, 2.6], [4, 0]], 8, { ends: [false, false] });
+  for (let k = 0; k < 4; k++) {
+    const [c, d] = [cos(((k + 0.5) / 4) * TURN), sin(((k + 0.5) / 4) * TURN)];
+    s.upright("LID", [[0, 1.2], [4.6, 0.8], [5.2, 0]], 4, { at: [c * 5, 0, d * 5], ends: [false, false] });
+  }
+});
+
+model("space", (s) => {
+  // Stars all around, and a planet of chocolate. They stay as far away as they are. The sky ends below the horizon,
+  // where there is ground in other missions, so here its last color goes on down.
+  const [low, y] = [cos((SKY_ANGLES.at(-1) / 360) * TURN) * 1000, sin((SKY_ANGLES.at(-1) / 360) * TURN) * 1000];
+  s.paint("SKY");
+  const below = s.corner([0, -600, 0], { normal: [0, 1, 0], place: [0.5, 7.5 / 8] });
+  const rim = Array.from({ length: 16 }, (_, k) => s.corner([-cos((k / 16) * TURN) * low, y, sin((k / 16) * TURN) * low], { normal: [0, 1, 0], place: [0.5, 7.5 / 8] }));
+  rim.forEach((corner, k) => s.face(corner, rim[(k + 1) % 16], below));
+  const random = randomizer(2026);
+  for (const paint of ["STAR_BLUE", "STAR_WARM", "STAR"]) {
+    s.paint(paint);
+    for (let k = 0; k < (paint === "STAR" ? 90 : 35); k++) {
+      const [up, angle] = [random() * 2 - 1, random() * TURN];
+      const flat = sqrt(1 - up * up);
+      const way = [cos(angle) * flat, up, sin(angle) * flat];
+      const size = 2.2 + 3.4 * random() ** 3;
+      const right = [-sin(angle), 0, cos(angle)];
+      const over = [-cos(angle) * up, flat, -sin(angle) * up];
+      const at = (x, y) => way.map((part, i) => part * 940 + right[i] * x + over[i] * y);
+      const points = [at(-size, -size), at(0, size * 1.2), at(size, -size)];
+      s.outward(points, points[0].map((part) => part * 9));
+    }
+  }
+  // The planet: bands from its bottom to its top, and a ring of caramel.
+  const [center, radius] = [[-400, 165, 780], 135];
+  const row = (k) => {
+    const [y, flat] = [-cos((k / 6) * Math.PI) * radius, sin((k / 6) * Math.PI) * radius];
+    return k % 6 ? Array.from({ length: 12 }, (_, i) => [center[0] + cos((i / 12) * TURN) * flat, center[1] + y, center[2] + sin((i / 12) * TURN) * flat]) : [[center[0], center[1] + y, center[2]]];
+  };
+  ["CRUST_DARK", "CRUST", "CRACKER_DARK", "CRUST_DARK", "CRUST", "CRUST_DARK"].forEach((paint, k) => s.solid(paint, [row(k), row(k + 1)], { ends: [false, false] }));
+  const edge = (far, i) => {
+    const angle = (i / 20) * TURN;
+    return [center[0] + cos(angle) * far, center[1] + cos(angle) * far * 0.32 - sin(angle) * far * 0.2, center[2] + sin(angle) * far];
+  };
+  for (const [paint, from, to] of [["CHIP", 172, 208], ["CHIP_DARK", 216, 244]]) {
+    s.paint(paint);
+    for (let i = 0; i < 20; i++) s.outward([edge(from, i), edge(from, i + 1), edge(to, i + 1), edge(to, i)], [center[0], 9999, center[2]]);
+  }
+});
 model("mountains", (s) => {
   // A ring of peaks that always stays as far away.
   const random = randomizer(77);
@@ -424,8 +573,6 @@ model("mountains", (s) => {
     }
   }
 });
-/** Angles above the horizon, in degrees. The sky has a color for each, and blends them in between. */
-const SKY_ANGLES = [90, 60, 28, 12, 4, 0, -12];
 model("sky", (s) => {
   // A dome around the camera, with a row of the texture at each angle.
   s.paint("SKY");
@@ -592,6 +739,7 @@ texture("glow_art", 32, 32, (u, v) => Array(3).fill(255 * clamp(1 - hypot(u - 0.
 /** A color for each of the angles of the sky. */
 const SKIES = { flats: ["#2450a8", "#3c78d0", "#8cb4e4", "#f4b0b4", "#ffd2a4", "#ffe9b8", "#e8a8a0"],
   lake: ["#1c3c90", "#2c70cc", "#64b0e8", "#a8dcf0", "#e0f4ec", "#fffff0", "#b8e8e8"],
+  belt: ["#080418", "#0c0824", "#1c0e40", "#3c1858", "#6c2c70", "#8c3c74", "#1c0e40"],
   // Nobody sees the sky in a tunnel, but its walls shine a little.
 };
 const between = (stops, at) => {
@@ -655,6 +803,11 @@ const FACES = {
   // The Grinder, who is not on our side.
   grinder: { back: ["#842038", "#30081c"], body: ["#4c5070", "#a8b0cc", "#ffffff"], eyes: "angry", extra: (c) => {
     c.fill(round(13, 1, 27, 10, 3), orb("#4c5070", "#c0c8e0", "#ffffff", 20, 5, 8, 5)).fill(box(8, 9, 32, 12), "#d84040");
+  } },
+  // Captain Saltine, a cracker with a ship and a hat.
+  saltine: { back: ["#3c4c84", "#101838"], body: ["#a87030", "#f0cc88", "#fff4d0"], eyes: "angry", extra: (c) => {
+    c.fill(poly([4, 14], [20, 1], [36, 14], [33, 17], [7, 17]), down("#f4f4ff", "#8890c0", 1, 17)).fill(box(7, 14.5, 33, 17), "#e0483e").fill(oval(20, 9.5, 2.4), "#ffc860");
+    for (const [x, y] of [[9, 34], [31, 34], [20, 36.5]]) c.fill(oval(x, y, 0.9), "#a87030");
   } },
   // The Drain, who drinks lakes.
   drain: { back: ["#1c5c6c", "#08202c"], body: ["#2c2850", "#7868b0", "#c8c0f0"], eyes: "one", extra: (c) => {

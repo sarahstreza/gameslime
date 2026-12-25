@@ -431,7 +431,7 @@ fn missions_are_complete() {
                     foes += 1;
                 }
                 6 => {
-                    assert!(pilot.word(at + 2) < 5);
+                    assert!(pilot.word(at + 2) < 6);
                     fits(&text(pilot.long(at + 4)));
                 }
                 12 => assert!(pilot.label(pilot.long(at + 2)).ends_with("_song")),
@@ -722,6 +722,63 @@ fn a_mission_lost_in_its_second_part_starts_there_again() {
     assert_eq!(pilot.stage(), "lose");
     pilot.hold(A, [0, 0], 2);
     assert_eq!((pilot.stage(), pilot.get("open"), pilot.get("hull"), pilot.score()), ("play", 0, 96, 700));
+}
+
+#[test]
+fn a_doughnut_is_solid_around_its_hole() {
+    for (off, shield) in [([0.0, 0.0], 96), ([9.0, 4.0], 96), ([16.0, 6.0], 0)] {
+        let mut pilot = Pilot::playing_mission(2);
+        let [x, y, z] = pilot.ship();
+        pilot.put("foes", "donut", [x + off[0], y + off[1], z + 20.0], [0.0; 3]);
+        let mut lowest = 96;
+        for _ in 0..30 {
+            pilot.hold(0, [0, 0], 1);
+            lowest = lowest.min(pilot.get("shield"));
+        }
+        assert_eq!(lowest == 96, shield == 96, "{off:?} away from its middle the shield is {lowest}");
+    }
+}
+
+#[test]
+fn what_the_camera_enters_is_not_drawn() {
+    // How long the longest list takes, with a boulder ahead of the camera and beside the ship.
+    let time = |ahead: f32| {
+        let mut pilot = Pilot::playing_mission(2);
+        pilot.hold(0, [0, 0], 10);
+        pilot.set("scene_longest", 0);
+        let [x, y, z] = pilot.numbers(pilot.at("camera"));
+        pilot.put("foes", "boulder", [x + 8.9, y, z + ahead], [0.0; 3]);
+        pilot.hold(0, [0, 0], 3);
+        pilot.get("scene_longest")
+    };
+    let [inside, close, away] = [8.0, 16.0, -500.0].map(time);
+    assert!(inside <= away + 2 && close > away + 10, "{inside}, {close} and {away} lines");
+}
+
+#[test]
+fn the_frigate_comes_back_until_its_vents_are_gone() {
+    let mut pilot = Pilot::playing_mission(2);
+    let no_harm = |pilot: &mut Pilot, frames| {
+        for _ in 0..frames {
+            pilot.set("shield", 96);
+            pilot.set("hull", 96);
+            pilot.hold(0, [0, 256], 1);
+        }
+    };
+    pilot.put("foes", "frigate", [0.0, -110.0, 440.0], [0.0; 3]);
+    no_harm(&mut pilot, 5);
+    assert_eq!(pilot.get("boss_most"), pilot.get("boss_health"));
+    let far = |pilot: &Pilot| f32::from_bits(pilot.long(pilot.at("frigate_far")));
+    let count = |pilot: &Pilot, kind: &str| pilot.things("foes", FOES).iter().filter(|foe| foe.kind == kind).count();
+    assert_eq!((count(&pilot, "vent"), count(&pilot, "tower")), (3, 5));
+    pilot.set_long("frigate_far", (-184.5f32).to_bits());
+    no_harm(&mut pilot, 2);
+    assert!(far(&pilot) > 300.0);
+    // Without its vents it breaks, and takes along what stands on it.
+    pilot.set("boss_health", 0);
+    no_harm(&mut pilot, 200);
+    assert_eq!((count(&pilot, "frigate"), count(&pilot, "vent"), count(&pilot, "tower")), (0, 0, 0));
+    assert_eq!(pilot.get("boss_most"), 0);
 }
 
 /// Both buttons together put whatever is behind the ship in front of it.

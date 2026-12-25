@@ -4,7 +4,9 @@
 missions:
         .long salt_flats
         .long brine_lake
+        .long candy_belt
         .long 0                       ; the end
 
         .include "levels/salt_flats.asm"
         .include "levels/brine_lake.asm"
+        .include "levels/candy_belt.asm"

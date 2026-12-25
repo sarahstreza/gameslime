@@ -197,6 +197,200 @@ soar_on_high:
         held FS4
         .byte 0, 0
 
+; ---- A flight through space: Em Em C D Em G Am B, and higher up C D Em Em Am C B B
+
+        ; A bass that pushes, with its octave between the beats.
+        .macro push_bass root
+        .byte \root, 2, \root, 2, \root + 12, 1, \root, 1, \root, 2
+        .byte \root + 7, 2, \root, 2, \root + 12, 2, \root + 10, 2
+        .endm
+
+belt_song:
+        .word 7, 7
+        .long belt_drums, drum_kit
+        voice soft_lead, 122, 104, 110, 14, belt_lead
+        voice brass_lead, 48, 84, 80, 10, belt_second
+        voice slap_bass, 120, 120, 0, 0, belt_bass
+        voice chip_pluck, 50, 88, 100, 0, belt_ripple
+        voice strings, 72, 42, 90, 0, belt_low
+        voice strings, 56, 56, 90, 0, belt_middle
+        voice strings, 42, 72, 90, 0, belt_high
+
+belt_drums:
+        .long beat_in, beat_in, beat_in, fill
+belt_drums_2:
+        .long half_crash, half, half, half, half, half, half, fill
+        .long beat_crash, beat, beat, beat_open, beat, beat, beat, fill
+        .long beat_crash, beat, beat, beat, beat, beat, beat_open, roll
+        .long 0, belt_drums_2
+belt_lead:     .long bar_rest, bar_rest, bar_rest, bar_rest
+belt_lead_2:   .long drift, drift, burn, 0, belt_lead_2
+belt_second:   .long bar_rest, bar_rest, bar_rest, bar_rest
+belt_second_2: .long ride_rest, drift_second, burn_second, 0, belt_second_2
+belt_bass:     .long drift_bass_in
+belt_bass_2:   .long drift_bass, drift_bass, burn_bass, 0, belt_bass_2
+belt_ripple:   .long drift_ripple_in
+belt_ripple_2: .long drift_ripple, drift_ripple, burn_ripple, 0, belt_ripple_2
+belt_low:      .long bar_rest, bar_rest, bar_rest, bar_rest
+belt_low_2:    .long drift_low, drift_low, burn_low, 0, belt_low_2
+belt_middle:   .long bar_rest, bar_rest, bar_rest, bar_rest
+belt_middle_2: .long drift_middle, drift_middle, burn_middle, 0, belt_middle_2
+belt_high:     .long bar_rest, bar_rest, bar_rest, bar_rest
+belt_high_2:   .long drift_high, drift_high, burn_high, 0, belt_high_2
+
+drift:
+        .byte E5, 6, G5, 2, B5, 8
+        .byte A5, 4, G5, 4, FS5, 4, D5, 4
+        .byte E5, 6, G5, 2, C6, 8
+        .byte B5, 4, A5, 4, FS5, 4, A5, 4
+        .byte G5, 6, FS5, 2, E5, 8
+        .byte D5, 4, G5, 4, B5, 8
+        .byte C6, 6, B5, 2, A5, 4, E5, 4
+        .byte B5, 4, DS5, 4, FS5, 4, B5, 4
+        .byte 0, 0
+drift_second:
+        .byte B4, 6, E5, 2, G5, 8
+        .byte FS5, 4, E5, 4, D5, 4, B4, 4
+        .byte C5, 6, E5, 2, G5, 8
+        .byte FS5, 4, FS5, 4, D5, 4, FS5, 4
+        .byte E5, 6, D5, 2, B4, 8
+        .byte B4, 4, D5, 4, G5, 8
+        .byte E5, 6, E5, 2, C5, 4, C5, 4
+        .byte FS5, 4, B4, 4, DS5, 4, FS5, 4
+        .byte 0, 0
+burn:
+        .byte E6, 8, D6, 4, C6, 4
+        .byte D6, 8, A5, 8
+        .byte B5, 12, G5, 4
+        .byte E5, 4, G5, 4, B5, 4, E6, 4
+        .byte C6, 8, A5, 4, C6, 4
+        .byte G5, 8, E5, 8
+        .byte FS5, 16
+        .byte FS5, 4, A5, 4, B5, 4, DS6, 4
+        .byte 0, 0
+burn_second:
+        .byte G5, 8, G5, 4, E5, 4
+        .byte FS5, 8, FS5, 8
+        .byte G5, 12, E5, 4
+        .byte B4, 4, E5, 4, G5, 4, G5, 4
+        .byte E5, 8, E5, 4, A5, 4
+        .byte E5, 8, C5, 8
+        .byte DS5, 16
+        .byte DS5, 4, FS5, 4, FS5, 4, FS5, 4
+        .byte 0, 0
+drift_bass_in:
+        push_bass E2
+        push_bass E2
+        push_bass E2
+        push_bass E2
+        .byte 0, 0
+drift_bass:
+        push_bass E2
+        push_bass E2
+        push_bass C2
+        push_bass D2
+        push_bass E2
+        push_bass G2
+        push_bass A1
+        push_bass B1
+        .byte 0, 0
+burn_bass:
+        push_bass C2
+        push_bass D2
+        push_bass E2
+        push_bass E2
+        push_bass A1
+        push_bass C2
+        push_bass B1
+        push_bass B1
+        .byte 0, 0
+drift_ripple_in:
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        .byte 0, 0
+drift_ripple:
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, C5, E5
+        ripple D4, FS4, A4, D5
+        ripple E4, G4, B4, E5
+        ripple D4, G4, B4, D5
+        ripple E4, A4, C5, E5
+        ripple DS4, FS4, B4, DS5
+        .byte 0, 0
+burn_ripple:
+        ripple E4, G4, C5, E5
+        ripple D4, FS4, A4, D5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, A4, C5, E5
+        ripple E4, G4, C5, E5
+        ripple DS4, FS4, B4, DS5
+        ripple DS4, FS4, B4, DS5
+        .byte 0, 0
+drift_low:
+        held B3
+        held B3
+        held C4
+        held A3
+        held B3
+        held B3
+        held C4
+        held B3
+        .byte 0, 0
+burn_low:
+        held C4
+        held A3
+        held B3
+        held B3
+        held C4
+        held C4
+        held B3
+        held B3
+        .byte 0, 0
+drift_middle:
+        held E4
+        held E4
+        held E4
+        held D4
+        held E4
+        held D4
+        held E4
+        held DS4
+        .byte 0, 0
+burn_middle:
+        held E4
+        held D4
+        held E4
+        held E4
+        held E4
+        held E4
+        held DS4
+        held DS4
+        .byte 0, 0
+drift_high:
+        held G4
+        held G4
+        held G4
+        held FS4
+        held G4
+        held G4
+        held A4
+        held FS4
+        .byte 0, 0
+burn_high:
+        held G4
+        held FS4
+        held G4
+        held G4
+        held A4
+        held G4
+        held FS4
+        held FS4
+        .byte 0, 0
+
 ; ---- Before a mission: a clock that ticks
 
 brief_song:

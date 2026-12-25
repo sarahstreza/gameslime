@@ -7,7 +7,7 @@ brine_lake:
         .float -0.5, 0.5, 0.8         ; the sun
         .float 900.0, 2.5, 130.0      ; how far the map goes, and how low and high the ship can fly
         .word LAND_FLAT, 1            ; water, and free flight
-        .long lake_art, lake_land
+        .long lake_art, lake_land, mountains_mesh
 
 @name:  .byte "BRINE LAKE", 0
 @brief: .byte "THE SALT IS DRINKING A WHOLE", 10
@@ -104,7 +104,7 @@ lake_tunnel:
         .float 0.0, 1.0, 0.0
         .float 12.0, 3.5, 25.0
         .word LAND_TUNNEL, 0
-        .long lake_art, 0
+        .long lake_art, 0, mountains_mesh
 
 @lights:
         .word LIGHT_BASE, rgb(100, 92, 136)

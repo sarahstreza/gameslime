@@ -8,6 +8,7 @@ salt_flats:
         .float 21.0, 2.0, 24.0        ; how far the ship can go to the sides, down and up
         .word LAND_FLAT, 0            ; ground, and a rail
         .long ground_art, 0           ; without hills
+        .long mountains_mesh          ; far away
 
 @name:  .byte "SALT FLATS", 0
 @brief: .byte "THE SALT DRIES OUT THIS WORLD.", 10

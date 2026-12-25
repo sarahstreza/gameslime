@@ -403,6 +403,10 @@ steer_free:
         ; It glides over the ground, however steep that is.
         ldp  p0, [ship + PLACE_X]
         call ground_height
+        cmpf p0, #0
+        jges @ground
+        movf p0, #0                   ; in space the limit is a height of its own
+@ground:
         ldp  p5, [level]
         ldp  p3, [p5 + LEVEL_LOW]
         addf p0, p3
