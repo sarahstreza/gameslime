@@ -131,6 +131,7 @@ test("the game and the scripts agree about the kinds of land", async () => {
 
 for (const [what, script, folder] of [
   ["the drums and blasts", "make-sounds.mjs", "shared/sounds"], ["the crowd of soccer", "make-soccer-sounds.mjs", "soccer/sounds"],
+  ["the radio of airlines", "make-airlines-sounds.mjs", "airlines/sounds"],
 ]) test(`${what}: the sounds are what their script makes`, (t) => {
   const made = mkdtempSync(join(tmpdir(), "sounds-"));
   t.after(() => rmSync(made, { recursive: true }));

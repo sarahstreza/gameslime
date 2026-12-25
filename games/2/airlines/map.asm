@@ -295,7 +295,8 @@ map_stage:
         ldp  p1, [ports]
         subp p0, p1
         subp p0, #PORT_LIST
-        shrp p0, #6
+        mov  r2, #AIRPORT_SIZE
+        div  p0, p0, r2
         stw  [port_chosen], r0
         mov  r0, #0
         stw  [strip_chosen], r0

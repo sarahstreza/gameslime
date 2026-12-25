@@ -5,6 +5,7 @@
         .var start_chosen, 2          ; where to start
 START_RUNWAY = 0
 START_FINAL  = 1
+START_PARKED = 2
 
 FINAL_AWAY  = 5000.0                  ; meters before the runway, if no hill is in the way
 FINAL_CLOSE = 1000.0                  ; and at least
@@ -56,6 +57,31 @@ before_runway:
         stp  [lon], p1
         ret
 
+; Put it among the parked planes. In: p6 = the airport. Out: r8 = where it looks. Changes everything but p6.
+take_ramp:
+        stp  [use_port], p6
+        mov  r0, #0
+        call begin_path
+        call from_first
+        call find_ramp
+        pushp p4
+        movp p0, p3
+        movp p1, p4
+        movf p2, #0
+        call add_point
+        ldp  p0, [path + PATH_LON]
+        stp  [lon], p0
+        ldp  p0, [path + PATH_LAT]
+        stp  [lat], p0
+        popp p0
+        ldp  p7, [path_strip]
+        ldw  r8, [p7 + STRIP_HEADING]
+        sub  r8, #$4000               ; toward the runway
+        cmpf p0, #0
+        jges @right
+        add  r8, #$8000
+@right: ret
+
 ; Put the plane where the flight starts. Changes everything.
 take_place:
         mov  r0, #FIRST_SCENERY
@@ -74,7 +100,9 @@ take_place:
 @first: stw  [chosen_heading], r8
         movf p0, #-45                 ; on the runway, a little behind where it starts
         ldw  r9, [start_chosen]
-        test r9, r9
+        cmp  r9, #START_RUNWAY
+        jeq  @there
+        cmp  r9, #START_PARKED
         jeq  @there
         ; In the air: as far away as the hills allow.
         movf p0, #FINAL_CLOSE
@@ -106,7 +134,11 @@ take_place:
         call before_runway
         ldw  r8, [chosen_heading]
         ldw  r9, [start_chosen]
-        push r9
+        cmp  r9, #START_PARKED
+        jne  @faces
+        call take_ramp
+        mov  r9, #START_RUNWAY        ; the rest is as on the runway
+@faces: push r9
         push r8
         ; Its height.
         ldw  r0, [p6 + AIRPORT_FEET]
@@ -280,6 +312,7 @@ find_strip:
         .var worst_touch, 4           ; how fast it came down, in feet a minute
         .var landings, 2              ; for the logbook
         .var best_touch, 2            ; feet a minute, or 0
+        .var book_landings, 2         ; how many of them were as the controllers wanted
 FLOWN = 120                           ; less than two seconds in the air is only a bounce
 
 begin_landing:
@@ -346,7 +379,7 @@ judge_landing:
         jeq  @look
         sub  r0, #1
         stw  [report_time], r0
-        jeq  clear_message
+        jeq  clear_report
 @done:  ret
 @look:  ldw  r0, [landing]
         test r0, r0
@@ -360,41 +393,45 @@ judge_landing:
         jgts @done
         mov  r0, #0
         stw  [landing], r0
-        mov  r0, #360
+        ldw  r0, [radio_open]
+        test r0, r0
+        jeq  @shows
+        call close_radio
+@shows: mov  r0, #360
         stw  [report_time], r0
-        call clear_message
+        call clear_report
         ldp  p0, [strip_found]
         cmpp p0, #0
         jne  @runway
-        print_at field_text, 7, 5, RED_TEXT
+        print_at field_text, 7, 7, RED_TEXT
         jmp  @sink
 @runway:
-        print_at landed_text, 7, 5, GOLD_TEXT
+        print_at landed_text, 7, 7, GOLD_TEXT
         ldp  p0, [strip_port]
         addp p0, #AIRPORT_CODE
-        movp p1, #TEXT + (5 * 64 + 17) * 4
+        movp p1, #TEXT + (7 * 64 + 17) * 4
         mov  r4, #GOLD_TEXT
         call print
-        print_at runway_text, 22, 5, GOLD_TEXT
+        print_at runway_text, 22, 7, GOLD_TEXT
         ldp  p0, [strip_found]
         ldw  r2, [strip_end_found]
         ext  p1, r2
         addp p0, p1
         addp p0, #STRIP_NAMES
-        movp p1, #TEXT + (5 * 64 + 29) * 4
+        movp p1, #TEXT + (7 * 64 + 29) * 4
         mov  r4, #GOLD_TEXT
         call print
-        print_at middle_text, 7, 9, WHITE_TEXT
+        print_at middle_text, 7, 11, WHITE_TEXT
         ldp  p0, [strip_aside]
         mulf p0, #1 / FOOT
-        number TEXT + (9 * 64 + 22) * 4, 4
-        print_at past_text, 7, 11, WHITE_TEXT
+        number TEXT + (11 * 64 + 22) * 4, 4
+        print_at past_text, 7, 13, WHITE_TEXT
         ldp  p0, [strip_past]
         mulf p0, #1 / FOOT
-        number TEXT + (11 * 64 + 22) * 4, 4
-@sink:  print_at sink_text, 7, 7, WHITE_TEXT
+        number TEXT + (13 * 64 + 22) * 4, 4
+@sink:  print_at sink_text, 7, 9, WHITE_TEXT
         ldp  p0, [worst_touch]
-        number TEXT + (7 * 64 + 22) * 4, 4
+        number TEXT + (9 * 64 + 22) * 4, 4
         ; The verdict.
         ldp  p5, [worst_touch]
         movp p0, #hard_verdict
@@ -407,10 +444,26 @@ judge_landing:
         cmpf p5, #140
         jgts @say
         movp p0, #great_verdict
-@say:   movp p1, #TEXT + (13 * 64 + 7) * 4
+@say:   movp p1, #TEXT + (15 * 64 + 7) * 4
         mov  r4, #GREEN_TEXT
         call print
-        effect sound_good
+        ; Did everybody know that it was coming?
+        ldw  r0, [by_book]
+        ldw  r1, [good_calls]
+        test r1, r1
+        jeq  @said
+        test r0, r0
+        jeq  @said
+        ldw  r1, [book_landings]
+        add  r1, #1
+        stw  [book_landings], r1
+        print_at book_text, 7, 17, GOLD_TEXT
+        ldw  r0, [good_calls]
+        ext  p0, r0
+        movp p1, #TEXT + (17 * 64 + 31) * 4
+        mov  r8, #3
+        call print_value
+@said:  effect sound_good
         ; Only a runway counts for the logbook.
         ldp  p0, [strip_found]
         cmpp p0, #0
@@ -427,6 +480,12 @@ judge_landing:
         jgeu @save
 @best:  stw  [best_touch], r0
 @save:  jmp  save_all
+
+; The report leaves the lines above it to the radio. Changes p0.
+clear_report:
+        fill_bytes 0, TEXT + 7 * 64 * 4, 11 * 64 * 4
+        ret
+book_text:     .byte "BY THE BOOK. GOOD CALLS:", 0
 landed_text:   .byte "LANDED AT", 0
 runway_text:   .byte "RUNWAY", 0
 field_text:    .byte "LANDED BESIDE THE RUNWAY", 0
@@ -488,9 +547,9 @@ give_tips:
         mov  r2, #1                   ; r1 is a part of p0
         stw  [tip_step], r2
         jmp  show_tip
-@after: ; Then three more things, and no more after that.
+@after: ; Then four more things, and no more after that.
         mov  r2, r1
-        cmp  r2, #900
+        cmp  r2, #1200
         jgeu @quiet
         add  r2, #1
         stw  [tip_step], r2
@@ -499,6 +558,9 @@ give_tips:
         jltu show_tip
         movp p0, #look_tip
         cmp  r2, #600
+        jltu show_tip
+        movp p0, #radio_tip
+        cmp  r2, #900
         jltu show_tip
         movp p0, #map_tip
         jmp  show_tip
@@ -522,6 +584,30 @@ give_tips:
         test r0, r0
         movp p0, #brake_tip
         jne  show_tip
+        ldw  r2, [path_count]
+        test r2, r2
+        movp p0, #taxi_tip
+        jne  show_tip
+        ldw  r2, [atc]
+        cmp  r2, #ATC_TAXI
+        movp p0, #hold_tip
+        jeq  show_tip
+        ldp  p1, [throttle]
+        cmpf p1, #0.9
+        jgts @rolls
+        ldw  r2, [landed_here]
+        test r2, r2
+        movp p0, #again_tip
+        jne  show_tip
+        ; From the ramp it first has to get to the runway.
+        ldw  r2, [start_chosen]
+        cmp  r2, #START_PARKED
+        jne  @rolls
+        ldw  r2, [atc]
+        cmp  r2, #ATC_NONE
+        movp p0, #ramp_tip
+        jeq  show_tip
+@rolls:
         ldp  p1, [throttle]
         movp p0, #power_tip
         cmpf p1, #0.9
@@ -553,12 +639,17 @@ show_tip:
 @done:  ret
 stall_tip: .byte "TOO SLOW! NOSE DOWN, AND MORE POWER.", 0, 0
 fast_tip:  .byte "TIME CAN RUN FASTER ONLY WITH", 0, "1000 FEET OF AIR BELOW.", 0
+ramp_tip:  .byte "X OPENS THE RADIO. ASK FOR THE WAY,", 0, "OR JUST TAXI TO THE RUNWAY.", 0
+taxi_tip:  .byte "FOLLOW THE GREEN MARK SLOWLY.", 0, "R2: MORE POWER, A: BRAKE, L R: STEER.", 0
+hold_tip:  .byte "STOP BEFORE THE RUNWAY WITH A. THEN", 0, "TUNE THE TOWER WITH X, AND CALL IT.", 0
+again_tip: .byte "R2: TAKE OFF ONCE MORE.", 0, "X: ASK THE WAY TO A PARKING PLACE.", 0
 power_tip: .byte "HOLD R2 FOR FULL POWER.", 0, "STEER WITH THE STICK.", 0
 roll_tip:  .byte "STAY IN THE MIDDLE.", 0, "AT 55 KNOTS, PULL THE STICK BACK.", 0
 pull_tip:  .byte "PULL BACK GENTLY.", 0, 0
 climb_tip: .byte "CLIMB WITH 75 KNOTS. IF IT IS SLOWER,", 0, "LOWER THE NOSE A LITTLE.", 0
 trim_tip:  .byte "LET GO, AND THE NOSE STAYS THERE.", 0, "LEAN TO ONE SIDE TO TURN.", 0
 look_tip:  .byte "SELECT SHOWS THE PLANE FROM OUTSIDE.", 0, "L2 IS LESS POWER.", 0
+radio_tip: .byte "X OPENS THE RADIO. TELL THE TOWER", 0, "THAT YOU WOULD LIKE TO LAND.", 0
 map_tip:   .byte "START, AND THEN X, OPENS THE MAP.", 0, "IT LEADS YOU TO ANY AIRPORT.", 0
 goal_tip:  .byte "THE GREEN MARK IS OVER YOUR AIRPORT.", 0, "AT THE EDGE, IT SHOWS WHERE TO TURN.", 0
 aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH 65 KNOTS.", 0

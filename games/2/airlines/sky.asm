@@ -510,7 +510,7 @@ set_weather:
         jne  @next
         ldp  p0, [ground_below]
         stp  [land_level], p0
-        ; The wind comes about from where the plane looks, as it should for a start and for a landing.
+        ; The wind comes from about ahead of the runway that was chosen, as it should for a start and for a landing.
         ldw  r0, [FRAME]
         mov  r1, #40503
         mul  p1, r0, r1
@@ -518,7 +518,7 @@ set_weather:
         xor  r0, r2
         stw  [weather_dice], r0
         sar  r0, #3                   ; up to 22 degrees to either side
-        ldw  r1, [plane_angles + 2]
+        ldw  r1, [chosen_heading]
         add  r0, r1
         stw  [wind_from], r0
         jmp  blow

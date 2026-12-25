@@ -37,15 +37,25 @@ AIRPORT_STRIPS  = 14                  ; how many runways
 AIRPORT_STRIP   = 16                  ; and where they are
 AIRPORT_THING   = 20
 AIRPORT_THINGS  = 24
+AIRPORT_PARK_AHEAD = 26               ; where one parks: meters ahead of the middle of its first runway,
+AIRPORT_PARK_ASIDE = 94               ; and to the right of it
 AIRPORT_CODE    = 28
 AIRPORT_NAME    = 34
-AIRPORT_SIZE    = 64
+AIRPORT_RADIO   = 64                  ; how one talks there: the bits below
+AIRPORT_TUNES   = 66                  ; five frequencies, in steps of 5 kHz
+AIRPORT_RADAR   = 76                  ; the name of its approach control
+AIRPORT_CALL    = 80                  ; and its own on the radio
+AIRPORT_SIZE    = 96
+HAS_TOWER       = 1
+AMERICAN        = 2
+IN_INCHES       = 4
 
 STRIP_LON     = 0
 STRIP_LAT     = 4
 STRIP_LONG    = 8                     ; half its length in meters
 STRIP_WIDE    = 12                    ; half its width
 STRIP_HEADING = 16                    ; of who starts or lands at its first name, from true north
+STRIP_BEAM    = 18                    ; the frequency of its landing beams in steps of 10 kHz, or 0
 STRIP_NAMES   = 20                    ; two, of 4 bytes
 STRIP_SIZE    = 32
 

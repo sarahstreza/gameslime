@@ -22,6 +22,9 @@
         .include "airlines/input.asm"
         .include "airlines/flight.asm"
         .include "airlines/landing.asm"
+        .include "airlines/speech.asm"
+        .include "airlines/radio.asm"
+        .include "airlines/tower.asm"
         .include "airlines/map.asm"
         .include "airlines/menu.asm"
         .include "airlines/planes.asm"
@@ -156,7 +159,21 @@ fly_on: ldw  r0, [steps]
         itof p0, p0
         mulf p0, #STEP
         stp  [place_step], p0
-        ldw  r0, [steps]
+        ; Once a parked plane stands still, not even the wind moves it.
+        ldw  r0, [stands]
+        test r0, r0
+        jeq  @flies
+        ldw  r0, [wheels_down]
+        cmp  r0, #3
+        jltu @flies
+        ldp  p0, [speed_x]
+        absf p0
+        ldp  p1, [speed_z]
+        absf p1
+        addf p0, p1
+        cmpf p0, #0.3
+        jlts @done
+@flies: ldw  r0, [steps]
 @step:  push r0
         call fly_step
         call watch_wheels
@@ -227,6 +244,9 @@ choose_rate:
 @goal:  stp  [goal_before], p0
         cmp  r8, #1
         jeq  @set
+        ldw  r4, [speech_on]          ; nobody talks 16 times as fast
+        cmp  r4, #SPEECH_TALKS
+        jeq  @slow
         cmpf p0, #GOAL_CLOSE
         jges @away
         cmpf p1, #GOAL_CLOSE
@@ -330,6 +350,7 @@ play_begins:
         call begin_landing
         call take_place
         call begin_day
+        call begin_radio
         movp p0, #0
         call play_tune
         mov  r0, #1
@@ -347,8 +368,13 @@ play:   ldw  r0, [pressed]
         xor  r1, #1
         stw  [paused], r1
         mov  r0, r1
+        push r0
         call set_volume
+        call hush_radio
+        pop  r0
         call show_pause
+        mov  r0, #0
+        stw  [radio_open], r0
 @on:    ldw  r0, [paused]
         test r0, r0
         jne  @waiting
@@ -360,15 +386,20 @@ play:   ldw  r0, [pressed]
         stw  [view], r1
         ldw  r1, [plane_angles + 2]
         stw  [chase_heading + 2], r1
-@fly:   call fly_by_hand
+@fly:   call use_radio
+        call fly_by_hand
         call choose_rate
         call fly_on
         call hear_plane
         ldp  p0, [broken]
         cmpp p0, #0
         jne  @crash
+        call run_radio
         call judge_landing
-        jmp  give_tips
+        ldw  r0, [speech_on]          ; the tips wait while somebody talks
+        test r0, r0
+        jeq  give_tips
+        ret
 @crash: movp p0, #crash_begins
         jmp  go_to
 @waiting:
@@ -427,6 +458,8 @@ crash_begins:
         stw  [time_rate], r0
         call show_rate
         call hush_plane
+        call clear_speech
+        call hush_radio
         effect sound_crash
         movp p0, #0
         call show_tip
