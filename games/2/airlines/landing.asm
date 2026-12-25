@@ -1,0 +1,531 @@
+; Where a flight starts, tips along the way, and how good the landing was.
+
+        .var port_chosen, 2           ; the number of the airport in its pack
+        .var strip_chosen, 2          ; the number of the runway × 2, and 1 more for its other end
+        .var start_chosen, 2          ; where to start
+START_RUNWAY = 0
+START_FINAL  = 1
+
+FINAL_AWAY  = 5000.0                  ; meters before the runway, if no hill is in the way
+FINAL_CLOSE = 1000.0                  ; and at least
+HILL_ROOM   = 45.0                    ; meters over the hills
+AIM_POINT   = 300.0                    ; where one touches down, behind the start of the runway
+GLIDE       = 0.0524                   ; 3 degrees
+
+; Out: p6 = the record of the chosen airport, p7 = that of its runway. Changes p0 and p1.
+chosen_strip:
+        ldw  r0, [port_chosen]
+        call airport_at
+        movp p6, p0
+        ldp  p7, [p6 + AIRPORT_STRIP]
+        ldp  p0, [ports]
+        addp p7, p0
+        ldw  r0, [strip_chosen]
+        shr  r0, #1
+        mov  r1, #STRIP_SIZE
+        mul  p0, r0, r1
+        addp p7, p0
+        ret
+
+        .var final_away, 4
+        .var chosen_heading, 2
+
+; Put the plane somewhere before the chosen end of the runway, in line with it.
+; In: p7 = the runway, p0 = meters from where it starts. Changes p0 to p5.
+before_runway:
+        ldp  p5, [p7 + STRIP_LONG]
+        addf p5, p0
+        ldw  r8, [chosen_heading]
+        cos  p1, r8
+        mulf p1, p5
+        mulf p1, #-1 / STEP_METERS
+        ftoi p1, p1
+        ldp  p0, [p7 + STRIP_LAT]
+        ldw  r9, [p7 + STRIP_LAT + 2]
+        addp p1, p0
+        stp  [lat], p1
+        cos  p2, r9
+        mulf p2, #STEP_METERS
+        sin  p1, r8
+        mulf p1, p5
+        divf p1, p2
+        negf p1
+        ftoi p1, p1
+        ldp  p0, [p7 + STRIP_LON]
+        addp p1, p0
+        stp  [lon], p1
+        ret
+
+; Put the plane where the flight starts. Changes everything.
+take_place:
+        mov  r0, #FIRST_SCENERY
+        stw  [scenery_most], r0
+        call still_plane
+        call chosen_strip
+        ldw  r8, [p7 + STRIP_HEADING]
+        ldw  r0, [strip_chosen]
+        test r0, #1
+        jeq  @first
+        add  r8, #$8000
+@first: stw  [chosen_heading], r8
+        movf p0, #-45                 ; on the runway, a little behind where it starts
+        ldw  r9, [start_chosen]
+        test r9, r9
+        jeq  @there
+        ; In the air: as far away as the hills allow.
+        movf p0, #FINAL_CLOSE
+@farther:
+        stp  [final_away], p0
+        cmpf p0, #FINAL_AWAY
+        jges @there
+        addf p0, #500
+        call before_runway
+        ldp  p0, [lon]
+        ldp  p1, [lat]
+        call ground_height
+        ldw  r2, [p6 + AIRPORT_FEET]
+        exts p1, r2
+        itof p1, p1
+        mulf p1, #FOOT
+        subf p0, p1
+        addf p0, #HILL_ROOM
+        ldp  p1, [final_away]
+        movp p2, p1
+        addf p2, #500 + AIM_POINT
+        mulf p2, #GLIDE
+        cmpf p0, p2
+        movp p0, p1
+        jgts @there
+        addf p0, #500
+        jmp  @farther
+@there: stp  [final_away], p0
+        call before_runway
+        ldw  r8, [chosen_heading]
+        ldw  r9, [start_chosen]
+        push r9
+        push r8
+        ; Its height.
+        ldw  r0, [p6 + AIRPORT_FEET]
+        exts p6, r0
+        itof p6, p6
+        mulf p6, #FOOT
+        ldp  p7, [plane]
+        pop  r8
+        pop  r9
+        test r9, r9
+        jne  @final
+        ldp  p0, [p7 + P_LEGS]
+        ldp  p0, [p0 + LEG_PLACE + 4]
+        subf p6, p0
+        subf p6, #0.08                ; the wheels carry it already
+        stp  [plane_y], p6
+        mov  r9, #0
+        jmp  @point
+@final: ldp  p0, [final_away]
+        addf p0, #AIM_POINT
+        mulf p0, #GLIDE
+        addf p6, p0
+        stp  [plane_y], p6
+        ldp  p0, [p7 + P_APPROACH_PWR]
+        stp  [throttle], p0
+        stp  [power], p0
+        ldp  p0, [p7 + P_APPROACH_FLP]
+        stp  [flap_lever], p0
+        stp  [flaps], p0
+        ldp  p1, [p7 + P_APPROACH]
+        sin  p0, r8
+        mulf p0, p1
+        stp  [speed_x], p0
+        cos  p0, r8
+        mulf p0, p1
+        stp  [speed_z], p0
+        mulf p1, #-GLIDE
+        stp  [speed_y], p1
+        ldp  p0, [p7 + P_APPROACH_UP]
+        stp  [hold_pitch], p0
+        mulf p0, #1 / RADIANS
+        ftoi p0, p0
+        mov  r9, r0
+@point: ldp  p0, [p7 + P_TRIM]
+        stp  [trim], p0
+        mov  r0, r8
+        mov  r1, r9
+; Point the plane somewhere. In: r0 = the heading, r1 = how far up.
+point_plane:
+        stw  [chase_heading + 2], r0
+        movp p4, #body_right
+        call set_axes
+        movp p4, #body_right
+        movp p5, #plane_angles
+        call find_angles
+        movf p0, #700
+        ldp  p1, [throttle]
+        mulf p1, #2000
+        addf p0, p1
+        stp  [rpm], p0
+        jmp  measure_height
+
+; Everything that moves or turns begins at 0.
+still_plane:
+        fill_bytes 0, speed_x, 6 * 4
+        fill_bytes 0, elevator, 9 * 4
+        fill_bytes 0, want_pitch, 3 * 4
+        movf p0, #0
+        stp  [power], p0
+        stp  [hold_pitch], p0
+        stp  [hold_roll], p0
+        stp  [stick_x], p0
+        stp  [stick_y], p0
+        stp  [lon_rest], p0
+        stp  [lat_rest], p0
+        stp  [climb_shown], p0
+        stp  [ball_place], p0
+        stp  [touch_speed], p0
+        movp p0, #0
+        stp  [broken], p0
+        mov  r0, #0
+        stw  [wheels_down], r0
+        ret
+
+; ---- Is it on a runway? ----
+
+        .var strip_found, 4           ; the record of the runway below, or 0
+        .var strip_port, 4            ; the airport that it belongs to
+        .var strip_end_found, 2       ; which end it came from: 0 or 4, for its name
+        .var strip_aside, 4           ; meters from its middle line
+        .var strip_past, 4            ; and from where it starts
+STRIP_FINDS = 18                      ; bytes, from `strip_found` to here
+        .var strip_kept, STRIP_FINDS
+
+; Look for a runway below the plane. Changes everything.
+find_strip:
+        movp p0, #0
+        stp  [strip_found], p0
+        movp p5, #near_ports
+@port:  pushp p5
+        ldp  p6, [p5 + NEAR_PORT]
+        stp  [strip_port], p6
+        ldw  r8, [p6 + AIRPORT_STRIPS]
+        ldp  p7, [p6 + AIRPORT_STRIP]
+        ldp  p0, [ports]
+        addp p7, p0
+@strip: call from_plane
+        ldw  r9, [p7 + STRIP_HEADING]
+        sin  p5, r9
+        cos  p6, r9
+        ; How far the plane is ahead of its middle, and to the right.
+        movp p2, p0
+        mulf p2, p5
+        movp p3, p1
+        mulf p3, p6
+        addf p2, p3
+        negf p2
+        mulf p0, p6
+        mulf p1, p5
+        subf p0, p1
+        negf p0
+        movp p1, p0
+        absf p1
+        ldp  p3, [p7 + STRIP_WIDE]
+        addf p3, #1
+        cmpf p1, p3
+        jgts @next
+        movp p1, p2
+        absf p1
+        ldp  p3, [p7 + STRIP_LONG]
+        cmpf p1, p3
+        jles @found
+@next:  addp p7, #STRIP_SIZE
+        sub  r8, #1
+        jne  @strip
+        popp p5
+        addp p5, #NEAR_SIZE
+        cmpp p5, #near_ports + MOST_NEAR * NEAR_SIZE
+        jne  @port
+        ret
+@found: popp p5
+        stp  [strip_found], p7
+        stp  [strip_aside], p1
+        absf p0
+        stp  [strip_aside], p0
+        ; Which way does it go?
+        mov  r4, #0
+        ldw  r0, [plane_angles + 2]
+        sub  r0, r9
+        add  r0, #$4000
+        cmp  r0, #$8000
+        jltu @first
+        mov  r4, #4
+@first: stw  [strip_end_found], r4
+        test r4, r4
+        jne  @back
+        addf p2, p3
+        jmp  @keep
+@back:  subf p3, p2
+        movp p2, p3
+@keep:  stp  [strip_past], p2
+        ret
+
+; ---- Landings ----
+
+        .var steps_up, 2              ; how long all wheels have been in the air, in steps
+        .var landing, 2               ; 1 after it has come down, until it stands or is up again
+        .var report_time, 2           ; pictures that the report stays
+        .var worst_touch, 4           ; how fast it came down, in feet a minute
+        .var landings, 2              ; for the logbook
+        .var best_touch, 2            ; feet a minute, or 0
+FLOWN = 120                           ; less than two seconds in the air is only a bounce
+
+begin_landing:
+        mov  r0, #0
+        stw  [steps_up], r0
+        stw  [landing], r0
+        stw  [report_time], r0
+        stw  [tip_step], r0
+        movp p0, #0
+        stp  [tip], p0
+        ret
+
+; After each step.
+watch_wheels:
+        ldw  r0, [wheels_down]
+        test r0, r0
+        jne  @down
+        ldw  r0, [steps_up]
+        add  r0, #1
+        jeq  @done
+        stw  [steps_up], r0
+        cmp  r0, #FLOWN
+        jne  @done
+        mov  r0, #0                   ; it goes around
+        stw  [landing], r0
+        ret
+@down:  mov  r0, #0
+        stw  [steps_up], r0
+@done:  ret
+
+; The first wheel has just touched the ground. In: `touch_speed`. Changes p0 to p7.
+touched_down:
+        ldp  p5, [touch_speed]
+        mulf p5, #60 / FOOT
+        ldw  r0, [landing]
+        test r0, r0
+        jne  @again
+        ldw  r0, [steps_up]
+        cmp  r0, #FLOWN
+        jltu @done
+        mov  r0, #1
+        stw  [landing], r0
+        effect sound_squeal
+        movf p0, #0
+        stp  [worst_touch], p0
+        pushp p5
+        call find_strip
+        popp p5
+@again: ldp  p0, [worst_touch]
+        cmpf p5, p0
+        jles @done
+        stp  [worst_touch], p5
+        cmpf p5, #400
+        jles @done
+        effect sound_bump
+@done:  ret
+
+; When it stands still after a landing, say how it was.
+judge_landing:
+        ldw  r0, [report_time]
+        test r0, r0
+        jeq  @look
+        sub  r0, #1
+        stw  [report_time], r0
+        jeq  clear_message
+@done:  ret
+@look:  ldw  r0, [landing]
+        test r0, r0
+        jeq  @done
+        ldp  p0, [air_speed]
+        cmpf p0, #2
+        jgts @done
+        mov  r0, #0
+        stw  [landing], r0
+        mov  r0, #360
+        stw  [report_time], r0
+        call clear_message
+        ldp  p0, [strip_found]
+        cmpp p0, #0
+        jne  @runway
+        print_at field_text, 7, 5, RED_TEXT
+        jmp  @sink
+@runway:
+        print_at landed_text, 7, 5, GOLD_TEXT
+        ldp  p0, [strip_port]
+        addp p0, #AIRPORT_CODE
+        movp p1, #TEXT + (5 * 64 + 17) * 4
+        mov  r4, #GOLD_TEXT
+        call print
+        print_at runway_text, 22, 5, GOLD_TEXT
+        ldp  p0, [strip_found]
+        ldw  r2, [strip_end_found]
+        ext  p1, r2
+        addp p0, p1
+        addp p0, #STRIP_NAMES
+        movp p1, #TEXT + (5 * 64 + 29) * 4
+        mov  r4, #GOLD_TEXT
+        call print
+        print_at middle_text, 7, 9, WHITE_TEXT
+        ldp  p0, [strip_aside]
+        mulf p0, #1 / FOOT
+        number TEXT + (9 * 64 + 22) * 4, 4
+        print_at past_text, 7, 11, WHITE_TEXT
+        ldp  p0, [strip_past]
+        mulf p0, #1 / FOOT
+        number TEXT + (11 * 64 + 22) * 4, 4
+@sink:  print_at sink_text, 7, 7, WHITE_TEXT
+        ldp  p0, [worst_touch]
+        number TEXT + (7 * 64 + 22) * 4, 4
+        ; The verdict.
+        ldp  p5, [worst_touch]
+        movp p0, #hard_verdict
+        cmpf p5, #480
+        jgts @say
+        movp p0, #firm_verdict
+        cmpf p5, #280
+        jgts @say
+        movp p0, #good_verdict
+        cmpf p5, #140
+        jgts @say
+        movp p0, #great_verdict
+@say:   movp p1, #TEXT + (13 * 64 + 7) * 4
+        mov  r4, #GREEN_TEXT
+        call print
+        effect sound_good
+        ; Only a runway counts for the logbook.
+        ldp  p0, [strip_found]
+        cmpp p0, #0
+        jeq  @done
+        ldw  r0, [landings]
+        add  r0, #1
+        stw  [landings], r0
+        ftoi p0, p5
+        add  r0, #1
+        ldw  r1, [best_touch]
+        test r1, r1
+        jeq  @best
+        cmp  r0, r1
+        jgeu @save
+@best:  stw  [best_touch], r0
+@save:  jmp  save_all
+landed_text:   .byte "LANDED AT", 0
+runway_text:   .byte "RUNWAY", 0
+field_text:    .byte "LANDED BESIDE THE RUNWAY", 0
+sink_text:     .byte "CAME DOWN AT        FT/MIN", 0
+middle_text:   .byte "OFF THE MIDDLE      FT", 0
+past_text:     .byte "FROM ITS START      FT", 0
+great_verdict: .byte "HARDLY ANYBODY NOTICED.", 0
+good_verdict:  .byte "A GOOD LANDING.", 0
+firm_verdict:  .byte "FIRM, BUT GOOD.", 0
+hard_verdict:  .byte "HARD. RAISE THE NOSE EARLIER.", 0
+
+; ---- Tips ----
+
+; Two lines at the top of the screen, for who has the help switched on.
+        .var tip, 4                   ; the text that shows now, or 0
+        .var tip_step, 2
+
+give_tips:
+        ; This one is for everybody.
+        ldw  r0, [HORN + SYNTH_GATE]
+        test r0, r0
+        movp p0, #stall_tip
+        jne  show_tip
+        ldw  r0, [helped]
+        test r0, r0
+        movp p0, #0
+        jeq  show_tip
+        ldw  r0, [wheels_down]
+        test r0, r0
+        jne  @ground
+        ldw  r0, [start_chosen]
+        ldw  r1, [tip_step]
+        test r1, r1
+        jne  @after
+        test r0, r0
+        jne  @final
+        ; The first climb.
+        ldp  p1, [above_ground]
+        movp p0, #climb_tip
+        cmpf p1, #240
+        jles show_tip
+        mov  r1, #1
+        stw  [tip_step], r1
+        jmp  show_tip
+@after: ; Then two more things, and no more after that.
+        cmp  r1, #600
+        jgeu @quiet
+        add  r1, #1
+        stw  [tip_step], r1
+        movp p0, #trim_tip
+        cmp  r1, #300
+        jltu show_tip
+        movp p0, #look_tip
+        jmp  show_tip
+@quiet: ldp  p1, [above_ground]
+        cmpf p1, #60
+        jgts @nothing
+@final: ldp  p1, [above_ground]
+        movp p0, #flare_tip
+        cmpf p1, #14
+        jles show_tip
+        movp p0, #lamps_tip
+        cmpf p1, #150
+        jles show_tip
+        movp p0, #aim_tip
+        jmp  show_tip
+@ground:
+        ldw  r0, [report_time]
+        test r0, r0
+        jne  @nothing
+        ldw  r0, [landing]
+        test r0, r0
+        movp p0, #brake_tip
+        jne  show_tip
+        ldp  p1, [throttle]
+        movp p0, #power_tip
+        cmpf p1, #0.9
+        jlts show_tip
+        ldp  p1, [knots]
+        movp p0, #roll_tip
+        cmpf p1, #52
+        jlts show_tip
+        movp p0, #pull_tip
+        jmp  show_tip
+@nothing:
+        movp p0, #0
+; In: p0 = two texts after each other, or 0. Changes p1 to p3.
+show_tip:
+        ldp  p1, [tip]
+        cmpp p0, p1
+        jeq  @done
+        stp  [tip], p0
+        fill_bytes 0, TEXT + 64 * 4, 3 * 64 * 4
+        cmpp p0, #0
+        jeq  @done
+        movp p1, #TEXT + (64 + 2) * 4
+        mov  r4, #GOLD_TEXT
+        call print
+        addp p0, #1
+        movp p1, #TEXT + (3 * 64 + 2) * 4
+        mov  r4, #GOLD_TEXT
+        jmp  print
+@done:  ret
+stall_tip: .byte "TOO SLOW! NOSE DOWN, AND MORE POWER.", 0, 0
+power_tip: .byte "HOLD R2 FOR FULL POWER.", 0, "STEER WITH THE STICK.", 0
+roll_tip:  .byte "STAY IN THE MIDDLE.", 0, "AT 55 KNOTS, PULL THE STICK BACK.", 0
+pull_tip:  .byte "PULL BACK GENTLY.", 0, 0
+climb_tip: .byte "CLIMB WITH 75 KNOTS. IF IT IS SLOWER,", 0, "LOWER THE NOSE A LITTLE.", 0
+trim_tip:  .byte "LET GO, AND THE NOSE STAYS THERE.", 0, "LEAN TO ONE SIDE TO TURN.", 0
+look_tip:  .byte "SELECT SHOWS THE PLANE FROM OUTSIDE.", 0, "L2 IS LESS POWER.", 0
+aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH 65 KNOTS.", 0
+lamps_tip: .byte "AIM FOR TWO RED AND TWO WHITE LAMPS.", 0, "MORE RED IS TOO LOW.", 0
+flare_tip: .byte "HOLD L2. RAISE THE NOSE BIT BY BIT,", 0, "AND LET IT SINK.", 0
+brake_tip: .byte "HOLD A TO BRAKE.", 0, 0

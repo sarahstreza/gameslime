@@ -1,0 +1,16 @@
+; On the way in to Boeing Field, seen from outside, with the city behind.
+20 port1 +start
+24 port1 -start
+32 port1 +down
+36 port1 -down
+44 port1 +down
+48 port1 -down
+56 port1 +right
+60 port1 -right
+68 port1 +down
+72 port1 -down
+80 port1 +a
+84 port1 -a
+90 port1 +select
+94 port1 -select
+96 port1 right=-256,0
