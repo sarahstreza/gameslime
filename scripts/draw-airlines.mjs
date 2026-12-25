@@ -557,6 +557,20 @@ const standing = (up) => {
   shape.corner = ([x, y, z], rest) => corner.call(shape, [x, y + up, z], rest);
   return shape;
 };
+/** What turns in front of an engine, around 0. */
+function propeller(shape, color, long) {
+  shape.material("SOFT_PAINT");
+  const cone = Array.from({ length: 7 }, (_, i) => (-i / 6) * 2 * PI);
+  const circle = (r, z, n) => cone.map((angle) => shape.corner([cos(angle) * r, sin(angle) * r, z], { color, normal: [cos(angle), sin(angle), n] }));
+  shape.skin([[shape.corner([0, 0, 0.3], { color, normal: [0, 0, 1] })], circle(0.15, 0, 0.4)].map((row) => [...row].reverse()));
+  // Turning blades are a disc that one sees through, with two darker ones in it.
+  shape.material("DISC_PAINT");
+  const disc = Array.from({ length: 14 }, (_, i) => [cos((-i / 14) * 2 * PI) * long, sin((-i / 14) * 2 * PI) * long, 0.02]);
+  shape.face(...disc.map((point) => shape.corner(point, { color: [214, 224, 234], normal: [0, 0, 1] })));
+  for (const way of [1, -1]) {
+    shape.face(...[[0.06, 0], [0.1, 0.5], [0.05, long - 0.01], [-0.05, long - 0.01], [-0.06, 0]].map(([x, y]) => shape.corner([x * way, y * way, 0.03], { color: [30, 30, 34], normal: [0, 0, 1] })));
+  }
+}
 function plane(parts, sides) {
   const shape = parts ? model() : standing(1.38);
   if (parts) shape.part("HULL_PART");
@@ -616,17 +630,7 @@ function plane(parts, sides) {
   shape.part("RUDDER_PART");
   both([[0, 1.42, -0.1], [0, 1.42, -0.55], [0, -0.05, -0.42], [0, -0.02, 0]].map(([x, y, z]) => [x, y, z]), DEEP);
   shape.part("PROPELLER_PART");
-  shape.material("SOFT_PAINT");
-  const cone = Array.from({ length: 7 }, (_, i) => (-i / 6) * 2 * PI);
-  const circle = (r, z, n) => cone.map((angle) => shape.corner([cos(angle) * r, sin(angle) * r, z], { color: DEEP, normal: [cos(angle), sin(angle), n] }));
-  shape.skin([[shape.corner([0, 0, 0.3], { color: DEEP, normal: [0, 0, 1] })], circle(0.15, 0, 0.4)].map((row) => [...row].reverse()));
-  // Turning blades are a disc that one sees through, with two darker ones in it.
-  shape.material("DISC_PAINT");
-  const disc = Array.from({ length: 14 }, (_, i) => [cos((-i / 14) * 2 * PI) * 0.95, sin((-i / 14) * 2 * PI) * 0.95, 0.02]);
-  shape.face(...disc.map((point) => shape.corner(point, { color: [214, 224, 234], normal: [0, 0, 1] })));
-  for (const way of [1, -1]) {
-    shape.face(...[[0.06, 0], [0.1, 0.5], [0.05, 0.94], [-0.05, 0.94], [-0.06, 0]].map(([x, y]) => shape.corner([x * way, y * way, 0.03], { color: [30, 30, 34], normal: [0, 0, 1] })));
-  }
+  propeller(shape, DEEP, 0.95);
   return shape;
 }
 // ---- Planes with jet engines ----
@@ -645,34 +649,88 @@ function tube(shape, frames, sides, paint, [x, y] = [0, 0]) {
     shape.face(...strip.map(({ point, normal }) => shape.corner(point, { normal, color })));
   }
 }
+/** A wing or a tail surface: ribs from the root to the tip, each with how far out, how high, and its front and back. */
+function lifting(shape, ribs, thick, side, color, under) {
+  for (let i = 1; i < ribs.length; i++) {
+    const line = (at) => [ribs[i - 1], ribs[i]].map((rib) => [side * rib[0], rib[1], rib[at]]).sort((a, b) => a[0] - b[0]);
+    blade(shape, line(2), line(3), thick, color, under);
+  }
+}
 /**
- * An airliner with its wheels down. All measures are in meters from its middle, with its nose ahead.
- * `glass` is the piece of the hull with the windscreen. Wings are made of ribs: how far out, how high, and
- * where each begins and ends.
+ * A plane with jets, its wheels down. All measures are in meters from its middle, with its nose ahead.
+ * `glass` is the piece of the hull with the windscreen. With `joints`, what moves is a part of its own: those
+ * become the joint of each part, and how far its hinge is swept back.
  */
-function jet({ frames, sides, glass, windows, wing, stab, fin, engines, wheels, up = 0 }) {
+function jet({ frames, sides, glass, windows, wing, stab, fin, engines, wheels, paint = {}, deep = 1.1, thick = 0.4, up = 0 }, joints) {
   const shape = standing(up);
+  const { hull = CREAM, belly = STEEL, tail = DEEP, cowl = SLIME, stripe } = paint;
+  if (joints) shape.part("HULL_PART");
   shape.material("SOFT_PAINT");
-  tube(shape, frames, sides, (i, up) => (i === glass && up > 0.3 && up < 0.95 ? GLASS : up < -0.45 ? STEEL : CREAM));
+  tube(shape, frames, sides, (i, up) => (i === glass && up > 0.3 && up < 0.95 ? GLASS : up < -0.45 ? belly : stripe && up < 0.1 ? stripe : hull));
   for (const [x, y, z, radius, long] of engines) for (const side of [-1, 1]) {
     tube(shape, [[z + long / 2, 0.01], [z + long / 2 - 0.05, radius * 0.95]], sides - 2, () => DARK, [side * x, y]);
-    tube(shape, [[z + long / 2, radius * 0.95], [z, radius], [z - long / 2, radius * 0.55], [z - long / 2, 0.01]], sides - 2, (i) => (i === 3 ? DARK : SLIME), [side * x, y]);
+    tube(shape, [[z + long / 2, radius * 0.95], [z, radius], [z - long / 2, radius * 0.55], [z - long / 2, 0.01]], sides - 2, (i) => (i === 3 ? DARK : cowl), [side * x, y]);
   }
   shape.material("FLAT_PAINT");
   for (const [front, back, x, y, tall] of windows) for (const side of [-1, 1]) {
     const row = [[side * x, y + tall, front], [side * x, y + tall, back], [side * x, y, back], [side * x, y, front]];
     shape.face(...(side > 0 ? row.reverse() : row).map((point) => shape.corner(point, { color: GLASS, normal: [side, 0, 0] })));
   }
-  for (const [ribs, thick] of [[wing, 0.4], [stab, 0.2]]) for (const side of [-1, 1]) for (let i = 1; i < ribs.length; i++) {
-    const [near, far] = [ribs[i - 1], ribs[i]];
-    const line = (at) => [near, far].map((rib) => [side * rib[0], rib[1], rib[at]]).sort((a, b) => a[0] - b[0]);
-    blade(shape, line(2), line(3), thick, WING, STEEL);
+  // The last quarter of the wing moves: flaps up to the bend, and ailerons on the outer half behind it.
+  const hinge = ([x, y, front, back]) => [x, y, front, back + (front - back) * 0.26];
+  for (const side of [-1, 1]) {
+    lifting(shape, joints ? wing.map(hinge) : wing, thick, side, WING, STEEL);
+    if (!joints) lifting(shape, stab, thick / 2, side, WING, STEEL);
   }
+  // From behind one sees how thick the fin is.
+  const half = joints ? thick * 0.45 : 0.08;
   for (const side of [1, -1]) {
     const points = side > 0 ? fin : [...fin].reverse();
-    shape.face(...points.map(([y, z]) => shape.corner([-0.08 * side, y, z], { color: DEEP, normal: [-side, 0, 0] })));
+    shape.face(...points.map(([y, z]) => shape.corner([-half * side, y, z], { color: tail, normal: [-side, 0, 0] })));
   }
-  for (const [x, z, floor_, wide] of wheels) for (const side of x ? [-1, 1] : [1]) box(shape, [side * x, z], [wide, -floor_ - 1, 1.1], TIRE, TIRE, { base: floor_ });
+  if (joints) {
+    const [low, high, far, near] = fin;
+    const edge = (a, b, normal) => shape.face(...[[-half, a], [-half, b], [half, b], [half, a]].map(([x, [y, z]]) => shape.corner([x, y, z], { color: tail, normal })));
+    edge(near, far, [0, 0, -1]);
+    edge(far, high, [0, 1, 0]);
+    edge(high, low, [0, 0.6, 0.8]);
+  }
+  const legs = () => {
+    for (const [x, z, floor_, wide] of wheels) for (const side of x ? [-1, 1] : [1]) box(shape, [side * x, z], [wide, -floor_ * 0.7, deep], TIRE, TIRE, { base: floor_ });
+  };
+  if (!joints) {
+    legs();
+    return shape;
+  }
+  joints.HULL_PART = [0, 0, 0, 0];
+  const between = (a, b, by) => a.map((value, i) => value + (b[i] - value) * by);
+  const flap = (name, side, near, far, color) => {
+    // Turned back by its sweep, the hinge lies along x, and so the part can turn around it.
+    const [root, tip] = [near, far].map((rib) => [rib[0], rib[1], hinge(rib)[3], rib[3]]);
+    const sweep = Math.atan2(root[2] - tip[2], tip[0] - root[0]);
+    joints[name] = [side * root[0], root[1], root[2], side * sweep];
+    shape.part(name);
+    const at = ([x, y, z]) => {
+      const [out, back] = [x - root[0], z - root[2]];
+      return [side * (out * cos(sweep) - back * Math.sin(sweep)), y - root[1], out * Math.sin(sweep) + back * cos(sweep)];
+    };
+    const pair = (a, b) => (side > 0 ? [a, b] : [b, a]);
+    blade(shape, pair(at([root[0], root[1], root[2]]), at([tip[0], tip[1], tip[2]])), pair(at([root[0], root[1], root[3]]), at([tip[0], tip[1], tip[3]])), thick * 0.45, color, STEEL);
+  };
+  for (const side of [-1, 1]) {
+    const which = side < 0 ? "LEFT" : "RIGHT";
+    flap(`${which}_FLAP_PART`, side, wing[0], wing[1], WING);
+    flap(`${which}_AILERON_PART`, side, between(wing[1], wing[2], 0.02), wing[2], WING);
+  }
+  // Its whole tailplane turns, around the middle of its root.
+  const [, high, front, back] = stab[0];
+  const middle = (front + back) / 2;
+  joints.ELEVATOR_PART = [0, high, middle, 0];
+  shape.part("ELEVATOR_PART");
+  for (const side of [-1, 1]) lifting(shape, stab.map(([x, y, a, b]) => [x, y - high, a - middle, b - middle]), thick / 2, side, WING, STEEL);
+  joints.WHEELS_PART = [0, 0, 0, 0];
+  shape.part("WHEELS_PART");
+  legs();
   return shape;
 }
 /** The same from far away: a hull with four sides, and everything else is flat. */
@@ -702,7 +760,96 @@ const BORING_737 = {
   engines: [[4.9, -1.9, 3.9, 1.05, 4.4]],
   wheels: [[2.8, -1.4, -3.4, 0.9], [0, 12, -3.4, 0.5]],
 };
+const LEARNT_45 = {
+  frames: [[8.6, 0.05, -0.25], [7.7, 0.42, -0.1, 0.45], [6.3, 0.7, 0.08, 0.7], [5, 0.82, 0.2, 0.9], [-2, 0.82, 0.2, 0.9], [-5, 0.6, 0.35, 0.7], [-8.5, 0.12, 0.6, 0.25]],
+  glass: 3,
+  windows: [[3.9, -1.4, 0.84, 0.3, 0.3]],
+  wing: [[0.5, -0.55, 1.9, -1.4], [2.6, -0.4, 0.75, -1.4], [7.3, 0.05, -1, -2]],
+  stab: [[0, 2.5, -7.8, -9.2], [2.4, 2.52, -8.6, -9.5]],
+  fin: [[0.9, -4.6], [2.55, -7.7], [2.55, -9.3], [0.8, -8.4]],
+  engines: [[1.4, 0.6, -4, 0.46, 2.7]],
+  wheels: [[1.35, -0.5, -1.55, 0.22], [0, 6, -1.55, 0.18]],
+  paint: { belly: [58, 66, 110], tail: [58, 66, 110], cowl: CREAM, stripe: [214, 176, 84] },
+  deep: 0.5,
+  thick: 0.2,
+};
+const BORING_747 = {
+  frames: [[33.4, 0.15, -1.5], [32, 1.7, -1.1, 1.9], [29, 2.8, 0.2, 3.3], [25.5, 3.2, 0.75, 4.15], [12, 3.25, 0.75, 4.15], [6.5, 3.25, 0, 3.4], [-16, 3.25, 0, 3.4], [-27, 2, 1, 2.3], [-35.5, 0.4, 2, 0.7]],
+  glass: 3,
+  windows: [[26, -20, 3.28, 0.2, 0.5], [23.5, 12.5, 2.55, 3.3, 0.45]],
+  wing: [[2.4, -1.9, 11.4, -5.4], [12, -0.9, 3.4, -6.2], [31.5, 1.7, -13, -17]],
+  stab: [[0.8, 1.6, -26.6, -33.6], [11, 2.7, -33.4, -36.2]],
+  fin: [[3, -20.5], [13.4, -31.4], [13.4, -36], [2.4, -33.8]],
+  engines: [[11.8, -3.2, 6.6, 1.35, 5.4], [21, -2.1, -1.8, 1.35, 5.4]],
+  wheels: [[2, -2.6, -5.2, 1.3], [5.4, -0.6, -5.2, 1.3], [0, 23.5, -5.2, 1]],
+  paint: { tail: [212, 82, 120], cowl: [212, 82, 120], stripe: [212, 82, 120] },
+  deep: 2.6,
+  thick: 0.9,
+};
+/** The Beachcomber twin: two propellers, a low straight wing, and wheels that go up. */
+function twin(joints) {
+  const shape = model();
+  const [NAVY, SAND] = [[40, 62, 104], [232, 206, 150]];
+  shape.part("HULL_PART");
+  shape.material("SOFT_PAINT");
+  tube(shape, [[3.7, 0.06, -0.1], [3.4, 0.3, -0.08, 0.28], [2.3, 0.52, 0, 0.5], [1.5, 0.6, 0.05, 0.6], [0.7, 0.62, 0.22, 0.8], [-1.2, 0.6, 0.2, 0.78], [-2.2, 0.46, 0.18, 0.6], [-5.2, 0.1, 0.25, 0.2]], 10, (i, up) => (((i === 4 && up > 0.3) || (i === 5 && up > 0.25 && up < 0.8)) ? GLASS : up < -0.45 ? NAVY : up < 0.05 ? SAND : CREAM));
+  for (const side of [-1, 1]) tube(shape, [[2.15, 0.12], [2.0, 0.33], [1, 0.4], [-0.9, 0.12, 0.1]], 8, (i) => (i === 1 ? NAVY : CREAM), [side * 1.75, -0.2]);
+  shape.material("FLAT_PAINT");
+  const [HINGE_, wing] = [-0.62, [[0.4, -0.42, 0.95, -0.62], [2.9, -0.26, 0.7, -0.62], [5.75, -0.02, 0.28, -0.62]]];
+  for (const side of [-1, 1]) lifting(shape, wing, 0.2, side, CREAM, SAND);
+  for (const side of [1, -1]) {
+    const points = [[0.35, -3.1], [1.75, -4.5], [1.75, -5.05], [0.3, -4.95]];
+    shape.face(...(side > 0 ? points : [...points].reverse()).map(([y, z]) => shape.corner([-0.05 * side, y, z], { color: CREAM, normal: [-side, 0, 0] })));
+    lifting(shape, [[0, 0.3, -4.1, -4.95], [2.3, 0.34, -4.45, -4.95]], 0.09, side, CREAM, SAND);
+  }
+  joints.HULL_PART = [0, 0, 0, 0];
+  for (const side of [-1, 1]) {
+    const which = side < 0 ? "LEFT" : "RIGHT";
+    const pair = (a, b) => (side > 0 ? [a, b] : [b, a]);
+    const rise = (x) => -0.42 + (x - 0.4) * 0.068;
+    for (const [name, near, far, long, end, color] of [["FLAP", 0.62, 2.85, 0.42, 0.42, CREAM], ["AILERON", 2.92, 5.6, 0.4, 0.24, CREAM]]) {
+      joints[`${which}_${name}_PART`] = [side * near, rise(near), HINGE_, 0];
+      shape.part(`${which}_${name}_PART`);
+      const tip = [side * (far - near), rise(far) - rise(near)];
+      blade(shape, pair([0, 0, 0], [...tip, 0]), pair([0, 0, -long], [...tip, -end]), 0.09, color, SAND);
+    }
+  }
+  joints.ELEVATOR_PART = [0, 0.32, -4.95, 0];
+  shape.part("ELEVATOR_PART");
+  blade(shape, [[-2.25, 0, 0], [2.25, 0, 0]], [[-2.2, 0, -0.4], [2.2, 0, -0.4]], 0.07, NAVY);
+  joints.RUDDER_PART = [0, 0, -5.05, 0];
+  shape.part("RUDDER_PART");
+  const rudder = [[1.75, 0], [1.75, -0.4], [0.2, -0.5], [0.2, 0.05]];
+  for (const side of [1, -1]) shape.face(...(side > 0 ? rudder : [...rudder].reverse()).map(([y, z]) => shape.corner([-0.04 * side, y, z], { color: NAVY, normal: [-side, 0, 0] })));
+  for (const [name, side] of [["PROPELLER_PART", -1], ["PROPELLER_2_PART", 1]]) {
+    joints[name] = [side * 1.75, -0.2, 2.2, 0];
+    shape.part(name);
+    propeller(shape, NAVY, 0.98);
+  }
+  joints.WHEELS_PART = [0, 0, 0, 0];
+  shape.part("WHEELS_PART");
+  shape.material("FLAT_PAINT");
+  for (const [x, z] of [[-1.6, -0.3], [1.6, -0.3], [0, 2.4]]) {
+    box(shape, [x, z], [0.07, 0.85, 0.09], CREAM, CREAM, { base: -1.2 });
+    box(shape, [x, z], [0.16, 0.45, 0.45], TIRE, TIRE, { base: -1.45 });
+  }
+  return shape;
+}
 write(plane(true, 12), "sessile");
+// Where the parts of a plane hang, for planes.asm: three numbers for the joint, and how far its hinge is swept.
+const PLANE_PARTS = ["HULL_PART", "LEFT_FLAP_PART", "RIGHT_FLAP_PART", "LEFT_AILERON_PART", "RIGHT_AILERON_PART", "ELEVATOR_PART", "RUDDER_PART", "PROPELLER_PART", "PROPELLER_2_PART", "WHEELS_PART"];
+const hangs = [];
+const fleet = (name, make) => {
+  const joints = {};
+  write(make(joints), name);
+  const number = (value) => (Number.isInteger(+value.toFixed(3)) ? value.toFixed(1) : String(+value.toFixed(3)));
+  hangs.push(`${name}_joints:`, ...PLANE_PARTS.map((part) => `        .float ${(joints[part] ?? [0, 0, 0, 0]).map(number).join(", ")}`));
+};
+fleet("beachcomber", twin);
+fleet("learnt", (joints) => jet({ ...LEARNT_45, sides: 10 }, joints));
+fleet("boring_737", (joints) => jet({ ...BORING_737, sides: 12 }, joints));
+fleet("boring_747", (joints) => jet({ ...BORING_747, sides: 12 }, joints));
+writeFileSync(`${HOME}/joints.asm`, ["; Where the parts of the planes hang. Written by scripts/draw-airlines.mjs. Do not edit by hand.", ...hangs, ""].join("\n"));
 write(plane(false, 6), "parked");
 write(jet({ ...BORING_737, sides: 8, up: 3.4 }), "airliner");
 write(farJet({ ...BORING_737, up: 3.4 }), "airliner_far");
@@ -848,6 +995,66 @@ const PANEL = { width: 320, height: 104 };
   sheet.save("panel");
 }
 {
+  // The panel of the jets has three screens instead of dials. What moves on them are signs and letters.
+  const sheet = new Sheet(PANEL.width, PANEL.height);
+  const edge = (x) => 1 + 7 * abs(x / 160 - 1) ** 2.4;
+  sheet.draw([0, 0, 320, 104], (x, y) => shade([112, 104, 92], 1 - y / 400 + 0.03 * random(floor(x), floor(y), 402)), (x, y) => y > edge(x));
+  sheet.draw([0, 0, 320, 14], [34, 36, 40], (x, y) => y > edge(x) && y < edge(x) + 3);
+  const [GLASS_, LINE, DIM] = [[8, 10, 16], [120, 130, 150], [30, 36, 50]];
+  const screen = (box) => {
+    sheet.draw([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], RIM);
+    sheet.draw(box, GLASS_);
+  };
+  const [ROW1, ROW2] = [28, 78];
+  const [ONE, TWO, THREE, FOUR] = [28, 79, 130, 181];
+  // The flight: speed on the left, the horizon in the middle, height on the right.
+  screen([12, 5, 158, 101]);
+  sheet.draw([TWO - 22, 6, TWO + 22, 50], undefined);
+  for (const degrees of [-45, -30, 0, 30, 45]) sheet.ray(TWO, ROW1, degrees, 21, 24, 1.2, MARK);
+  sheet.draw([24, 6, 51, 50], DIM);
+  sheet.draw([107, 6, 154, 50], DIM);
+  // The numbers now stand in boxes across the tapes, on whole tiles.
+  for (const [left, right] of [[22, 50], [109, 154]]) {
+    sheet.draw([left, 22, right, 34], LINE);
+    sheet.draw([left + 1, 23, right - 1, 33], GLASS_);
+  }
+  sheet.text("KT", 14, 8, LINE);
+  sheet.text("FT", 147, 8, LINE);
+  // The way: the compass, and below it nothing else.
+  sheet.disc(TWO, ROW2, 23, RIM);
+  sheet.disc(TWO, ROW2, 22, FACE);
+  sheet.text("FT-MIN", 118, 57, LINE);
+  // The engines: how fast they turn, in percent.
+  screen([163, 55, 210, 101]);
+  for (let i = 0; i <= 110; i += 2) sheet.ray(FOUR, ROW2, i * 2 - 110, 18, i % 10 ? 20 : 21.5, 1.6, i > 101 ? [230, 50, 40] : i % 10 ? [70, 80, 100] : MARK);
+  sheet.text("N1", 200, 58, LINE);
+  // The screen for text and the levers are where they are in the small planes.
+  sheet.draw([164, 11, 316, 51], RIM);
+  sheet.draw([166, 13, 314, 49], [10, 22, 34]);
+  for (const [x, name] of [[222, "PWR"], [252, "FLAP"], [284, "TRIM"]]) {
+    sheet.text(name, x, 54, MARK);
+    sheet.draw([x + 1, 62, x + 13, 100], FACE);
+    sheet.draw([x + 6, 64, x + 8, 98], RIM);
+  }
+  for (let i = 0; i < 4; i++) sheet.draw([266, 65 + i * 10, 270, 66 + i * 10], MARK);
+  sheet.draw([298, 80.5, 302, 81.5], MARK);
+  sheet.save("glass_panel");
+  // The marks that run behind the numbers. Each is 10 pixels from the next.
+  for (const [name, side] of [["speed_tape", 0], ["height_tape", 1]]) {
+    const tape = new Sheet(6, 54);
+    for (let i = 0; i < 6; i++) tape.draw(side ? [0, i * 10 + 1, i % 2 ? 4 : 6, i * 10 + 2] : [i % 2 ? 2 : 0, i * 10 + 1, 6, i * 10 + 2], MARK);
+    tape.save(name);
+  }
+  // Wheels that go up have three lamps, which are green once they are out, and yellow on the way.
+  for (const [name, color] of [["wheels_up_lamps", [60, 64, 70]], ["wheels_way_lamps", [255, 190, 50]], ["wheels_out_lamps", [90, 240, 110]]]) {
+    const lamps = new Sheet(16, 34);
+    lamps.text("GEAR", 0, 0, MARK);
+    lamps.draw([1, 9, 15, 33], FACE);
+    for (const [x, y] of [[8, 14.5], [4.7, 24], [11.3, 24]]) lamps.disc(x, y, 2.6, color);
+    lamps.save(name);
+  }
+}
+{
   const card = new Sheet(43, 43);
   card.disc(21.5, 21.5, 21.4, FACE);
   for (let i = 0; i < 36; i++) card.ray(21.5, 21.5, i * 10, i % 3 ? 19 : 17, 21, 0.9, MARK);
@@ -980,10 +1187,11 @@ direct("clouds", 5);
 direct("cloud_sheet", 7);
 direct("cloud_broken", 7);
 for (const name of ["sun", "moon", "rain_drop"]) direct(name);
-for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark", "bar_across", "bar_along", "course_arrow", "course_middle", "glide_mark"]) direct(name);
+for (const name of ["glow", "panel", "glass_panel", "speed_tape", "height_tape", "wheels_up_lamps", "wheels_way_lamps", "wheels_out_lamps", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark", "bar_across", "bar_along", "course_arrow", "course_middle", "glide_mark"]) direct(name);
 lines.push("");
 const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "airliner", "airliner_far", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 for (const name of ["strip_mesh", "strip_end_mesh", "far_strip_mesh", "strip_marks", "strip_end_marks", "small_strip_marks", "small_end_marks", "apron_mesh", "taxiway_mesh", ...[..."0123456789lcr"].map((digit) => `digit_${digit}`)]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
-lines.push(`        .asset sessile, mesh, file="art/sessile.obj", parts=1, radius=6.5`, "");
+for (const [name, radius] of [["sessile", 6.5], ["beachcomber", 7], ["learnt", 11], ["boring_737", 26], ["boring_747", 48]]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj", parts=1, radius=${radius}`);
+lines.push("");
 writeFileSync(`${HOME}/art.asm`, lines.join("\n"));
