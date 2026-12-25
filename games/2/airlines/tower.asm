@@ -61,9 +61,17 @@ use_airport:
         ldp  p2, [wind_z]
         mulf p1, p2
         addf p0, p1                   ; the wind from behind for its first end
+        ; But nobody sends a big plane to a runway that is too short for it, if there is another.
         ldp  p5, [p6 + STRIP_LONG]
+        ldp  p1, [plane]
+        ldp  p1, [p1 + P_NEEDS]
+        mulf p1, #-0.3
+        addf p1, p5
+        limit p1, -500.0, 0.0
+        mulf p1, #0.1
         limit p5, 0.0, 1300.0
         mulf p5, #0.003
+        addf p5, p1
         mov  r9, #4                   ; r9 is not a part of p5
         movp p1, p0
         addf p1, p5
@@ -364,7 +372,9 @@ taxi_out:
         jne  @hold
         ; Nobody rolls for miles to the end of a runway if half of it is enough.
         ldp  p2, [p0 + STRIP_LONG]
-        cmpf p2, #ENOUGH_RUNWAY
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_NEEDS]
+        cmpf p2, p0
         jlts @all
         mov  r2, #1
         stw  [by_middle], r2
@@ -465,6 +475,15 @@ PATTERN_WIDE  = 1700.0                ; meters from the runway to the downwind l
 PATTERN_BASE  = 2300.0                ; and from its start to the base leg
 PATTERN_HIGH  = 300.0
 ; After a takeoff or a landing that was broken off it goes straight on, turns, and then comes in like the others.
+; The same, but higher for faster planes.
+        .macro pattern_point high
+        movf p2, #\high
+        ldp  p5, [plane]
+        ldp  p5, [p5 + P_PATTERN]
+        mulf p2, p5
+        call add_point
+        .endm
+
 fly_around:
         mov  r0, #BY_DOWNWIND
         stw  [entry], r0
@@ -476,7 +495,7 @@ fly_around:
         addf p0, #1500
         call to_downwind
         mulf p1, #0.5
-        point PATTERN_HIGH * 0.7
+        pattern_point PATTERN_HIGH * 0.7
         jmp  enter_pattern
 fly_in: mov  r0, #PATH_FLY
         call begin_path
@@ -489,13 +508,13 @@ enter_pattern:
         jeq  @base
         movf p0, #0
         call to_downwind
-        point PATTERN_HIGH
+        pattern_point PATTERN_HIGH
 @base:  call base_corner
         call to_downwind
-        point PATTERN_HIGH - 60
+        pattern_point PATTERN_HIGH - 60
 @final: call base_corner
         movf p1, #0
-        point (PATTERN_BASE + AIM_POINT) * GLIDE
+        pattern_point (PATTERN_BASE + AIM_POINT) * GLIDE
         call strip_end
         negf p0
         addf p0, #AIM_POINT
@@ -505,11 +524,16 @@ enter_pattern:
 base_corner:
         ldp  p0, [path_strip]
         ldp  p0, [p0 + STRIP_LONG]
-        addf p0, #PATTERN_BASE
+        ldp  p5, [plane]
+        ldp  p5, [p5 + P_PATTERN]
+        mulf p5, #PATTERN_BASE
+        addf p0, p5
         negf p0
         ret
 to_downwind:
-        movf p1, #PATTERN_WIDE
+        ldp  p1, [plane]
+        ldp  p1, [p1 + P_PATTERN]
+        mulf p1, #PATTERN_WIDE
         ldw  r8, [pattern_side]
         test r8, r8
         jne  @right
@@ -542,8 +566,12 @@ follow_path:
         ldw  r8, [wheels_down]
         test r8, r8
         jne  @done
+        ldp  p2, [plane]
+        ldp  p2, [p2 + P_PATTERN]
         movf p0, #600
+        mulf p0, p2
         movf p1, #2500
+        mulf p1, p2
 @near:  cmpf p5, p0
         jles @there
         cmpf p3, #0

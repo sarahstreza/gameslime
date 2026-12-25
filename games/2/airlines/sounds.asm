@@ -19,6 +19,20 @@ engine_voice:
         operator WAVE_SINE, 0, 256, 0, 240, 60, 0, 255, 0, 400
         operator WAVE_SINE, 0, 256, 3, 184, 0, 0, 255, 0, 200
         operator WAVE_SINE, 0, 512, 3, 226, 60, 0, 255, 0, 400
+; Two of them, a little apart, so that they beat slowly against each other.
+twin_voice:
+        instrument 4, 2
+        operator WAVE_SINE, 0, 256, 0, 196, 0, 0, 255, 0, 200
+        operator WAVE_SINE, 0, 256, 0, 240, 60, 0, 255, 0, 400
+        operator WAVE_SINE, 0, 512, 5, 188, 0, 0, 255, 0, 200
+        operator WAVE_SINE, 0, 512, 5, 222, 60, 0, 255, 0, 400
+; A jet from inside: mostly air, a hum below it, and far away a fine whistle that rises with the power.
+jet_voice:
+        instrument 7, 0
+        operator WAVE_NOISE, 0, 384, 0, 236, 200, 0, 255, 0, 600
+        operator WAVE_SINE, 0, 256, 0, 240, 200, 0, 255, 0, 600
+        operator WAVE_SINE, 0, 3072, 2, 190, 200, 0, 255, 0, 600
+        operator WAVE_SINE, 0, 512, 3, 224, 200, 0, 255, 0, 600
 wind_voice:
         instrument 7, 0
         operator WAVE_NOISE, 0, 512, 0, 228, 100, 0, 255, 0, 300
@@ -49,6 +63,7 @@ sound_choose:  tone 8, bell, 76 * 256, 0, 5, 120, 110
 sound_good:    tone 8, bell, 72 * 256, 0, 20, 150, 130
 sound_on:      tone 8, bell, 79 * 256, 0, 6, 110, 110
 sound_off:     tone 8, bell, 67 * 256, 0, 14, 150, 110
+sound_wheels:  tone 8, squeal_voice, 34 * 256, $0010, 50, 60, 30
 sound_squeal:  tone 8, squeal_voice, 80 * 256, -$0060, 12, 120, 40
 sound_crash:   recorded big_blast_sound, 230, 256, 110
 sound_bump:    recorded blast_sound, 130, 120, 40
@@ -69,8 +84,6 @@ set_sound:
         mov  r0, #150
         stw  [ECHO_LEFT], r0
         stw  [ECHO_RIGHT], r0
-        movp p0, #engine_voice
-        stp  [ENGINE + SYNTH_INSTRUMENT], p0
         movp p0, #wind_voice
         stp  [WIND + SYNTH_INSTRUMENT], p0
         movp p0, #horn_voice
@@ -105,6 +118,7 @@ set_volume:
         stw  [MASTER_RIGHT], r1
         ret
 
+        .var voice_known, 4           ; the instrument of the engine
         .var rpm_known, 4             ; the turns of the engine that the ear has got used to
 
 ; Set the sounds that never stop, once for each picture. Changes p0 to p3.
@@ -112,7 +126,18 @@ hear_plane:
         ldp  p0, [broken]
         cmpp p0, #0
         jne  hush_plane
-        ; The engine: a little higher and louder with its turns.
+        ; Another plane has another engine, which starts from silence.
+        ldp  p1, [plane]
+        ldp  p1, [p1 + P_VOICE]
+        ldp  p0, [voice_known]
+        cmpp p0, p1
+        jeq  @runs
+        stp  [voice_known], p1
+        call hush_plane
+        ldp  p1, [voice_known]
+        stp  [ENGINE + SYNTH_INSTRUMENT], p1
+        ret
+@runs:  ; The engine: a little higher and louder with its turns.
         ldp  p0, [rpm]
         movp p2, p0
         mulf p0, #1.05

@@ -82,13 +82,13 @@ find_station:
 say_me: ldw  r0, [contacted]
         test r0, r0
         jeq  say_full
-        add_text callsign_short
-        ret
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_CALL_SHORT]
+        jmp  add_words
 say_full:
-        add_text callsign_full
-        ret
-callsign_full:  .byte "SESSILE 405GS", 0
-callsign_short: .byte "SESSILE 5GS", 0
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_CALL]
+        jmp  add_words
 
 say_airport:
         ldp  p0, [station_port]

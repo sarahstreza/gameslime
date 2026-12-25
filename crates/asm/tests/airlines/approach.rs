@@ -6,7 +6,7 @@ use super::radio::{Talk, port, put};
 
 const LOW_CLOUDS: u16 = 5;
 
-/// Let the autopilot follow what the controllers say, until something is so.
+/// Let the autopilot follow what the controllers say, until something is so. With 0 knots it also has the power.
 fn led(talk: &mut Talk, knots: f32, until: impl Fn(&Talk) -> bool) {
     let from = talk.pilot.frames;
     while !until(talk) {
@@ -20,7 +20,11 @@ fn led(talk: &mut Talk, knots: f32, until: impl Fn(&Talk) -> bool) {
             talk.pilot.press(Y);
             talk.pilot.press(Y);
         }
-        keep_speed(&mut talk.pilot, knots, 4);
+        if knots == 0.0 {
+            talk.pilot.hold(0, [0, 0], 4);
+        } else {
+            keep_speed(&mut talk.pilot, knots, 4);
+        }
         talk.listen();
         let pilot = &talk.pilot;
         assert!(pilot.get("pilot_on") == 1, "the autopilot is off: {:#?}", talk.heard);
@@ -68,6 +72,47 @@ fn headings_lead_to_the_beam_and_around_again() {
     assert_eq!(talk.pilot.get("late"), 0);
 }
 
+/// A jet is three times as fast. Its autopilot keeps the speed as well, and slows down for the landing.
+#[test]
+fn an_airliner_finds_the_beam_too() {
+    let mut talk = Talk::starting("KBFI", 1);
+    talk.pilot.set("weather_chosen", LOW_CLOUDS);
+    talk.pilot.change_plane(3);
+    talk.pilot.press(START);
+    talk.pilot.press(A);
+    talk.pilot.set("traffic_pause", 1);
+    talk.wait();
+    put(&mut talk, "KBFI", -5_000.0, 14_000.0, 1_300.0);
+    for name in ["speed_x", "speed_z"] {
+        let fast = talk.pilot.number(name) * 1.4;
+        talk.pilot.set_number(name, fast);
+    }
+    talk.pilot.hold(0, [0, 0], 60);
+    dial(&mut talk.pilot, "AUTOPILOT", A, 1);
+    talk.pilot.press(B);
+    talk.pilot.set_number("want_knots", 200.0);
+    talk.tune("SEATTLE APPROACH");
+    talk.choose("REQUEST ILS RUNWAY 14R AT BOEING");
+    talk.pilot.set("late", 0);
+    led(&mut talk, 0.0, |talk| talk.has_heard("CONTACT BOEING TOWER"));
+    let knots = talk.pilot.number("knots");
+    assert!((190.0..212.0).contains(&knots), "{knots} knots");
+    // All flaps, as the tip says.
+    for _ in 0..2 {
+        talk.pilot.hold(B | RIGHT, [0, 0], 4);
+        talk.pilot.hold(B, [0, 0], 4);
+    }
+    assert!(talk.pilot.number("flap_lever") > 0.9);
+    while talk.pilot.number("above_ground") > 75.0 {
+        talk.pilot.hold(0, [0, 0], 4);
+        assert_eq!([talk.pilot.get("pilot_on"), talk.pilot.get("broken")], [1, 0]);
+    }
+    let pilot = &talk.pilot;
+    let found = ["knots", "wheels", "beam_aside", "speed_y"].map(|name| pilot.number(name));
+    assert!((132.0..146.0).contains(&found[0]) && found[1] == 1.0 && found[2].abs() < 25.0, "{found:?}");
+    assert_eq!(pilot.get("late"), 0);
+}
+
 /// Has everybody finished?
 fn quiet(talk: &Talk) -> bool {
     let pilot = &talk.pilot;
@@ -96,7 +141,6 @@ fn a_clearance_leads_to_another_airport() {
     talk.choose("CHECK IN");
     led(&mut talk, 90.0, |talk| talk.has_heard("CONTACT OLYMPIA TOWER"));
     assert_eq!(talk.pilot.get("late"), 0);
-    println!("{:#?}", talk.heard);
 }
 
 /// Near an airport without a beam the pilot has to see it, and hears where it is.

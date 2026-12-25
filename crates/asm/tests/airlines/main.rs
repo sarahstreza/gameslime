@@ -3,6 +3,7 @@
 //! decide what to do with the sticks.
 
 mod approach;
+mod fleet;
 mod guide;
 mod pilot;
 mod radio;
@@ -57,14 +58,15 @@ fn what_was_chosen_is_still_there_the_next_time() {
     let mut pilot = Pilot::new();
     pilot.hold(0, [0, 0], 20);
     pilot.press(START);
-    // Another airport, the other end of its runway, in the air, at sunset, without clouds, and no help.
-    for _ in 0..6 {
+    // Another plane and airport, the other end of its runway, in the air, at sunset, without clouds, and no help.
+    for _ in 0..7 {
         pilot.press(RIGHT);
         pilot.press(DOWN);
     }
-    let names = ["port_chosen", "strip_chosen", "start_chosen", "time_chosen", "weather_chosen", "helped"];
+    let names =
+        ["port_chosen", "plane_chosen", "strip_chosen", "start_chosen", "time_chosen", "weather_chosen", "helped"];
     let chosen = names.map(|name| pilot.get(name));
-    assert_eq!(chosen[1..], [1, 1, 1, 1, 0]);
+    assert_eq!(chosen[1..], [1, 1, 1, 1, 1, 0]);
     pilot.press(A);
     assert_eq!(pilot.stage(), "play");
     let mut again = Pilot::new();

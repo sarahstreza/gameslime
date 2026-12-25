@@ -45,6 +45,10 @@ BAR_Y_AT  = BAR_X_AT + count(bar_across) * 2
 COURSE_AT = BAR_Y_AT + count(bar_along) * 2
 SIDE_AT   = COURSE_AT + count(course_arrow) * 2
 GLIDE_AT  = SIDE_AT + count(course_middle) * 2
+TAPE_AT   = GLIDE_AT + count(glide_mark) * 2
+FEET_AT   = TAPE_AT + count(speed_tape) * 2
+LAMPS_AT  = FEET_AT + count(height_tape) * 2 ; three pictures: up, on the way, out
+ONE_LAMPS = count(wheels_up_lamps) * 2
 ; map.asm has 256 KB from $1A0000 on.
 TILES     = VIDEO + $1F0000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
@@ -96,7 +100,6 @@ load_art:
         copy_asset trees, TREES_AT
         copy_asset office, OFFICE_AT
         copy_asset glow, GLOW_AT
-        copy_asset panel, PANEL_AT
         copy_asset compass_card, CARD_AT
         copy_asset long_hand, LONG_AT
         copy_asset short_hand, SHORT_AT
@@ -116,6 +119,11 @@ load_art:
         copy_asset course_arrow, COURSE_AT
         copy_asset course_middle, SIDE_AT
         copy_asset glide_mark, GLIDE_AT
+        copy_asset speed_tape, TAPE_AT
+        copy_asset height_tape, FEET_AT
+        copy_asset wheels_up_lamps, LAMPS_AT
+        copy_asset wheels_way_lamps, LAMPS_AT + ONE_LAMPS
+        copy_asset wheels_out_lamps, LAMPS_AT + 2 * ONE_LAMPS
         copy_asset office_night, OFFICE_NIGHT_AT
         copy_asset suburb_night, SUBURB_NIGHT_AT
         copy_asset city_night, CITY_NIGHT_AT
@@ -127,6 +135,17 @@ load_art:
         copy_asset moon, MOON_AT
         copy_asset rain_drop, RAIN_AT
         jmp  load_letters
+
+; The panel of the plane. Changes p0 to p3.
+load_panel:
+        ldp  p0, [plane]
+        ldw  r2, [p0 + P_FLAGS]
+        test r2, #FLAG_GLASS
+        jne  @glass
+        copy_asset panel, PANEL_AT
+        ret
+@glass: copy_asset glass_panel, PANEL_AT
+        ret
 
 OTHERS_TEXT = 4 << 8                  ; ink for what is said to others
 others_colors: .word rgb(168, 196, 220), rgb(32, 36, 64)
@@ -426,7 +445,9 @@ aim_camera:
         movp p5, #camera + CAMERA_ANGLE_X
         call find_angles
         ; Behind the plane, and a little above it.
-        movf p4, #-15
+        ldp  p7, [plane]
+        ldp  p4, [p7 + P_CAMERA]
+        negf p4
         ldp  p0, [camera_ahead]
         mulf p0, p4
         stp  [camera + CAMERA_X], p0
@@ -437,7 +458,8 @@ aim_camera:
         mulf p0, p4
         ldp  p1, [plane_y]
         addf p0, p1
-        addf p0, #2.4
+        mulf p4, #-0.16
+        addf p0, p4
         ; But not in the ground.
         ldp  p1, [ground_below]
         addf p1, #1
@@ -566,15 +588,14 @@ read_look:
 
 ; ---- The plane ----
 
-        .var plane_places, 8 * PLACE_SIZE
+        .var plane_places, JOINTS * PLACE_SIZE
 
 draw_plane:
         ldp  p7, [plane]
         ; Where it moves: each part on its joint.
         mov  r9, #0
         movp p5, #plane_places
-        movp p4, p7
-        addp p4, #PLANE_JOINTS
+        ldp  p4, [p7 + PLANE_JOINTS]
 @part:  movp p0, #0
         stp  [p5], p0
         stp  [p5 + 4], p0
@@ -584,13 +605,17 @@ draw_plane:
         stp  [p5 + PLACE_Y], p0
         ldp  p0, [p4 + 8]
         stp  [p5 + PLACE_Z], p0
+        ldp  p0, [p4 + 12]
+        mulf p0, #1 / RADIANS
+        ftoi p0, p0
+        stw  [p5 + PLACE_ANGLE_Y], r0
         movf p0, #1
         stp  [p5 + PLACE_SCALE_X], p0
         stp  [p5 + PLACE_SCALE_Y], p0
         stp  [p5 + PLACE_SCALE_Z], p0
-        addp p4, #12
+        addp p4, #16
         addp p5, #PLACE_SIZE
-        cmpp p5, #plane_places + 8 * PLACE_SIZE
+        cmpp p5, #plane_places + JOINTS * PLACE_SIZE
         jne  @part
         ldp  p0, [plane_angles]
         stp  [plane_places + PLACE_ANGLE_X], p0
@@ -612,7 +637,11 @@ draw_plane:
         stw  [plane_places + RIGHT_AILERON_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
         ldp  p0, [elevator]
         mulf p0, #-4500
-        ftoi p0, p0
+        ldw  r2, [p7 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @tail
+        mulf p0, #0.4                 ; the whole tailplane moves
+@tail:  ftoi p0, p0
         stw  [plane_places + ELEVATOR_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
         ldp  p0, [rudder]
         mulf p0, #-3600
@@ -620,6 +649,26 @@ draw_plane:
         stw  [plane_places + RUDDER_PART * PLACE_SIZE + PLACE_ANGLE_Y], r0
         ldw  r0, [propeller]
         stw  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_ANGLE_Z], r0
+        stw  [plane_places + PROPELLER_2_PART * PLACE_SIZE + PLACE_ANGLE_Z], r0
+        ; The wheels go up into the hull, and are gone there.
+        ldp  p0, [wheels]
+        cmpf p0, #1
+        jeq  @out
+        movp p1, p0
+        negf p1
+        addf p1, #1
+        ldp  p2, [p7 + P_LEGS]
+        ldp  p2, [p2 + LEG_PLACE + 4]
+        mulf p1, p2
+        mulf p1, #-0.7
+        stp  [plane_places + WHEELS_PART * PLACE_SIZE + PLACE_Y], p1
+        cmpf p0, #0.02
+        jges @out
+        movf p0, #0.001
+        stp  [plane_places + WHEELS_PART * PLACE_SIZE + PLACE_SCALE_X], p0
+        stp  [plane_places + WHEELS_PART * PLACE_SIZE + PLACE_SCALE_Y], p0
+        stp  [plane_places + WHEELS_PART * PLACE_SIZE + PLACE_SCALE_Z], p0
+@out:
         ; From the inside its disc would cover the sky, which is on a layer behind this picture.
         ldw  r0, [view]
         test r0, r0
@@ -627,6 +676,8 @@ draw_plane:
         movf p0, #0.001
         stp  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_SCALE_X], p0
         stp  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_SCALE_Y], p0
+        stp  [plane_places + PROPELLER_2_PART * PLACE_SIZE + PLACE_SCALE_X], p0
+        stp  [plane_places + PROPELLER_2_PART * PLACE_SIZE + PLACE_SCALE_Y], p0
 @shadow:
 
         ; Its shadow lies on the ground, as if the sun were right above.
@@ -641,6 +692,10 @@ draw_plane:
         stp  [p5 + PLACE_Y], p0
         ldw  r0, [plane_angles + 2]
         stw  [p5 + PLACE_ANGLE_Y], r0
+        ldp  p7, [plane]
+        ldp  p0, [p7 + P_SHADOW]
+        stp  [p5 + PLACE_SCALE_X], p0
+        stp  [p5 + PLACE_SCALE_Z], p0
         movp p0, #shadow
         call add_mesh
 @hull:  ldp  p7, [plane]
@@ -657,6 +712,8 @@ RIGHT_AILERON_PART = 4
 ELEVATOR_PART      = 5
 RUDDER_PART        = 6
 PROPELLER_PART     = 7
+PROPELLER_2_PART   = 8
+WHEELS_PART        = 9
 
 ; ---- The ball in the panel ----
 

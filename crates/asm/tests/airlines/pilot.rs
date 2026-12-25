@@ -51,11 +51,20 @@ impl Pilot {
 
     /// Begin a flight: 0 is ready to take off, and 1 in the air, about to land.
     pub fn flying(start: u16, helped: u16) -> Pilot {
+        Pilot::flying_a(0, start, helped)
+    }
+
+    /// The same with another plane, by its number in the menu.
+    pub fn flying_a(plane: u16, start: u16, helped: u16) -> Pilot {
         let mut pilot = Pilot::new();
         pilot.hold(0, [0, 0], 20);
         pilot.press(START);
         assert_eq!(pilot.stage(), "menu");
-        // From where it starts down to the third and the sixth line.
+        // From the plane down to the fourth and the seventh line.
+        for _ in 0..plane {
+            pilot.press(RIGHT);
+        }
+        pilot.press(DOWN);
         pilot.press(DOWN);
         pilot.press(DOWN);
         if start == 1 {
@@ -163,6 +172,14 @@ impl Pilot {
 
     pub fn set_number(&mut self, name: &str, value: f32) {
         (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    /// Choose another plane, for the next time the flight starts.
+    pub fn change_plane(&mut self, number: u16) {
+        self.set("plane_chosen", number);
+        let table = self.map.labels.iter().find(|(_, _, name)| name == "planes").unwrap().1;
+        let plane = self.long(table + u32::from(number) * 4);
+        self.set_long("plane", plane);
     }
 
     /// Start the flight again, at a time and in a weather by their numbers in the menu.

@@ -37,6 +37,10 @@ GRAVITY = 9.80665
         .var power, 4                 ; what the engine gives
         .var rpm, 4
         .var propeller, 2
+        .var wheels, 4                ; 1 while they are out, 0 while they are inside,
+        .var wheel_lever, 4           ; and where the lever is
+        .var wheels_own, 2            ; 1 while the pilot looks after them, and not the help
+        .var air_brakes, 4            ; from 0 to 1. Only jets have them
 
         ; What the pilot wants, from input.asm.
         .var want_pitch, 4
@@ -65,6 +69,7 @@ GRAVITY = 9.80665
 
         .var hold_pitch, 4            ; what it holds while the stick is let go
         .var hold_roll, 4
+        .var hold_course, 2           ; the same for the heading, while it rolls
         .var pitch_now, 4             ; radians
         .var roll_now, 4
 
@@ -185,14 +190,29 @@ move_surfaces:
         test r0, r0
         jeq  @flying
         ; On the ground the stick also steers, and the plane remembers how it left it.
+        ; With the stick let go it rolls straight ahead.
         ldp  p0, [want_roll]
         addf p6, p0
-        ldp  p0, [pitch_now]
+        cmpf p6, #0
+        jeq  @ahead
+        ldw  r0, [plane_angles + 2]
+        stw  [hold_course], r0
+        jmp  @level
+@ahead: ldw  r0, [hold_course]
+        ldw  r1, [plane_angles + 2]
+        sub  r0, r1
+        radians p6, r0
+        mulf p6, #4
+        ldp  p0, [spin_yaw]
+        subf p6, p0
+@level: ldp  p0, [pitch_now]
         stp  [hold_pitch], p0
         movf p0, #0
         stp  [hold_roll], p0
         jmp  @limits
 @flying:
+        ldw  r0, [plane_angles + 2]
+        stw  [hold_course], r0
         ; With the stick let go, the nose stays where it was.
         ldp  p0, [want_pitch]
         cmpf p0, #0
@@ -217,7 +237,8 @@ move_surfaces:
         stp  [trim], p1
         mulf p0, #6
         ldp  p1, [spin_pitch]
-        mulf p1, #1.8
+        ldp  p2, [p7 + P_CALM_PITCH]
+        mulf p1, p2
         subf p0, p1
         mulf p0, p3
         addf p4, p0
@@ -243,7 +264,8 @@ move_surfaces:
         subf p0, p1
         mulf p0, #2.2
         ldp  p1, [spin_roll]
-        mulf p1, #0.5
+        ldp  p2, [p7 + P_CALM_ROLL]
+        mulf p1, p2
         subf p0, p1
         limit p0, -0.7, 0.7
         addf p5, p0
@@ -252,7 +274,23 @@ move_surfaces:
         mulf p0, #0.7
         addf p6, p0
         ldp  p0, [air_side]
+        ldw  r2, [p7 + P_FLAGS]
+        test r2, #FLAG_JET
+        jne  @calm
         mulf p0, #4
+        addf p6, p0
+        jmp  @limits
+@calm:  ; A jet's tail swings for long. Its rudder is against every turn that the bank does not make.
+        mulf p0, #1.5
+        addf p6, p0
+        ldp  p0, [hold_roll]
+        ldp  p1, [air_speed]
+        addf p1, #20
+        divf p0, p1
+        mulf p0, #GRAVITY
+        ldp  p1, [spin_yaw]
+        subf p0, p1
+        mulf p0, #1.6
         addf p6, p0
 @limits:
         ; Push before the wing stalls.
@@ -261,7 +299,9 @@ move_surfaces:
         subf p1, #0.08                ; room for a gust
         subf p0, p1
         ldp  p1, [spin_pitch]
-        mulf p1, #0.15                ; where it will be in a moment
+        mulf p1, #0.0833              ; where it will be in a moment
+        ldp  p2, [p7 + P_CALM_PITCH]
+        mulf p1, p2
         addf p0, p1
         cmpf p0, #0
         jles @move
@@ -291,11 +331,40 @@ move_surfaces:
         limit p0, -STEP / 5, STEP / 5
         addf p0, p1
         stp  [flaps], p0
+        ; So do the wheels.
+        ldp  p0, [wheel_lever]
+        ldp  p1, [wheels]
+        subf p0, p1
+        limit p0, -STEP / 5, STEP / 5
+        addf p0, p1
+        stp  [wheels], p0
+        ; In a jet the brakes also work in the air.
+        movf p0, #0
+        ldw  r2, [p7 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @brakes
+        ldp  p0, [brakes]
+@brakes:
+        ease air_brakes, 0.05
         ret
 
 run_engine:
+        ldp  p7, [plane]
         ldp  p0, [throttle]
-        ease power, 0.03
+        ldp  p1, [power]
+        subf p0, p1
+        ldp  p2, [p7 + P_SPOOL]
+        mulf p0, p2
+        addf p0, p1
+        stp  [power], p0
+        ldw  r2, [p7 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @propeller
+        mulf p0, #2050
+        addf p0, #750
+        stp  [rpm], p0
+        ret
+@propeller:
         ; Turns a minute: the air helps the propeller around.
         mulf p0, #1650
         addf p0, #650
@@ -353,6 +422,16 @@ lift_plane:
         ldp  p1, [p7 + P_LIFT_TAIL]
         mulf p0, p1
         subf p4, p0                   ; p4 = the coefficient of lift
+        ; Air brakes let it sink, and press the wheels on the runway.
+        ldp  p0, [air_brakes]
+        mulf p0, #-0.35
+        ldw  r2, [wheels_down]
+        test r2, r2
+        jeq  @floats
+        mulf p0, #2
+@floats:
+        addf p0, #1
+        mulf p4, p0
         ; Drag: always some, more with lift, but less of that close to the ground.
         ldp  p0, [above_ground]
         addf p0, #1
@@ -370,6 +449,17 @@ lift_plane:
         ldp  p0, [p7 + P_DRAG]
         addf p5, p0
         term p5, flaps, P_DRAG_FLAPS
+        term p5, wheels, P_DRAG_WHEELS
+        term p5, air_brakes, P_DRAG_BRAKES
+        ; Close to the speed of sound the air does not get out of the way any more.
+        ldp  p0, [air_speed]
+        ldp  p1, [p7 + P_FASTEST]
+        subf p0, p1
+        cmpf p0, #0
+        jles @slower
+        mulf p0, #0.0025
+        addf p5, p0
+@slower:
         ldp  p0, [stalling]
         mulf p0, #1.5
         limit p0, 0.0, 1.2
@@ -426,7 +516,23 @@ lift_plane:
         ldp  p2, [p7 + P_WINDMILL]
         mulf p1, p2
         subf p0, p1
-        ldp  p1, [density]
+        ; On the ground, jets help to brake once their power is off.
+        ldw  r2, [wheels_down]
+        test r2, r2
+        jeq  @pulls
+        ldp  p1, [throttle]
+        cmpf p1, #0.05
+        jgts @pulls
+        ldp  p1, [air_speed]
+        mulf p1, #0.0125
+        limit p1, 0.0, 1.0
+        ldp  p2, [air_brakes]
+        mulf p1, p2
+        ldp  p2, [p7 + P_THRUST]
+        mulf p1, p2
+        mulf p1, #0.3
+        subf p0, p1
+@pulls: ldp  p1, [density]
         mulf p0, p1
         ldp  p1, [force_ahead]
         addf p0, p1
@@ -492,7 +598,8 @@ turn_plane_forces:
         limit p0, 0.0, 1.0
         ldp  p1, [power]
         mulf p0, p1
-        mulf p0, #320
+        ldp  p1, [p7 + P_TORQUE]
+        mulf p0, p1
         subf p4, p0
 @done:  stp  [turn_yaw], p4
         ret
@@ -543,14 +650,30 @@ point_on_plane:
 touch_ground:
         mov  r0, #0
         stw  [new_wheels], r0
-        ldp  p0, [above_ground]
-        cmpf p0, #8
-        jgts @done
         ldp  p7, [plane]
+        ldp  p0, [above_ground]
+        ldp  p1, [p7 + P_REACH]
+        cmpf p0, p1
+        jgts @done
+        ; Forces grow with what it weighs.
+        ldp  p1, [p7 + P_MASS]
+        movp p2, p1
+        mulf p1, #43
+        stp  [leg_most], p1
+        mulf p2, #-2.9
+        stp  [leg_grip], p2
         ldp  p6, [p7 + P_LEGS]
         mov  r0, #LEGS
         stw  [legs_left], r0
-@leg:   call @one
+@leg:   ; Without wheels only the tail is left.
+        ldw  r0, [legs_left]
+        cmp  r0, #1
+        jeq  @there
+        ldp  p0, [wheels]
+        cmpf p0, #0.9
+        jlts @inside
+@there: call @one
+@inside:
         addp p6, #LEG_SIZE
         ldw  r0, [legs_left]
         sub  r0, #1
@@ -622,7 +745,15 @@ touch_ground:
         mulf p4, p5
         addf p4, p3
         negf p4
-        limit p4, 0.0, 45000.0
+        cmpf p4, #0
+        jges @pushes
+        movf p4, #0
+@pushes:
+        ldp  p5, [leg_most]
+        cmpf p4, p5
+        jles @holds
+        movp p4, p5
+@holds:
         stp  [leg_force + 4], p4
         ; Which way the wheel rolls.
         ldp  p0, [p6 + LEG_STEER]
@@ -715,7 +846,10 @@ touch_ground:
         stp  [turn_yaw], p1
 @up:    ret
 ; Friction. In: p0 = the most it can be, p1 = the speed. Out: p1 = the force against it. Changes p0.
-@drag:  mulf p1, #-3000
+@drag:  pushp p2
+        ldp  p2, [leg_grip]
+        mulf p1, p2
+        popp p2
         cmpf p1, p0
         jles @most
         movp p1, p0
@@ -725,13 +859,18 @@ touch_ground:
         movp p1, p0
 @least: ret
         .var leg_deep, 4
+        .var leg_most, 4              ; the most that a wheel pushes, in newtons,
+        .var leg_grip, 4              ; and how much for each meter a second against sliding
         .var new_wheels, 2
         .var rolling, 4               ; friction ahead, which grass has more of
 
 ; What must not touch the ground, and how hard the wheels may.
 hit_ground:
         ldp  p0, [above_ground]
-        cmpf p0, #12
+        ldp  p7, [plane]
+        ldp  p1, [p7 + P_REACH]
+        addf p1, #4
+        cmpf p0, p1
         jgts @fine
         ldw  r0, [wheels_down]
         test r0, r0
@@ -760,20 +899,28 @@ hit_ground:
         ldp  p3, [above_ground]
         addf p1, p3
         cmpf p1, #0
-        ldp  p0, [p6 + TIP_TEXT]
-        jlts @break
+        jlts @hit
         addp p6, #TIP_SIZE
         ldw  r0, [legs_left]
         sub  r0, #1
         stw  [legs_left], r0
         jne  @tip
 @fine:  ret
+@hit:   ldp  p0, [p6 + TIP_TEXT]
+        ; Did somebody forget something?
+        cmpp p0, #tip_nose
+        jne  @break
+        ldp  p1, [wheels]
+        cmpf p1, #0.9
+        jges @break
+        movp p0, #wheels_text
 @break: ldp  p1, [broken]
         cmpp p1, #0
         jne  @fine
         stp  [broken], p0
         ret
 sunk_text: .byte "IT CANNOT SWIM", 0
+wheels_text: .byte "THE WHEELS WERE STILL INSIDE", 0
 hard_text: .byte "THE WHEELS CAME DOWN TOO HARD", 0
 
 ; ---- Moving ----

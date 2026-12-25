@@ -45,6 +45,27 @@ panel_signs:
         sign KNOB_AT, 253, 0, 12, 5, STILL
         sign KNOB_AT, 285, 0, 12, 5, STILL
 
+; The same for the screens of a jet. What they do not have is empty.
+glass_signs:
+        sign CARD_AT, TWO_X - 21, ROW2_Y - 21, 43, 43, TURNS
+        sign NOSE_AT, TWO_X - 21, ROW2_Y - 21, 43, 43, STILL
+        sign WINGS_AT, TWO_X - 21, ROW1_Y - 21, 43, 43, STILL
+        sign FEET_AT, 107, PANEL_TOP + 6, 6, 44, STILL
+        sign 0, 0, 0, 0, 0, 0
+        sign TAPE_AT, 45, PANEL_TOP + 6, 6, 44, STILL
+        sign 0, 0, 0, 0, 0, 0
+        sign 0, 0, 0, 0, 0, 0
+        sign 0, 0, 0, 0, 0, 0
+        sign LONG_AT, FOUR_X - 4, ROW2_Y - 21, 9, 43, TURNS
+        sign KNOB_AT, 223, 0, 12, 5, STILL
+        sign KNOB_AT, 253, 0, 12, 5, STILL
+        sign KNOB_AT, 285, 0, 12, 5, STILL
+SIGN_FEET  = 3                        ; the tapes
+SIGN_KNOTS = 5
+wheel_lamps:
+        sign LAMPS_AT, 302, PANEL_TOP + 56, 16, 34, STILL
+SIGN_WHEELS = 20
+
 SHOW_SPRITES = show + SHOW_SIGNS
         .var ball_place, 4            ; where the ball in its tube is
         .var climb_shown, 4           ; meters a second, as its slow dial shows them
@@ -89,10 +110,14 @@ place_signs:
         test r0, r0
         jeq  @done
         copy_bytes logo_sign, SHOW_SPRITES, SPRITE_SIZE
+        ldw  r0, [logo_shown]
+        stw  [SHOW_SPRITES + SPRITE_Y], r0
 @done:  ret
 logo_sign:
         sign LOGO_AT, 32, 14, width(logo), height(logo), MODE_DIRECT | SPRITE_LAYER3
-        .var logo_shown, 2
+        .var logo_shown, 2            ; 0, or the line where it begins:
+LOGO_TITLE = 14
+LOGO_MENU  = -3                       ; there is more below it in the menu
 
 ; What the dials feel, some of them slowly.
 read_dials:
@@ -122,6 +147,22 @@ move_dials:
         mov  r0, #FRONT_PANEL
         stw  [show + SHOW_FRONT], r0
         fill_bytes 0, SHOW_SPRITES, SIGNS * SPRITE_SIZE
+        ldp  p7, [plane]
+        ldw  r8, [p7 + P_FLAGS]
+        test r8, #FLAG_WHEELS
+        jeq  @no_lamps
+        copy_bytes wheel_lamps, SHOW_SPRITES + SIGN_WHEELS * SPRITE_SIZE, SPRITE_SIZE
+        ldp  p1, [wheels]
+        cmpf p1, #0
+        jeq  @no_lamps
+        movp p0, #LAMPS_AT + ONE_LAMPS
+        cmpf p1, #1
+        jlts @lamps
+        movp p0, #LAMPS_AT + 2 * ONE_LAMPS
+@lamps: stp  [SHOW_SPRITES + SIGN_WHEELS * SPRITE_SIZE + SPRITE_IMAGE], p0
+@no_lamps:
+        test r8, #FLAG_GLASS
+        jne  move_glass
         copy_bytes panel_signs, SHOW_SPRITES, PANEL_SIGNS * SPRITE_SIZE
         ; Speed: 2 degrees for each knot.
         ldp  p0, [knots]
@@ -148,10 +189,7 @@ move_dials:
         mulf p0, #0.1
         subf p0, #175
         turn_sign SIGN_RPM
-        ; The card turns against the plane, and shows magnetic north.
-        call magnetic_heading
-        neg  r0
-        stw  [SHOW_SPRITES + SIGN_CARD * SPRITE_SIZE + SPRITE_ANGLE], r0
+        call turn_card
         ; Its little plane leans 20 degrees for a turn of 3 degrees a second.
         ldp  p0, [spin_yaw]
         ldp  p1, [body_up + 4]
@@ -167,7 +205,7 @@ move_dials:
         ftoi p0, p0
         add  r0, #ONE_X - 2
         stw  [SHOW_SPRITES + SIGN_BALL * SPRITE_SIZE + SPRITE_X], r0
-        ; The levers.
+move_levers:
         ldp  p0, [throttle]
         mulf p0, #-31
         addf p0, #PANEL_TOP + 94.5
@@ -184,6 +222,44 @@ move_dials:
         ftoi p0, p0
         stw  [SHOW_SPRITES + SIGN_TRIM * SPRITE_SIZE + SPRITE_Y], r0
         jmp  place_needles
+
+; The card turns against the plane, and shows magnetic north. Changes p0 and p1.
+turn_card:
+        call magnetic_heading
+        neg  r0
+        stw  [SHOW_SPRITES + SIGN_CARD * SPRITE_SIZE + SPRITE_ANGLE], r0
+        ret
+
+        ; Move a tape by showing it from another line on. In: p0 = pixels, which count up as it goes down.
+        .macro move_tape number
+        ftoi p0, p0
+        mov  r2, #10
+        mod  r3, p0, r2
+        mov  r2, #9
+        sub  r2, r3
+        mov  r3, #6 * 2
+        mul  p0, r2, r3
+        ldp  p1, [SHOW_SPRITES + \number * SPRITE_SIZE + SPRITE_IMAGE]
+        addp p0, p1
+        stp  [SHOW_SPRITES + \number * SPRITE_SIZE + SPRITE_IMAGE], p0
+        .endm
+
+move_glass:
+        copy_bytes glass_signs, SHOW_SPRITES, PANEL_SIGNS * SPRITE_SIZE
+        ; 10 pixels are 10 knots, or 100 feet.
+        ldp  p0, [knots]
+        move_tape SIGN_KNOTS
+        ldp  p0, [plane_y]
+        mulf p0, #0.1 / FOOT
+        addf p0, #1000
+        move_tape SIGN_FEET
+        ; The fans, from 21 percent at rest to 103: 2 degrees each.
+        ldp  p0, [power]
+        mulf p0, #164
+        addf p0, #42 - 110
+        turn_sign SIGN_RPM
+        call turn_card
+        jmp  move_levers
 
 ; Out: r0 = where the nose points from magnetic north. Changes p1.
 magnetic_heading:
@@ -252,7 +328,24 @@ show_numbers:
         ldp  p0, [flaps]
         mulf p0, #30
         number STRIP_LINE + (128 + 31) * 4, 3
-        ret
+        ; Wheels that go up have a word while they are out, which is yellow on their way.
+        ldp  p7, [plane]
+        ldw  r8, [p7 + P_FLAGS]
+        test r8, #FLAG_WHEELS
+        jeq  @done
+        movp p0, #blank_word
+        ldp  p2, [wheels]
+        cmpf p2, #0
+        jeq  @word
+        movp p0, #gear_word
+@word:  mov  r9, #GOLD_TEXT
+        cmpf p2, #1
+        jlts @colored
+        mov  r9, #GREEN_TEXT
+@colored:
+        movp p1, #STRIP_LINE + (128 + 20) * 4
+        mov  r4, r9
+        jmp  print
 @in_panel:
         movp p7, #PANEL_LINE
         call show_nearest
@@ -266,9 +359,33 @@ show_numbers:
         number PANEL_LINE + (128 + 4) * 4, 5
         call heading_degrees
         number PANEL_LINE + (128 + 14) * 4, 3
-        ret
+        ldp  p7, [plane]
+        ldw  r8, [p7 + P_FLAGS]
+        test r8, #FLAG_GLASS
+        jeq  @done
+        ; The numbers on the screens of a jet.
+        ldp  p0, [knots]
+        number TEXT + (20 * 64 + 3) * 4, 3
+        ldp  p0, [plane_y]
+        mulf p0, #1 / FOOT
+        number TEXT + (20 * 64 + 14) * 4, 5
+        ldp  p0, [climb_shown]
+        mulf p0, #6 / FOOT            ; in tens, which stand still enough to read
+        ftoi p0, p0
+        mov  r2, #10
+        muls p0, r0, r2
+        movp p1, #TEXT + (25 * 64 + 14) * 4
+        mov  r8, #5
+        call print_value
+        ldp  p0, [power]
+        mulf p0, #82
+        addf p0, #21
+        number TEXT + (27 * 64 + 21) * 4, 3
+@done:  ret
 strip_words: .byte "KT      FT        HDG      PWR", 0
 panel_words: .byte "GND       HDG", 0
+gear_word:  .byte "GEAR", 0
+blank_word: .byte "    ", 0
 flaps_word: .byte "FLAP", 0
 
 ; Remove them. Changes p0.

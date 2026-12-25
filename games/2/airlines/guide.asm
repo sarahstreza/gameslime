@@ -439,6 +439,8 @@ heading_as_now:
 ; Work out where to steer, once for each picture, and let the autopilot do it. Changes everything.
 guide_plane:
         call measure_nav
+        call take_power
+        call hold_speed
         ldw  r0, [helped]
         ldw  r1, [pilot_on]
         or   r0, r1
@@ -536,6 +538,116 @@ give_back:
         cmp  r2, #SPEECH_TALKS
         jne  say_note
         ret
+
+; The speeds that belong to the plane.
+say_rotate:
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_ROTATE]
+        jmp  say_speed
+say_climb:
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_CLIMB]
+        jmp  say_speed
+say_land:
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_LAND]
+say_speed:
+        ftoi p0, p0
+        mov  r8, #1
+        jmp  add_number
+
+; How slow may it fly? A jet with its flaps inside has to be faster. Out: p1 = meters a second. Changes p0 and p3.
+least_speed:
+        ldp  p3, [plane]
+        ldp  p1, [p3 + P_APPROACH]
+        ldw  r0, [p3 + P_FLAGS]
+        test r0, #FLAG_JET
+        jeq  @done
+        ldp  p0, [flap_lever]
+        mulf p0, #-0.4
+        addf p0, #1.4
+        mulf p1, p0
+@done:  ret
+
+; In a jet, the autopilot also has the power. R2 and L2 then move the speed that it holds.
+        .var auto_power, 2            ; 1 while it does
+        .var want_knots, 4
+
+; Once for each picture, before the plane flies. Changes everything.
+hold_speed:
+        ldw  r0, [auto_power]
+        test r0, r0
+        jeq  @done
+        ldw  r0, [on_glide]
+        ldw  r1, [slowed]
+        stw  [slowed], r0
+        cmp  r0, r1
+        jeq  @hold
+        test r0, r0
+        jeq  @hold
+        ; It has met the glide path, and gets slower for the landing.
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_LAND]
+        ldp  p1, [want_knots]
+        cmpf p1, p0
+        jles @hold
+        stp  [want_knots], p0
+@hold:  call least_speed
+        ldp  p0, [want_knots]
+        mulf p0, #1 / 1.94384
+        cmpf p0, p1
+        jges @air
+        movp p0, p1
+@air:   ; The same knots are faster where the air is thin.
+        ldp  p1, [density]
+        sqrt p1, p1
+        divf p0, p1
+        jmp  keep_speed
+@done:  ret
+        .var slowed, 2
+
+; Does it have the power now? Changes p0 and r2.
+take_power:
+        mov  r0, #0
+        ldw  r1, [pilot_on]
+        test r1, r1
+        jeq  @set
+        ldp  p1, [plane]
+        ldw  r2, [p1 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @set
+        mov  r0, #1
+        ldw  r1, [auto_power]
+        test r1, r1
+        jne  @set
+        ldp  p1, [knots]
+        stp  [want_knots], p1
+        stw  [slowed], r1
+@set:   stw  [auto_power], r0
+        ret
+
+; Move the power for a speed. In: p0 = that, in meters a second. Changes p0 to p3 and p7.
+keep_speed:
+        ldp  p1, [air_speed]
+        subf p0, p1
+        ldp  p2, [speed_known]
+        stp  [speed_known], p1
+        subf p1, p2                   ; how much faster it got since the last picture
+        ldp  p7, [plane]
+        ldp  p2, [p7 + P_APPROACH]
+        movf p3, #1.2
+        divf p3, p2                   ; a fast plane has more meters a second to lose
+        mulf p0, #0.02
+        limit p0, -0.4, 0.4
+        subf p0, p1
+        mulf p0, p3
+        limit p0, -0.02, 0.02
+        ldp  p1, [throttle]
+        addf p0, p1
+        limit p0, 0.0, 1.0
+        stp  [throttle], p0
+        ret
+        .var speed_known, 4
 
 ; Out: r0 = 1 if there is a mark. Changes p1.
 is_marked:
@@ -645,7 +757,20 @@ choose_climb:
         ldp  p1, [plane_y]
         subf p0, p1
         mulf p0, #0.08
-        limit p0, SINK_FAST, CLIMB_FAST
+        ; Faster planes also climb faster.
+        ldp  p2, [plane]
+        ldp  p2, [p2 + P_APPROACH]
+        mulf p2, #1 / 34.0
+        movp p1, p2
+        mulf p1, #SINK_FAST
+        mulf p2, #CLIMB_FAST
+        cmpf p0, p1
+        jges @sinks
+        movp p0, p1
+@sinks: cmpf p0, p2
+        jles @climbs
+        movp p0, p2
+@climbs:
         ; It never flies into the ground.
         ldp  p1, [above_ground]
         cmpf p1, #150
@@ -1041,6 +1166,15 @@ show_status:
         call add_letter
         call say_want_height
         add_text feet_status
+        ldw  r0, [auto_power]
+        test r0, r0
+        jeq  @hand
+        add_text speed_status
+        ldp  p0, [want_knots]
+        ftoi p0, p0
+        mov  r8, #1
+        call add_number
+        jmp  @end                     ; there is no room for more
 @hand:  ; What is received, unless that has been said.
         ldw  r0, [nav + NAV_KIND]
         test r0, r0
@@ -1080,6 +1214,7 @@ mark_status:    .byte "MARK", 0
 far_status:     .byte " FAR", 0
 glide_status:   .byte " GLIDE", 0
 feet_status:    .byte " FT  ", 0
+speed_status:   .byte "SPD ", 0
 
 ; ---- The needles in the dials ----
 

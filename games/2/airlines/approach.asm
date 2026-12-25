@@ -345,7 +345,7 @@ measure_ifr:
         .var way_feet, 2              ; hundreds of feet
         .var way_close, 2             ; 1 if it is time for the beam
 SIDE_FAR   = 7000.0                   ; one turns to the beam from here: so many meters before the gate,
-SIDE_ASIDE = 4500.0                   ; and to its side
+SIDE_ASIDE = 4500.0                   ; and to its side. Faster planes need more room to turn
 
 ; Changes everything.
 find_way:
@@ -376,22 +376,29 @@ find_way:
         ; Straight to the gate.
         negf p5
         atan2 r8, p5, p2
-        cmpf p2, #9000
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_PATTERN]
+        mulf p0, #9000
+        cmpf p2, p0
         jges @on
         mov  r0, #1
         stw  [way_close], r0
         jmp  @on
 @side:  ; First beside it, on the side where the plane is.
+        ldp  p3, [plane]
+        ldp  p3, [p3 + P_PATTERN]
         movf p0, #SIDE_ASIDE
+        mulf p0, p3
+        mulf p3, #SIDE_FAR
         cmpf p5, #0
         jges @right
         negf p0
 @right: stp  [@aside], p0
         ldp  p1, [@before]
-        addf p1, #SIDE_FAR
+        addf p1, p3
         stp  [@before], p1
         subf p0, p5                   ; to the right,
-        subf p2, #SIDE_FAR            ; and ahead
+        subf p2, p3                   ; and ahead
         atan2 r8, p0, p2
 @on:    pop  r9
         add  r9, r8
