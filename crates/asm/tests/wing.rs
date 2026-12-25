@@ -23,6 +23,8 @@ const PLACE_X: u32 = 8;
 const FOES: u32 = 48;
 const GRAINS: u32 = 28;
 const TARGET: u16 = 2;
+const WANTED: u16 = 64;
+const GOAL: u16 = 128;
 /// How far the ship reaches to each side, up and ahead.
 const SHIP: [f32; 3] = [1.7, 0.7, 1.8];
 
@@ -34,6 +36,8 @@ struct Pilot {
     frames: u64,
     /// The loudest sample so far.
     loudest: u16,
+    /// Whether it flies away from a pump to come back.
+    passing: bool,
 }
 
 struct Thing {
@@ -55,13 +59,26 @@ impl Pilot {
                 panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
             });
         let machine = Machine::new(Cart::load(output.rom).unwrap());
-        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0, loudest: 0 }
+        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0, loudest: 0, passing: false }
     }
 
     /// Begin the first mission after some frames on the title. The wait decides the random numbers.
     fn playing(wait: u64) -> Pilot {
         let mut pilot = Pilot::new();
         pilot.hold(0, [0, 0], 30 + wait);
+        pilot.start();
+        pilot
+    }
+
+    /// Begin a later mission.
+    fn playing_mission(mission: u16) -> Pilot {
+        let mut pilot = Pilot::new();
+        pilot.hold(0, [0, 0], 30);
+        while pilot.stage() != "brief" {
+            pilot.hold(START, [0, 0], 2);
+            pilot.hold(0, [0, 0], 8);
+        }
+        pilot.set("mission", mission);
         pilot.start();
         pilot
     }
@@ -102,7 +119,7 @@ impl Pilot {
         for pair in self.changes.windows(2) {
             let ((_, before), (frame, now)) = (pair[0], pair[1]);
             script += &format!("{frame} port1");
-            for (button, name) in [(A, "a"), (B, "b"), (R, "r"), (START, "start"), (R2, "r2")] {
+            for (button, name) in [(A, "a"), (B, "b"), (R, "r"), (START, "start"), (L2, "l2"), (R2, "r2")] {
                 if (before.held ^ now.held) & button != 0 {
                     script += if now.held & button != 0 { " +" } else { " -" };
                     script += name;
@@ -138,6 +155,17 @@ impl Pilot {
 
     fn set(&mut self, name: &str, value: u16) {
         (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    fn set_long(&mut self, name: &str, value: u32) {
+        (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    /// Put the ship somewhere.
+    fn put_ship(&mut self, place: [f32; 3]) {
+        let start = self.at("ship") + PLACE_X;
+        let bytes = place.into_iter().flat_map(f32::to_le_bytes);
+        (start..).zip(bytes).for_each(|(address, byte)| self.machine.poke(address, byte));
     }
 
     /// Put a thing into the first place of a pool.
@@ -194,9 +222,70 @@ impl Pilot {
         (0..count).filter_map(thing).collect()
     }
 
-    /// Fly for one frame: around what is in the way, to rings, and at what can be shot.
-    fn fly(&mut self) {
+    /// Fly for one frame in an open mission: to the next goal or a foe that is close, but past what is solid.
+    fn fly_free(&mut self) {
         let ship = self.ship();
+        let foes = self.things("foes", FOES);
+        let off = |foe: &Thing| [0, 1, 2].map(|k| foe.place[k] - ship[k]);
+        let far = |foe: &Thing| off(foe).iter().map(|x| x * x).sum::<f32>().sqrt();
+        let near = |foe: &&Thing, wide: f32| far(foe) < wide;
+        let closest = |foes: Vec<&Thing>| {
+            foes.into_iter().min_by(|a, b| far(a).total_cmp(&far(b))).map(|foe| {
+                // Aim ahead of what moves.
+                let time = far(foe) / 9.0;
+                let speed = if foe.speed[2] == 0.0 { [0.0; 3] } else { foe.speed };
+                ([0, 1, 2].map(|k| foe.place[k] + speed[k] * time - ship[k]), foe.kind.clone())
+            })
+        };
+        let hunters = foes.iter().filter(|foe| foe.flags & WANTED != 0 && near(foe, 230.0)).collect();
+        let prizes = foes.iter().filter(|foe| ["crate", "ring"].contains(&&*foe.kind) && near(foe, 200.0)).collect();
+        let home = foes.iter().filter(|foe| foe.kind == "carrier").collect();
+        let goals = foes.iter().filter(|foe| foe.flags & GOAL != 0).collect();
+        let hurt = self.get("hull") < 50;
+        let goal =
+            if hurt { closest(home) } else { closest(prizes).or_else(|| closest(hunters)).or_else(|| closest(goals)) };
+        let (mut way, kind) = goal.unwrap_or(([0.0, 0.0, 1.0], String::new()));
+        if kind == "carrier" {
+            way[1] = 20.0 - ship[1];
+        }
+        let flat = way[0].hypot(way[2]);
+        // Do not fly into a pump, but past it, and far enough away to turn around.
+        self.passing = kind == "pump" && flat < if self.passing { 190.0 } else { 55.0 };
+        if self.passing {
+            let ahead = self.numbers(self.at("ahead"));
+            way = [ahead[0], 0.2, ahead[2]];
+            if flat < 55.0 {
+                way[0] += ahead[2];
+                way[2] -= ahead[0];
+            }
+        }
+        let turn = |x: f32| (x / std::f32::consts::TAU * 65536.0) as i32 as i16;
+        let angles = self.at("ship_angles");
+        let yaw = turn(way[0].atan2(way[2])).wrapping_sub(self.word(angles + 2) as i16);
+        let pitch = turn(way[1].atan2(flat));
+        let left = [i32::from(yaw) / 12, i32::from(pitch) / -28].map(|x| x.clamp(-256, 256) as i16);
+        let mut held = if yaw.abs() < 2500 { A } else { 0 };
+        if self.get("rockets") > 0 && self.frames.is_multiple_of(50) && yaw.abs() < 1500 {
+            held |= B;
+        }
+        if yaw.abs() > 6000 {
+            held |= L2;
+        }
+        if self.get("dodge_time") == 0 && self.frames.is_multiple_of(40) {
+            held |= R;
+        }
+        self.hold(held, left, 1);
+    }
+
+    /// Fly for one frame.
+    fn fly(&mut self) {
+        if self.get("open") == 0 { self.fly_rail() } else { self.fly_free() }
+    }
+
+    /// Fly for one frame along a rail: around what is in the way, to rings, and at what can be shot.
+    fn fly_rail(&mut self) {
+        let ship = self.ship();
+        let [wide, low, high] = self.numbers(self.long(self.at("level")) + 52);
         let pace = f32::from_bits(self.long(self.at("pace")));
         let foes = self.things("foes", FOES);
         let prize = |foe: &&Thing| ["ring", "crate"].contains(&&*foe.kind);
@@ -210,9 +299,12 @@ impl Pilot {
             let foes = foes.iter().filter(|foe| foe.flags & TARGET != 0 && (30.0..190.0).contains(&ahead(foe)));
             foes.min_by(|a, b| ahead(a).total_cmp(&ahead(b)))
         };
-        let goal = goal.or_else(target).map_or([0.0, 10.0], |foe| {
+        let goal = goal.or_else(target).map_or([0.0, low + 9.0], |foe| {
             let time = ahead(foe) / 8.0;
-            [foe.place[0].clamp(-19.0, 19.0) + foe.speed[0] * time, foe.place[1].clamp(3.0, 22.0) + foe.speed[1] * time]
+            [
+                foe.place[0].clamp(2.0 - wide, wide - 2.0) + foe.speed[0] * time,
+                foe.place[1].clamp(low + 1.0, high - 2.0) + foe.speed[1] * time,
+            ]
         });
         let mut dangers = self.things("grains", GRAINS);
         dangers.iter_mut().for_each(|grain| grain.reach = [0.6, 1.0, 1.2]);
@@ -231,7 +323,7 @@ impl Pilot {
                     turn[k] += (goal - turn[k]) / 8.0;
                     place[k] += (turn[k] / 65536.0 * std::f32::consts::TAU).sin() * most;
                 }
-                place = [place[0].clamp(-21.0, 21.0), place[1].clamp(2.0, 24.0)];
+                place = [place[0].clamp(-wide, wide), place[1].clamp(low, high)];
                 let time = time as f32;
                 for danger in &dangers {
                     let at = [0, 1, 2].map(|k| danger.place[k] + danger.speed[k] * time);
@@ -323,7 +415,7 @@ fn missions_are_complete() {
         assert!((1..=24).contains(&name.len()), "{name}");
         fits(&text(pilot.long(mission + 4)));
         let (mut at, mut last) = (pilot.long(mission + 8), 0.0);
-        let (mut waits, mut foes) = (0, 0);
+        let (mut waits, mut foes, mut part) = (0, 0, mission);
         loop {
             let code = pilot.word(at);
             match code {
@@ -339,15 +431,29 @@ fn missions_are_complete() {
                     foes += 1;
                 }
                 6 => {
-                    assert!(pilot.word(at + 2) < 4);
+                    assert!(pilot.word(at + 2) < 5);
                     fits(&text(pilot.long(at + 4)));
                 }
                 12 => assert!(pilot.label(pilot.long(at + 2)).ends_with("_song")),
                 14 => break,
+                16 => {
+                    assert!(pilot.label(pilot.long(at + 2)).ends_with("_kind"));
+                    let [x, _, z] = pilot.numbers(at + 6);
+                    let wide = pilot.numbers(part + 52)[0];
+                    assert!(x.hypot(z) < wide - 50.0, "{name}: {x}, {z} is outside the map");
+                    foes += 1;
+                }
+                18 => waits += 1,
+                20 => {
+                    // Another part, with a script of its own.
+                    part = pilot.long(at + 2);
+                    (at, last) = (pilot.long(part + 8), 0.0);
+                    continue;
+                }
                 2 | 8 | 10 => {}
                 _ => panic!("{name}: {code} is no command"),
             }
-            at += [6, 4, 22, 8, 2, 4, 6][usize::from(code / 2)];
+            at += [6, 4, 22, 8, 2, 4, 6, 2, 22, 4][usize::from(code / 2)];
         }
         assert!(waits > 3 && foes > 10, "{name}");
     }
@@ -363,7 +469,7 @@ fn a_lost_mission_starts_again() {
     assert_eq!(pilot.stage(), "lose");
     assert!(pilot.score() > 0);
     pilot.hold(0, [0, 0], 60);
-    pilot.hold(A, [0, 0], 1);
+    pilot.hold(A, [0, 0], 2);
     assert_eq!((pilot.stage(), pilot.score(), pilot.get("hull"), pilot.get("shield")), ("play", 0, 96, 96));
     assert!(pilot.ship()[2] < 5.0);
 }
@@ -487,4 +593,111 @@ fn the_cockpit_shows_no_ship() {
     pilot.hold(X, [0, 0], 1);
     pilot.hold(0, [0, 0], 1);
     assert!(far(&pilot) < 0.0);
+}
+
+#[test]
+fn the_guns_lock_on_what_is_close_to_the_sights() {
+    // Each is so many units beside the line, 130 ahead.
+    for (beside, locks) in [(0.0, true), (9.0, true), (24.0, false)] {
+        let mut pilot = Pilot::playing(0);
+        pilot.hold(0, [0, 0], 20);
+        let [x, y, z] = pilot.ship();
+        pilot.put("foes", "shaker", [x + beside, y, z + 130.0], [0.0; 3]);
+        let score = pilot.score();
+        pilot.hold(0, [0, 0], 2);
+        assert_eq!(pilot.long(pilot.at("target")), pilot.at("foes"), "a missile follows it at {beside}");
+        assert_eq!(pilot.long(pilot.at("lock")) != 0, locks, "{beside}");
+        pilot.hold(A, [0, 0], 45);
+        assert_eq!(pilot.score() > score, locks, "{beside}");
+    }
+}
+
+#[test]
+fn a_lock_aims_ahead_of_what_flies() {
+    let mut pilot = Pilot::playing(0);
+    pilot.hold(0, [0, 0], 20);
+    let [x, y, z] = pilot.ship();
+    for x in [x - 6.0, x - 5.5, x - 5.0] {
+        pilot.put("foes", "shaker", [x, y, z + 120.0], [0.0; 3]);
+        pilot.hold(0, [0, 0], 1);
+    }
+    let aim = pilot.numbers(pilot.at("aim"));
+    let foe = &pilot.things("foes", 1)[0];
+    let off = foe.place[0] - pilot.ship()[0];
+    assert!(aim[0] * 120.0 > off + 5.0, "it aims at {aim:?} for a foe at {off}");
+}
+
+/// How high the hills of the second mission are, from the corners of its map.
+fn ground(pilot: &Pilot, [x, _, z]: [f32; 3]) -> f32 {
+    let start = pilot.map.labels.iter().find(|(_, _, name)| name == "lake_heights").unwrap().1;
+    let at = |i: f32, k: f32| f32::from_bits(pilot.long(start + (k as u32 * 33 + i as u32) * 4));
+    let (x, z) = (x / 64.0 + 16.0, z / 64.0 + 16.0);
+    let (i, k) = (x.floor(), z.floor());
+    let (u, v) = (x - i, z - k);
+    let (near, far) = (at(i, k), at(i + 1.0, k + 1.0));
+    // The diagonal goes from one of those to the other.
+    let height = if u > v {
+        let right = at(i + 1.0, k);
+        near + (right - near) * u + (far - right) * v
+    } else {
+        let left = at(i, k + 1.0);
+        near + (left - near) * v + (far - left) * u
+    };
+    height.max(0.0)
+}
+
+#[test]
+fn the_ship_glides_over_the_hills() {
+    let mut pilot = Pilot::playing_mission(1);
+    let mut highest = 0f32;
+    for start in [[-300.0, 90.0, 0.0], [200.0, 90.0, 300.0], [-700.0, 90.0, 300.0]] {
+        pilot.put_ship(start);
+        for _ in 0..250 {
+            pilot.set("hull", 96);
+            pilot.set("shield", 96);
+            pilot.hold(0, [0, 256], 1);
+            let hill = ground(&pilot, pilot.ship());
+            assert!(pilot.ship()[1] > hill + 2.4, "the ship is at {:?}, the ground at {hill}", pilot.ship());
+            highest = highest.max(hill);
+        }
+    }
+    assert!(highest > 30.0, "that is only {highest}");
+    assert_eq!(pilot.stage(), "play");
+}
+
+#[test]
+fn the_carrier_repairs_the_ship() {
+    let mut pilot = Pilot::playing_mission(1);
+    pilot.hold(0, [0, 0], 10);
+    pilot.set("hull", 20);
+    pilot.set("rockets", 0);
+    pilot.hold(0, [0, 0], 5);
+    assert_eq!((pilot.get("hull"), pilot.get("rockets")), (20, 0));
+    pilot.put_ship([0.0, 20.0, -122.0]);
+    pilot.hold(0, [0, 0], 3);
+    assert_eq!((pilot.get("hull"), pilot.get("rockets")), (96, 6));
+}
+
+#[test]
+fn a_mission_lost_in_its_second_part_starts_there_again() {
+    let mut pilot = Pilot::playing_mission(1);
+    // Go to the end of the script, where it waits for the ship to fly into the shaft.
+    let mut at = pilot.long(pilot.at("script"));
+    while pilot.word(at) != 20 {
+        at += 2;
+    }
+    pilot.set_long("script", at);
+    pilot.set("script_wait", 0);
+    pilot.set_long("score", 700);
+    pilot.hold(0, [0, 0], 2);
+    assert_eq!(pilot.get("open"), 1);
+    pilot.set("entered", 1);
+    pilot.hold(0, [0, 0], 2);
+    assert_eq!(pilot.get("open"), 0);
+    pilot.set("shield", 0);
+    pilot.set("hull", 0);
+    pilot.hold(0, [0, 0], 60);
+    assert_eq!(pilot.stage(), "lose");
+    pilot.hold(A, [0, 0], 2);
+    assert_eq!((pilot.stage(), pilot.get("open"), pilot.get("hull"), pilot.score()), ("play", 0, 96, 700));
 }

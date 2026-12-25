@@ -12,11 +12,14 @@
         .include "wing/text.asm"
         .include "wing/sounds.asm"
         .include "wing/signs.asm"
+        .include "wing/radar.asm"
         .include "wing/things.asm"
+        .include "wing/terrain.asm"
         .include "wing/effects.asm"
         .include "wing/ship.asm"
         .include "wing/wingmates.asm"
         .include "wing/foes.asm"
+        .include "wing/free.asm"
         .include "wing/mill.asm"
         .include "wing/script.asm"
         .include "wing/levels.asm"
@@ -214,6 +217,8 @@ mission_text: .byte "MISSION", 0
 
 play_begins:
         call load_mission
+; The same part of a mission again.
+part_begins:
         call clear_things
         call clear_text
         call hush_radio
@@ -286,10 +291,12 @@ lose:   call update_things
         jne  @leave
         test r0, #PAD_A
         jeq  @done
-        ; The same mission again, with the score that it began with.
+        ; The same part of the mission again, with the score that it began with.
         ldp  p0, [first_score]
         stp  [score], p0
-        movp p0, #play_begins
+        ldp  p5, [level]
+        call load_part
+        movp p0, #part_begins
         jmp  go_to
 @leave: movp p0, #title_begins
         jmp  go_to

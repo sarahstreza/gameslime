@@ -34,6 +34,8 @@ FACING   = 8                          ; it always turns to the camera
 HARD     = 16                         ; shots do nothing to it
 BOSS     = 32                         ; what it loses counts for the boss
 WANTED   = 64                         ; the script waits until these are gone
+GOAL     = 128                        ; the mission is about destroying these
+HOME     = 256                        ; the carrier
 
         .macro kind mesh, move, touch, health, points, flags, harm, wide, tall, deep
         .long \mesh, \move, \touch
@@ -161,19 +163,53 @@ move_on:
         ldp  p1, [p7 + THING_SPEED_Z]
         addf p0, p1
         stp  [p7 + PLACE_Z], p0
-; For things that stand still.
-stay:   ldp  p0, [p7 + PLACE_Z]
+; For things that stand still. In open missions nothing is ever behind.
+stay:   ldw  r0, [open]
+        test r0, r0
+        jne  @here
+        ldp  p0, [p7 + PLACE_Z]
         ldp  p1, [camera + CAMERA_Z]
         subf p0, p1
         cmpf p0, #-12
         jlts remove
-        ret
+@here:  ret
 
 ; ---- Drawing ----
 
 ; Draw a mesh. In: p0 = the mesh, p1 = its places. Changes p2 and p3.
 draw:   add_command SCENE_MESH, 1, p0, p1
         ret
+
+; Leave out what cannot be seen in an open mission, where most things are behind or in the haze.
+; In: p7 = the thing. Out: the signed flags, where `jlts` goes if it is out of view. Changes p0 to p2.
+SEEN = 470.0
+in_view:
+        ldw  r0, [open]
+        test r0, r0
+        jeq  @done
+        ldp  p0, [p7 + PLACE_X]
+        ldp  p1, [camera + CAMERA_X]
+        subf p0, p1
+        ldp  p1, [camera_ahead]
+        mulf p0, p1
+        ldp  p1, [p7 + PLACE_Y]
+        ldp  p2, [camera + CAMERA_Y]
+        subf p1, p2
+        ldp  p2, [camera_ahead + 4]
+        mulf p1, p2
+        addf p0, p1
+        ldp  p1, [p7 + PLACE_Z]
+        ldp  p2, [camera + CAMERA_Z]
+        subf p1, p2
+        ldp  p2, [camera_ahead + 8]
+        mulf p1, p2
+        addf p0, p1
+        ; Between -40 and the end of the haze.
+        subf p0, #SEEN / 2 - 20
+        absf p0
+        negf p0
+        cmpf p0, #-SEEN / 2 - 20
+@done:  ret
 
 draw_things:
         mov  r8, #0                   ; first the solid things
@@ -189,6 +225,10 @@ draw_things:
         and  r2, #CLEAR
         cmp  r2, r8
         jne  @skip
+        push r0
+        call in_view
+        pop  r0
+        jlts @skip
         test r0, #FACING
         jeq  @turned
         ldp  p1, [camera + CAMERA_ANGLE_X]
@@ -215,7 +255,7 @@ draw_things:
 ; ---- Hits ----
 
 SHOT_WIDE = 1.1                       ; shots are a little larger than they look
-SHOT_DEEP = 4.5                       ; and they go this far in half a frame
+SHOT_FAR  = 7.0                       ; no shot goes farther than this in half a frame, along x or z
 
 ; Leave if the distance between two things is more than their boxes along one direction.
         .macro near_enough offset, reach, extra, else
@@ -231,7 +271,21 @@ SHOT_DEEP = 4.5                       ; and they go this far in half a frame
 
         .var hard_one, 4
 
-; Shots that hit something. p7 = the shot and p6 = what may be hit.
+; Leave if a coordinate of the way from a foe to the path of a shot is more than its box.
+; p7 = the shot, p5 = the kind of the foe, p4 = what part of the shot's step brings it closest.
+        .macro path_near way, speed, reach, else
+        ldp  p0, [p7 + \speed]
+        mulf p0, p4
+        subf \way, p0
+        absf \way
+        ldp  p0, [p5 + \reach]
+        addf p0, #SHOT_WIDE
+        cmpf \way, p0
+        jgts \else
+        .endm
+
+; Shots that hit something. A shot goes farther in a frame than most foes are deep, so its whole path of
+; this frame counts. p7 = the shot and p6 = what may be hit.
 hit_things:
         movp p7, #shots
         mov  r8, #SHOTS
@@ -248,9 +302,14 @@ hit_things:
         ldw  r0, [p5 + KIND_FLAGS]
         test r0, #HITTABLE
         jeq  @next_foe
-        near_enough PLACE_Z, KIND_DEEP, SHOT_DEEP, @next_foe
-        near_enough PLACE_X, KIND_WIDE, SHOT_WIDE, @next_foe
-        near_enough PLACE_Y, KIND_TALL, SHOT_WIDE, @next_foe
+        near_enough PLACE_Z, KIND_DEEP, SHOT_FAR, @next_foe
+        near_enough PLACE_X, KIND_WIDE, SHOT_FAR, @next_foe
+        push r8
+        push r9
+        call path_hits
+        pop  r9
+        pop  r8
+        jgts @next_foe
         ldw  r0, [p5 + KIND_FLAGS]
         test r0, #HARD
         jeq  @hits
@@ -272,6 +331,44 @@ hit_things:
         sub  r8, #1
         jne  @shot
         ret
+
+; Add to p4 the way to the foe times the speed, and to p5 the speed squared.
+        .macro add_step way, speed
+        ldp  p0, [p7 + \speed]
+        pushp p0
+        mulf p0, \way
+        addf p4, p0
+        popp p0
+        mulf p0, p0
+        addf p5, p0
+        .endm
+
+; Does the path of a shot touch a foe? In: p7 = the shot, p6 = the foe, p5 = its kind.
+; Out: the signed flags, where `jgts` goes if not. Changes p0 to p4.
+path_hits:
+        ; From the shot to the foe, and the place on the path that is closest to it.
+        ldp  p1, [p6 + PLACE_X]
+        ldp  p0, [p7 + PLACE_X]
+        subf p1, p0
+        ldp  p2, [p6 + PLACE_Y]
+        ldp  p0, [p7 + PLACE_Y]
+        subf p2, p0
+        ldp  p3, [p6 + PLACE_Z]
+        ldp  p0, [p7 + PLACE_Z]
+        subf p3, p0
+        pushp p5
+        movf p4, #0
+        movf p5, #0.01
+        add_step p1, THING_SPEED_X
+        add_step p2, THING_SPEED_Y
+        add_step p3, THING_SPEED_Z
+        divf p4, p5
+        popp p5
+        limit p4, 0.5
+        path_near p1, THING_SPEED_X, KIND_WIDE, @far
+        path_near p2, THING_SPEED_Y, KIND_TALL, @far
+        path_near p3, THING_SPEED_Z, KIND_DEEP, @far
+@far:   ret
 
 ; In: p7 = the shot, p6 = what it hits, p5 = the kind of that. Keeps p7.
 hit_one:
@@ -336,21 +433,64 @@ end_thing:
         addf p0, #1
         call explode
         effect sound_burst
+        ; In open missions goals leave missiles behind, and every third of the others a ring.
+        ldw  r0, [open]
+        test r0, r0
+        jeq  remove
+        ldp  p5, [p7 + THING_KIND]
+        movp p0, #crate_kind
+        ldw  r5, [p5 + KIND_FLAGS]
+        test r5, #GOAL
+        jne  @leave
+        ldw  r5, [downed]
+        ext  p1, r5
+        mov  r5, #3
+        mod  r5, p1, r5
+        test r5, r5
+        jne  remove
+        movp p0, #ring_kind
+@leave: call new_foe
+        jeq  remove
+        start_at_other
+        ldp  p0, [p6 + PLACE_Y]
+        addf p0, #5
+        stp  [p6 + PLACE_Y], p0
         jmp  remove
 
         .var downed, 2                ; how many foes are destroyed
 
+        .var goals, 2                 ; how many goals are left
+
+; Count the goals. Changes p0 to p2.
+count_goals:
+        mov  r4, #GOAL
+        call count_flag
+        stw  [goals], r5
+        ret
 ; Is anything left that the script waits for? Out: Z is set if not. Changes p0 to p2.
 any_wanted:
+        mov  r4, #WANTED
+        call count_flag
+        test r5, r5
+        ret
+
+; In: r4 = a flag. Out: r5 = how many foes have it. Changes p0 and p1.
+count_flag:
+        push r6
+        push r7
         movp p0, #foes
-        mov  r5, #FOES
+        mov  r5, #0
+        mov  r6, #FOES
 @next:  ldp  p1, [p0 + THING_KIND]
         cmpp p1, #0
         jeq  @no
-        ldw  r4, [p1 + KIND_FLAGS]
-        test r4, #WANTED
-        jne  @done
+        ldw  r7, [p1 + KIND_FLAGS]
+        test r7, r4
+        jeq  @no
+        add  r5, #1
 @no:    addp p0, #THING_SIZE
-        sub  r5, #1
+        sub  r6, #1
         jne  @next
-@done:  ret
+        pop  r7
+        pop  r6
+        ret
