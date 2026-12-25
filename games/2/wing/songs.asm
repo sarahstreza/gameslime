@@ -391,6 +391,200 @@ burn_high:
         held FS4
         .byte 0, 0
 
+; ---- Free flight through space: Dm C Bb C Dm C Gm A, and higher up F C Gm Dm Bb F C A
+
+        ; A bass that jumps up and down an octave.
+        .macro bounce root
+        .byte \root, 2, \root + 12, 2, \root, 2, \root + 12, 2
+        .byte \root, 2, \root + 12, 2, \root + 7, 2, \root + 12, 2
+        .endm
+
+milk_song:
+        .word 7, 7
+        .long milk_drums, drum_kit
+        voice brass_lead, 122, 92, 110, 14, milk_lead
+        voice soft_lead, 48, 84, 80, 10, milk_second
+        voice slap_bass, 120, 120, 0, 0, milk_bass
+        voice chip_pluck, 50, 84, 100, 0, milk_ripple
+        voice strings, 72, 42, 90, 0, milk_low
+        voice strings, 56, 56, 90, 0, milk_middle
+        voice strings, 42, 72, 90, 0, milk_high
+
+milk_drums:
+        .long beat_in, beat_in, beat_in, fill
+milk_drums_2:
+        .long beat_crash, beat, beat, beat, beat, beat, beat_open, fill
+        .long half_crash, half, half, half, half, half, half, fill
+        .long beat_crash, beat, beat, beat_open, beat, beat, beat, roll
+        .long 0, milk_drums_2
+milk_lead:     .long bar_rest, bar_rest, bar_rest, bar_rest
+milk_lead_2:   .long convoy, ride_rest, chase, 0, milk_lead_2
+milk_second:   .long bar_rest, bar_rest, bar_rest, bar_rest
+milk_second_2: .long convoy_second, convoy, chase_second, 0, milk_second_2
+milk_bass:     .long convoy_bass_in
+milk_bass_2:   .long convoy_bass, convoy_bass, chase_bass, 0, milk_bass_2
+milk_ripple:   .long convoy_ripple_in
+milk_ripple_2: .long convoy_ripple, convoy_ripple, chase_ripple, 0, milk_ripple_2
+milk_low:      .long bar_rest, bar_rest, bar_rest, bar_rest
+milk_low_2:    .long convoy_low, convoy_low, chase_low, 0, milk_low_2
+milk_middle:   .long bar_rest, bar_rest, bar_rest, bar_rest
+milk_middle_2: .long convoy_middle, convoy_middle, chase_middle, 0, milk_middle_2
+milk_high:     .long bar_rest, bar_rest, bar_rest, bar_rest
+milk_high_2:   .long convoy_high, convoy_high, chase_high, 0, milk_high_2
+
+convoy:
+        .byte A4, 4, D5, 4, F5, 6, E5, 2
+        .byte E5, 4, C5, 4, G4, 8
+        .byte D5, 4, F5, 4, AS5, 6, A5, 2
+        .byte G5, 4, E5, 4, C5, 4, E5, 4
+        .byte F5, 6, E5, 2, D5, 8
+        .byte E5, 4, G5, 4, C6, 8
+        .byte AS5, 6, A5, 2, G5, 4, D5, 4
+        .byte E5, 4, CS5, 4, E5, 4, A5, 4
+        .byte 0, 0
+convoy_second:
+        .byte F4, 4, A4, 4, D5, 6, C5, 2
+        .byte C5, 4, G4, 4, E4, 8
+        .byte AS4, 4, D5, 4, F5, 6, F5, 2
+        .byte E5, 4, C5, 4, G4, 4, C5, 4
+        .byte D5, 6, C5, 2, A4, 8
+        .byte C5, 4, E5, 4, G5, 8
+        .byte G5, 6, F5, 2, D5, 4, AS4, 4
+        .byte CS5, 4, A4, 4, CS5, 4, E5, 4
+        .byte 0, 0
+chase:
+        .byte C6, 8, A5, 4, F5, 4
+        .byte G5, 12, E5, 4
+        .byte AS5, 8, G5, 4, D5, 4
+        .byte F5, 12, A5, 4
+        .byte D6, 8, AS5, 4, F5, 4
+        .byte C6, 8, A5, 8
+        .byte G5, 4, A5, 4, AS5, 4, G5, 4
+        .byte A5, 12, CS5, 4
+        .byte 0, 0
+chase_second:
+        .byte A5, 8, F5, 4, C5, 4
+        .byte E5, 12, C5, 4
+        .byte G5, 8, D5, 4, AS4, 4
+        .byte D5, 12, F5, 4
+        .byte AS5, 8, F5, 4, D5, 4
+        .byte A5, 8, F5, 8
+        .byte E5, 4, F5, 4, G5, 4, E5, 4
+        .byte E5, 12, A4, 4
+        .byte 0, 0
+convoy_bass_in:
+        bounce D2
+        bounce D2
+        bounce D2
+        bounce D2
+        .byte 0, 0
+convoy_bass:
+        bounce D2
+        bounce C2
+        bounce AS1
+        bounce C2
+        bounce D2
+        bounce C2
+        bounce G1
+        bounce A1
+        .byte 0, 0
+chase_bass:
+        bounce F2
+        bounce C2
+        bounce G1
+        bounce D2
+        bounce AS1
+        bounce F2
+        bounce C2
+        bounce A1
+        .byte 0, 0
+convoy_ripple_in:
+        ripple D4, F4, A4, D5
+        ripple D4, F4, A4, D5
+        ripple D4, F4, A4, D5
+        ripple D4, F4, A4, D5
+        .byte 0, 0
+convoy_ripple:
+        ripple D4, F4, A4, D5
+        ripple E4, G4, C5, E5
+        ripple D4, F4, AS4, D5
+        ripple E4, G4, C5, E5
+        ripple D4, F4, A4, D5
+        ripple E4, G4, C5, E5
+        ripple D4, G4, AS4, D5
+        ripple E4, A4, CS5, E5
+        .byte 0, 0
+chase_ripple:
+        ripple F4, A4, C5, F5
+        ripple E4, G4, C5, E5
+        ripple D4, G4, AS4, D5
+        ripple D4, F4, A4, D5
+        ripple D4, F4, AS4, D5
+        ripple F4, A4, C5, F5
+        ripple E4, G4, C5, E5
+        ripple E4, A4, CS5, E5
+        .byte 0, 0
+convoy_low:
+        held A3
+        held G3
+        held AS3
+        held G3
+        held A3
+        held G3
+        held AS3
+        held A3
+        .byte 0, 0
+chase_low:
+        held A3
+        held G3
+        held AS3
+        held A3
+        held AS3
+        held A3
+        held G3
+        held A3
+        .byte 0, 0
+convoy_middle:
+        held D4
+        held C4
+        held D4
+        held C4
+        held D4
+        held C4
+        held D4
+        held CS4
+        .byte 0, 0
+chase_middle:
+        held C4
+        held C4
+        held D4
+        held D4
+        held D4
+        held C4
+        held C4
+        held CS4
+        .byte 0, 0
+convoy_high:
+        held F4
+        held E4
+        held F4
+        held E4
+        held F4
+        held E4
+        held G4
+        held E4
+        .byte 0, 0
+chase_high:
+        held F4
+        held E4
+        held G4
+        held F4
+        held F4
+        held F4
+        held E4
+        held E4
+        .byte 0, 0
+
 ; ---- Before a mission: a clock that ticks
 
 brief_song:

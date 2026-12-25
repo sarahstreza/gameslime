@@ -185,8 +185,8 @@ model("flame", (s) => {
 });
 
 // The fleet of the salt.
-model("twist", (s) => {
-  // A pretzel: two strands of dough that cross each other.
+// A pretzel: two strands of dough that cross each other.
+const pretzel = (s, light, dark, salt) => {
   const loops = [
     [[-1.3, -1.35], [-0.2, -0.3], [0.45, 0.75], [1.15, 1.25], [1.85, 0.55], [1.8, -0.55], [0.9, -1.35], [-0.1, -1.55]],
     [[1.3, -1.35], [0.2, -0.3], [-0.45, 0.75], [-1.15, 1.25], [-1.85, 0.55], [-1.8, -0.55], [-0.9, -1.35], [0.1, -1.55]],
@@ -199,14 +199,25 @@ model("twist", (s) => {
       const [nx, ny] = [(-dy / long) * 0.3, (dx / long) * 0.3];
       const depth = k ? 0.12 : -0.12;
       const ring = ([x, y]) => [[x + nx, y + ny, depth], [x, y, depth - 0.3], [x - nx, y - ny, depth], [x, y, depth + 0.3]];
-      s.solid(["CRUST", "CRUST", "CRUST_DARK", "CRUST_DARK"], [ring(a), ring(b)], { ends: [false, false] });
+      s.solid([light, light, dark, dark], [ring(a), ring(b)], { ends: [false, false] });
     }
   });
   for (const [x, y] of [[1.5, 0.9], [-1.5, 0.9], [1.5, -0.95], [-1.5, -0.95], [0, -1.5]]) {
-    s.solid("SALT", [[[x, y, -0.62]], [[x + 0.16, y, -0.4], [x, y + 0.16, -0.4], [x - 0.16, y, -0.4], [x, y - 0.16, -0.4]]], { ends: [false, false] });
+    s.solid(salt, [[[x, y, -0.62]], [[x + 0.16, y, -0.4], [x, y + 0.16, -0.4], [x - 0.16, y, -0.4], [x, y - 0.16, -0.4]]], { ends: [false, false] });
   }
   // Its engine.
   s.along("LAMP", [[-0.3, 0.24], [0.3, 0.24]], 4, { at: [0, 0.05, 0] });
+};
+model("twist", (s) => pretzel(s, "CRUST", "CRUST_DARK", "SALT"));
+// The Baron's: dipped in chocolate, with sprinkles of gold and three red wings.
+model("baron", (s) => {
+  pretzel(s, "CHIP_DARK", "PEAK_DARK", "COIN");
+  for (const [y, wide] of [[1.5, 2.9], [0, 3.6], [-1.5, 2.9]]) {
+    pair((side) => s.plate("LID", [[side * 0.3, y, 0.9], [side * wide, y, 0.5], [side * wide, y, -0.7], [side * 0.3, y, -0.8]], 0.16, "NOSE"));
+  }
+  pair((side) => s.box("COIN", [side * 2.6 - 0.07, -1.5, -0.2], [side * 2.6 + 0.07, 1.5, 0.1], { ends: [false, false] }));
+  s.along("STEEL", [[0.6, 0.55], [1.5, 0.4], [2, 0]], 6, { ends: [true, false] });
+  s.along("FLAME_CORE", [[-0.8, 0.4], [-0.7, 0.4]], 6, { ends: [true, false] });
 });
 model("cracker", (s) => {
   s.box(["CRACKER_DARK"], [-1.5, -1.5, -0.2], [1.5, 1.5, 0.2]);
@@ -498,6 +509,22 @@ model("frigate", (s) => {
     s.along("FLAME", [[-171, 6], [-170.9, 6]], 8, { at: [x, -9, 0], ends: [true, false] });
   }
 });
+// A tanker full of stolen milk, 46 long: a cab, a tank with hoops, and engines.
+model("tanker", (s) => {
+  s.along("WHITE", [[-15, 3], [-13.5, 6], [9, 6], [10.5, 3]], 10, { endPaint: "SALT_SHADE" });
+  for (const z of [-11, -2.5, 6]) s.along("BLUE", [[z - 0.9, 6.5], [z + 0.9, 6.5]], 10, { endPaint: "BLUE_LIGHT" });
+  // The cab, with a window and a stripe.
+  s.solid(["DARK", "SALT_SHADE", "SALT", "SALT_SHADE"], [[[-4, -4.5, 11], [4, -4.5, 11], [4, 4.5, 11], [-4, 4.5, 11]], [[-4, -4.5, 17], [4, -4.5, 17], [4, 4.5, 17], [-4, 4.5, 17]], [[-3, -4, 22], [3, -4, 22], [3, -0.5, 22], [-3, -0.5, 22]]], { endPaint: "NOSE" });
+  s.box("LAMP", [-2.6, 1.5, 17.4], [2.6, 3.4, 19.4]);
+  // What holds it together, and what pushes it.
+  s.box(["DARK", "STEEL"], [-2, -7.6, -18], [2, -5.6, 16], { endPaint: "STEEL" });
+  s.box("STEEL", [-1.2, 5.8, -9], [1.2, 7.8, 3], { endPaint: "NOSE" });
+  pair((side) => {
+    s.box("DARK", [side * 6.8 - 1.2, -1, -15], [side * 6.8 + 1.2, 1, -8]);
+    s.along(["STEEL", "DARK"], [[-22, 2.7], [-9, 2.2], [-7, 0.8]], 8, { at: [side * 9, 0, 0], ends: [false, true] });
+    s.along("FLAME", [[-21.5, 2.4], [-21.4, 2.4]], 8, { at: [side * 9, 0, 0], ends: [true, false] });
+  });
+});
 model("tower", (s) => {
   s.box(["SALT_SHADE", "STEEL"], [-3.4, -1, -3.4], [3.4, 15, 3.4], { ends: [false, false] });
   s.solid(["SALT", "SALT_SHADE"], [[[-5, 15, -4.4], [5, 15, -4.4], [5, 15, 4.4], [-5, 15, 4.4]], [[-4, 21, -3.4], [4, 21, -3.4], [4, 21, 3.4], [-4, 21, 3.4]]], { endPaint: "LID" });
@@ -740,6 +767,7 @@ texture("glow_art", 32, 32, (u, v) => Array(3).fill(255 * clamp(1 - hypot(u - 0.
 const SKIES = { flats: ["#2450a8", "#3c78d0", "#8cb4e4", "#f4b0b4", "#ffd2a4", "#ffe9b8", "#e8a8a0"],
   lake: ["#1c3c90", "#2c70cc", "#64b0e8", "#a8dcf0", "#e0f4ec", "#fffff0", "#b8e8e8"],
   belt: ["#080418", "#0c0824", "#1c0e40", "#3c1858", "#6c2c70", "#8c3c74", "#1c0e40"],
+  milky: ["#02030c", "#050818", "#0a1434", "#1c3468", "#5c78b4", "#a4b4dc", "#0a1230"],
   // Nobody sees the sky in a tunnel, but its walls shine a little.
 };
 const between = (stops, at) => {
@@ -808,6 +836,13 @@ const FACES = {
   saltine: { back: ["#3c4c84", "#101838"], body: ["#a87030", "#f0cc88", "#fff4d0"], eyes: "angry", extra: (c) => {
     c.fill(poly([4, 14], [20, 1], [36, 14], [33, 17], [7, 17]), down("#f4f4ff", "#8890c0", 1, 17)).fill(box(7, 14.5, 33, 17), "#e0483e").fill(oval(20, 9.5, 2.4), "#ffc860");
     for (const [x, y] of [[9, 34], [31, 34], [20, 36.5]]) c.fill(oval(x, y, 0.9), "#a87030");
+  } },
+  // The Baron, a pretzel with goggles and a scarf, who thinks that nobody flies like him.
+  baron: { back: ["#8c2430", "#38080c"], body: ["#4c2410", "#a05c28", "#e8b070"], eyes: "sharp", extra: (c) => {
+    c.fill(poly([6, 19], [9, 9], [20, 4], [31, 9], [34, 19], [27, 16], [13, 16]), down("#783820", "#3c1810", 4, 19));
+    for (const x of [13.4, 26.6]) c.fill(oval(x, 11.5, 4.4, 3.4), "#ffc860").fill(oval(x, 11.5, 3, 2.2), orb("#205070", "#70c0e0", "#ffffff", x, 11.5, 3, 2.2));
+    c.fill(poly([3, 40], [6, 36.4], [20, 38.6], [34, 36.4], [37, 40]), "#fff4e4");
+    for (const side of [-1, 1]) c.fill(line(1.1, [20, 29.6], [20 + side * 6.5, 27.8]), "#2c1008").fill(line(0.9, [20 + side * 6.5, 27.8], [20 + side * 8, 25.6]), "#2c1008");
   } },
   // The Drain, who drinks lakes.
   drain: { back: ["#1c5c6c", "#08202c"], body: ["#2c2850", "#7868b0", "#c8c0f0"], eyes: "one", extra: (c) => {

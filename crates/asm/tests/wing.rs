@@ -25,6 +25,8 @@ const GRAINS: u32 = 28;
 const TARGET: u16 = 2;
 const WANTED: u16 = 64;
 const GOAL: u16 = 128;
+/// How many bytes each command of a script has.
+const COMMAND_SIZES: [u32; 10] = [6, 4, 22, 8, 2, 4, 6, 2, 22, 4];
 /// How far the ship reaches to each side, up and ahead.
 const SHIP: [f32; 3] = [1.7, 0.7, 1.8];
 
@@ -241,16 +243,20 @@ impl Pilot {
         let prizes = foes.iter().filter(|foe| ["crate", "ring"].contains(&&*foe.kind) && near(foe, 200.0)).collect();
         let home = foes.iter().filter(|foe| foe.kind == "carrier").collect();
         let goals = foes.iter().filter(|foe| foe.flags & GOAL != 0).collect();
+        let wanted = foes.iter().filter(|foe| foe.flags & WANTED != 0).collect();
         let hurt = self.get("hull") < 50;
-        let goal =
-            if hurt { closest(home) } else { closest(prizes).or_else(|| closest(hunters)).or_else(|| closest(goals)) };
+        let goal = if hurt {
+            closest(home)
+        } else {
+            closest(prizes).or_else(|| closest(hunters)).or_else(|| closest(goals)).or_else(|| closest(wanted))
+        };
         let (mut way, kind) = goal.unwrap_or(([0.0, 0.0, 1.0], String::new()));
         if kind == "carrier" {
             way[1] = 20.0 - ship[1];
         }
         let flat = way[0].hypot(way[2]);
         // Do not fly into a pump, but past it, and far enough away to turn around.
-        self.passing = kind == "pump" && flat < if self.passing { 190.0 } else { 55.0 };
+        self.passing = ["pump", "tanker"].contains(&&*kind) && flat < if self.passing { 190.0 } else { 55.0 };
         if self.passing {
             let ahead = self.numbers(self.at("ahead"));
             way = [ahead[0], 0.2, ahead[2]];
@@ -359,30 +365,52 @@ impl Pilot {
     }
 }
 
-/// The pilot flies them all. `SAVE_INPUT` names a file to keep what it did.
+/// The pilot flies each of them. `SAVE_INPUT` names a file to keep what it did, to which the mission's number is added.
 #[test]
 fn every_mission_can_be_won() {
-    let mut pilot = Pilot::playing(0);
-    let missions = pilot.missions().len();
-    for mission in 0..missions {
-        let begin = pilot.frames;
+    let missions = Pilot::new().missions().len() as u16;
+    let fly = |mission: u16| {
+        let mut pilot = Pilot::playing_mission(mission);
+        let (begin, number) = (pilot.frames, mission + 1);
         while pilot.stage() == "play" {
             pilot.fly();
-            assert!(pilot.frames - begin < 12_000, "mission {} does not end", mission + 1);
+            assert!(pilot.frames - begin < 12_000, "mission {number} does not end");
         }
-        assert_eq!(pilot.stage(), "win", "mission {}", mission + 1);
+        assert_eq!(pilot.stage(), "win", "mission {number}");
         assert_eq!(pilot.long(pilot.at("best")), pilot.score());
+        assert!(pilot.score() > 2000, "score {} in mission {number}", pilot.score());
+        // The last seconds of a list are kept for harder scenes, and the sound for louder ones.
+        let longest = pilot.get("scene_longest");
+        assert!((100..=290).contains(&longest), "a list of mission {number} takes {longest} lines");
+        let loudest = pilot.loudest;
+        assert!((4000..32_000).contains(&loudest), "the loudest sample of mission {number} is {loudest}");
+        if let Ok(file) = std::env::var("SAVE_INPUT") {
+            std::fs::write(format!("{file}{number}"), pilot.script()).unwrap();
+        }
+    };
+    std::thread::scope(|scope| (0..missions).for_each(|mission| drop(scope.spawn(move || fly(mission)))));
+}
+
+#[test]
+fn missions_follow_each_other() {
+    let mut pilot = Pilot::playing(0);
+    let missions = pilot.missions();
+    let mut win = pilot.long(missions[0] + 8);
+    while pilot.word(win) != 14 {
+        win += COMMAND_SIZES[usize::from(pilot.word(win) / 2)];
+    }
+    for (number, mission) in missions.iter().enumerate() {
+        assert_eq!(pilot.long(pilot.at("level")), *mission);
+        assert_eq!(pilot.score(), 100 * number as u32);
+        // Go to the end of the script, with a few more points.
+        pilot.set_long("score", 100 * (number as u32 + 1));
+        pilot.set("script_wait", 0);
+        pilot.set_long("script", win);
         pilot.hold(0, [0, 0], 100);
-        if mission + 1 < missions {
+        assert_eq!(pilot.stage(), "win");
+        if number + 1 < missions.len() {
             pilot.start();
         }
-    }
-    assert!(pilot.score() > 5000, "score {}", pilot.score());
-    // The last seconds of a list are kept for harder scenes, and the sound for louder ones.
-    assert!((100..=290).contains(&pilot.get("scene_longest")), "a list takes {} lines", pilot.get("scene_longest"));
-    assert!((4000..32_000).contains(&pilot.loudest), "the loudest sample is {}", pilot.loudest);
-    if let Ok(file) = std::env::var("SAVE_INPUT") {
-        std::fs::write(file, pilot.script()).unwrap();
     }
     // After the last mission comes the title.
     pilot.hold(START, [0, 0], 2);
@@ -431,7 +459,7 @@ fn missions_are_complete() {
                     foes += 1;
                 }
                 6 => {
-                    assert!(pilot.word(at + 2) < 6);
+                    assert!(pilot.word(at + 2) < 7);
                     fits(&text(pilot.long(at + 4)));
                 }
                 12 => assert!(pilot.label(pilot.long(at + 2)).ends_with("_song")),
@@ -453,7 +481,7 @@ fn missions_are_complete() {
                 2 | 8 | 10 => {}
                 _ => panic!("{name}: {code} is no command"),
             }
-            at += [6, 4, 22, 8, 2, 4, 6, 2, 22, 4][usize::from(code / 2)];
+            at += COMMAND_SIZES[usize::from(code / 2)];
         }
         assert!(waits > 3 && foes > 10, "{name}");
     }
@@ -873,4 +901,54 @@ fn a_barrel_roll_takes_a_full_afterburner() {
     pilot.hold(0, [0, 0], 100);
     pilot.hold(L | R, [0, 0], 1);
     assert_eq!(pilot.get("barrel_time"), 72);
+}
+
+#[test]
+fn tankers_fly_in_a_circle() {
+    let mut pilot = Pilot::playing_mission(3);
+    let tankers = |pilot: &Pilot| {
+        let tankers = pilot.things("foes", FOES).into_iter().filter(|foe| foe.kind == "tanker");
+        tankers.map(|foe| foe.place).collect::<Vec<_>>()
+    };
+    pilot.hold(0, [0, 0], 3);
+    let before = tankers(&pilot);
+    assert_eq!(before.len(), 4);
+    for _ in 0..600 {
+        pilot.set("hull", 96);
+        pilot.hold(0, [0, 0], 1);
+    }
+    for (from, to) in before.iter().zip(tankers(&pilot)) {
+        let [near, far] = [from, &to].map(|place| place[0].hypot(place[2]));
+        assert!((near - 348.0).abs() < 4.0 && (far - 348.0).abs() < 4.0, "{near} and {far} from the middle");
+        assert!((to[0] - from[0]).hypot(to[2] - from[2]) > 170.0);
+    }
+}
+
+#[test]
+fn the_baron_rolls_away_and_calls_for_help() {
+    let mut pilot = Pilot::playing_mission(3);
+    pilot.set("script_wait", 5000);
+    pilot.put_ship([0.0, 100.0, 0.0]);
+    pilot.put("foes", "baron", [0.0, 100.0, -80.0], [0.0; 3]);
+    let speed = pilot.at("foes") + 52;
+    (speed..).zip(1.4f32.to_le_bytes()).for_each(|(address, byte)| pilot.machine.poke(address, byte));
+    // He flies past a barrel roll like everybody else.
+    pilot.set("boost", 96);
+    pilot.hold(L | R, [0, 0], 1);
+    pilot.hold(0, [0, 0], 72);
+    let baron = |pilot: &Pilot| pilot.things("foes", 1)[0].place;
+    assert!(baron(&pilot)[2] - pilot.ship()[2] > 38.0);
+    assert_eq!((pilot.get("boss_most"), pilot.get("boss_health")), (56, 56));
+    // The guns have been on him for a while.
+    let mut rolled = false;
+    for _ in 0..70 {
+        pilot.hold(0, [0, 0], 1);
+        rolled |= pilot.get("baron_roll") > 0;
+    }
+    assert!(rolled);
+    let hunters = |pilot: &Pilot| pilot.things("foes", FOES).iter().filter(|foe| foe.kind == "hunter").count();
+    let before = hunters(&pilot);
+    pilot.set("boss_health", 28);
+    pilot.hold(0, [0, 0], 30);
+    assert_eq!(hunters(&pilot), before + 2);
 }

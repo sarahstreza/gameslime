@@ -22,6 +22,7 @@
         .include "wing/foes.asm"
         .include "wing/free.asm"
         .include "wing/barrel.asm"
+        .include "wing/convoy.asm"
         .include "wing/space.asm"
         .include "wing/frigate.asm"
         .include "wing/mill.asm"
