@@ -139,6 +139,7 @@ export class Keyboard {
   }
 
   #down(event) {
+    if (event.target.closest?.("dialog")) return;
     // Command with a key is a shortcut of the browser or the system.
     if (BROWSER_KEYS.includes(event.code) || (event.metaKey && event.key !== "Meta")) return;
     const known = keyEvent(event);

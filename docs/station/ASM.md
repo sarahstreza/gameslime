@@ -104,8 +104,8 @@ A program is in port 2, as a cartridge, and the [BIOS](SPEC.md#bios) starts it a
 
 ```sh
 slime disk new my.disk "My disk"
-slime disk put my.disk station/hello.slime system/start
-slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png hello.png
+slime disk put my.disk station/system/system.slime system/start
+slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 ```
 
 `--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.

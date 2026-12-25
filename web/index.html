@@ -45,7 +45,7 @@
   #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
   body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle), .computer :is(#pad, #pad-toggle),
-  body:not(.computer) :is(#keyboard, #keys) { display: none; }
+  body:not(.computer) :is(#keyboard, #keys, #restart, #disk) { display: none; }
   /* Nobody needs these where there is a real keyboard. */
   @media not (any-pointer: coarse) { #keyboard, #keys { display: none !important; } }
   :fullscreen .playing small { display: none; }
@@ -82,6 +82,21 @@
   }
   #play:disabled { opacity: 0.5; }
   [hidden] { display: none !important; }
+  #notice { margin: 0; padding: 0 12px; max-width: 640px; color: #f5d98a; font-size: 13px; }
+  #notice:empty, #disk-error:empty { display: none; }
+  dialog {
+    box-sizing: border-box; width: min(400px, 92vw); padding: 18px; background: #1c2d23; border: 2px solid #5fd068; border-radius: 16px;
+    color: inherit; text-align: left;
+  }
+  dialog::backdrop { background: #14201acc; }
+  dialog h2 { margin: 0; color: #5fd068; font-size: 18px; line-height: 1.2; }
+  dialog p { margin: 10px 0 14px; font-size: 13px; }
+  dialog button {
+    display: block; box-sizing: border-box; width: 100%; margin: 8px 0 0; padding: 10px; background: #24382c; border: 2px solid #3d5c48;
+    border-radius: 10px; color: #a9cf9b; font: inherit; font-size: 14px; touch-action: manipulation;
+  }
+  dialog button:hover, dialog button:focus-visible { border-color: #5fd068; outline: none; }
+  #disk-error { color: #ffb3a0; }
   #error, #failure { color: #ffb3a0; border-color: #ff7a5c; }
   small { color: #8fb383; font-size: 12px; }
 
@@ -127,6 +142,8 @@
     <a id="back" href="#">◀ Games</a>
     <button id="swap" aria-pressed="false" hidden>Swap A/B, X/Y</button>
     <button id="pad-toggle">Hide controls</button>
+    <button id="restart">Restart</button>
+    <button id="disk">Disk</button>
     <button id="keyboard">Keyboard</button>
     <button id="full" hidden>Full screen</button>
   </nav>
@@ -142,6 +159,7 @@
         <button id="play" disabled>Play</button>
         <textarea id="typing" aria-label="The computer's keyboard" tabindex="-1" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
       </div>
+      <p id="notice" role="status"></p>
       <pre id="log"></pre>
       <pre id="error" role="alert"></pre>
     </main>
@@ -180,6 +198,16 @@
       <div class="key small" data-control="start">START</div>
     </div>
   </div>
+  <dialog id="disk-dialog" aria-labelledby="disk-title">
+    <h2 id="disk-title">The computer's disk</h2>
+    <p>This browser keeps the disk. If you clear its data, the disk goes too, so save a copy of what matters to you.</p>
+    <button id="save-disk">Save it as a file</button>
+    <button id="load-disk">Load a file in its place</button>
+    <button id="new-disk">Start again with a new disk</button>
+    <p id="disk-error" role="alert"></p>
+    <form method="dialog"><button>Close</button></form>
+    <input id="disk-file" type="file" hidden>
+  </dialog>
   <pre id="failure" role="alert"></pre>
   <!-- scripts/build-web.sh replaces "dev" with the commit. -->
   <small>Game Slime · build <span id="build">dev</span></small>

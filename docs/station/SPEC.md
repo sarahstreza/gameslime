@@ -325,10 +325,10 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first is built, and [`games/station/station.asm`](../../games/station/station.asm) shows what it can do.
+Each step is one pull request, ending in something that runs on the page. The first two are built. [`games/station/system`](../../games/station/system/system.asm) is what the disk starts until there is Ooze, and [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
-2. **Ports, the hard drive and the BIOS**: devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
+2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges**: all of the library in 640×480, 3D included, and how to show them as a line of the setup. This is also where 3D moves to several workers.
 4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
 5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.

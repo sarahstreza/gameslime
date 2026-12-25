@@ -201,3 +201,27 @@ fn dates_are_those_of_slime_disk() {
     let expected: String = times.iter().map(|time| date::to_text(*time) + "\n").collect();
     assert_eq!(log(&m), expected);
 }
+
+#[test]
+fn the_first_system_keeps_a_note() {
+    let system = build("system/system.asm", None);
+    let mut m = computer(None, &disk(&[(START, &system), ("note", b"Old, and longer than the new one")]));
+    m.set_clock(date::parse("1995-12-25 09:30").unwrap());
+    run(&mut m, 260);
+    let lines = "note\nnote Milk\nnote\n";
+    for character in lines.chars() {
+        KeyEvent::typing(character).into_iter().for_each(|event| m.add_key(event));
+        run(&mut m, if character == '\n' { 10 } else { 1 });
+    }
+    let text = text(&m);
+    assert!(
+        text.contains("> note\nOld, and longer than the new one\n> note Milk\nIt is on the disk now.\n> note\nMilk\n"),
+        "{text}"
+    );
+    assert!(m.device_mut(DISK).unwrap().take_change().is_some());
+    let disk = Disk::open(m.device(DISK).unwrap().data().to_vec()).unwrap();
+    assert_eq!(disk.read("note").unwrap(), b"Milk");
+    assert!(disk.read(START).unwrap() == system);
+    let entry = disk.list("").unwrap().into_iter().find(|entry| entry.name == "note").unwrap();
+    assert!(date::to_text(entry.date).starts_with("1995-12-25 09:30:0"));
+}

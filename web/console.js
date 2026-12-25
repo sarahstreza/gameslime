@@ -1,4 +1,7 @@
-// The console: loads the WASM core and plays one cartridge, for either console or for Slime Station 1.
+// The console: loads the WASM core and plays one cartridge, for either console or for Slime Station 1,
+// which also starts without one.
+
+import { DISK_SIZE, PIECE } from "./disk.js";
 
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
@@ -11,22 +14,58 @@ export class Console {
 
   /**
    * `wasm` and `cartridge` are the files' bytes, and `save` is what `takeSave` gave last time, if
-   * anything. Throws if the cartridge is not valid.
+   * anything. Without a cartridge this is Slime Station 1. Throws if the cartridge is not valid.
    */
   static async start(wasm, cartridge, save) {
     const console = new Console();
     console.#core = (await WebAssembly.instantiate(wasm)).instance.exports;
-    const bytes = new Uint8Array(cartridge);
-    const at = console.#core.cartridge_buffer(bytes.length);
-    new Uint8Array(console.#core.memory.buffer).set(bytes, at);
-    if (!console.#core.start()) throw new Error(console.#text(ERROR));
-    // A save of another size is from another console.
-    if (save?.length === console.#core.save_size()) {
-      const at = console.#core.save_buffer();
-      new Uint8Array(console.#core.memory.buffer).set(save, at);
-      console.#core.load_save();
+    if (cartridge) {
+      const bytes = new Uint8Array(cartridge);
+      const at = console.#core.cartridge_buffer(bytes.length);
+      new Uint8Array(console.#core.memory.buffer).set(bytes, at);
+      if (!console.#core.start()) throw new Error(console.#text(ERROR));
+    } else {
+      console.#core.start_computer();
     }
+    console.loadSave(save);
     return console;
+  }
+
+  /** Put save RAM back, before the first frame. */
+  loadSave(save) {
+    // A save of another size is from another console.
+    if (save?.length !== this.#core.save_size()) return;
+    const at = this.#core.save_buffer();
+    new Uint8Array(this.#core.memory.buffer).set(save, at);
+    this.#core.load_save();
+  }
+
+  /** Put a disk in a computer, before the first frame: its pieces, as `piecesOf` in disk.js gives them. */
+  insertDisk(pieces) {
+    const at = this.#core.disk_buffer(DISK_SIZE);
+    const memory = new Uint8Array(this.#core.memory.buffer);
+    for (const [number, bytes] of pieces) memory.set(bytes, at + number * PIECE);
+    this.#core.insert_disk();
+  }
+
+  /** The whole disk. It is only valid until the next frame. */
+  get disk() {
+    return new Uint8Array(this.#core.memory.buffer, this.#core.disk_start(), this.#core.disk_size());
+  }
+
+  /** The pieces of the disk that have changed since the last call. */
+  takeDiskChanges() {
+    const pieces = [];
+    for (let number; (number = this.#core.take_disk_change()) >= 0;) {
+      pieces.push([number, this.disk.slice(number * PIECE, (number + 1) * PIECE)]);
+    }
+    return pieces;
+  }
+
+  /** Set a computer's clock to the time of a `Date`, as it is where this browser is. */
+  setClock(date) {
+    const here = date.getTime() - date.getTimezoneOffset() * 60_000;
+    this.#core.set_clock(Math.floor((here - Date.UTC(1995, 0, 1)) / 1000));
   }
 
   /** Pixels across the screen. */

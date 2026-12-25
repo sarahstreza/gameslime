@@ -21,6 +21,13 @@ for game in games/*.asm games/2/*.asm games/station/*.asm; do
   mv "$cartridge" "$files/${cartridge#games/}"
   rm "${game%.asm}.map"
 done
+# The disk that a new computer has. Its dates are always the same, so its bytes are too.
+target/release/slime asm games/station/system/system.asm
+disk=$files/station/station.disk
+target/release/slime disk new "$disk" "Slimegate"
+target/release/slime disk put "$disk" games/station/system/system.slime system/start --time "1995-11-24 09:00"
+target/release/slime disk put "$disk" games/station/system/note.txt note --time "1995-11-24 09:00"
+rm games/station/system/system.slime games/station/system/system.map
 node scripts/make-directory.mjs "$files"
 
 mv "$files/index.html" target/site/
