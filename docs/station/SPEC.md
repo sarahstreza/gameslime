@@ -209,9 +209,9 @@ The names of the keys, such as `KEY_ENTER`, are in the [assembler's list](ASM.md
 
 ## Ports
 
-Four ports, all the same. Any device works in any of them, and any can be empty. As delivered, port 1 has a 40 MB hard drive, port 2 a cartridge reader and port 3 a network adapter. Port 4 is empty. The network adapter is not built yet.
+Four ports, all the same. Any device works in any of them, and any can be empty. As delivered, port 1 has a 40 MB hard drive, port 2 a cartridge reader and port 3 a network adapter. Port 4 is empty.
 
-A device moves blocks of 512 bytes, `BLOCK_SIZE`, to or from memory while the CPU goes on. `DEVICE1` to `DEVICE4` are the addresses of the ports' registers, `DEVICE_SIZE` or 64 bytes apart:
+A device moves blocks of 512 bytes, `BLOCK_SIZE`, to or from memory while the CPU goes on. A network adapter moves [messages](#network-adapter) instead. `DEVICE1` to `DEVICE4` are the addresses of the ports' registers, `DEVICE_SIZE` or 64 bytes apart:
 
 | Offset | Access | Name | Contents |
 |---|---|---|---|
@@ -223,16 +223,17 @@ A device moves blocks of 512 bytes, `BLOCK_SIZE`, to or from memory while the CP
 | +12 | Both | `DEVICE_BLOCK` | The command's first block, from 0, 4 bytes |
 | +16 | Both | `DEVICE_ADDRESS` | Where in memory it reads to or writes from, 4 bytes |
 | +20 | Both | `DEVICE_COUNT` | How many blocks |
-| +22 | Write | `DEVICE_COMMAND` | `READ_BLOCKS` 1 or `WRITE_BLOCKS` 2, which starts it |
+| +22 | Write | `DEVICE_COMMAND` | `READ_BLOCKS` 1 or `WRITE_BLOCKS` 2, which starts it. A network adapter has [others](#network-adapter) |
 | +32 | Read | `DEVICE_NAME` | Its name, 32 bytes that end in 0 |
 
-With nothing in the port, all that can only be read is 0.
+The 8 bytes from +24 belong to [network adapters](#network-adapter), and are 0 for other devices. With nothing in the port, all that can only be read is 0.
 
 | Type | | Commands |
 |---|---|---|
 | 0 | `TYPE_NONE` | None |
 | 1 | `TYPE_DISK` | Read and write |
 | 2 | `TYPE_CARTRIDGE` | Read. The cartridge's bytes are blocks from 0, with 0 after the last |
+| 3 | `TYPE_NETWORK` | [Send and receive](#network-adapter) |
 
 - **A command takes time.** After `DEVICE_DELAY` lines have started, each further one makes `DEVICE_RATE` bytes due. A block moves whole, at the start of the line when its last byte is due.
 - **When the last block has moved**, `DEVICE_BUSY` is 0 and the devices' interrupt comes. All four share it, so the handler looks at each port that it had given something to do.
@@ -245,10 +246,31 @@ With nothing in the port, all that can only be read is 0.
 |---|---|---|---|
 | Hard drive | 40 MB, 81,920 blocks | 384 lines, 10 ms | 105 bytes a line, 4 MB per second |
 | Cartridge reader | What the cartridge has | 1 line | 512 bytes a line, 20 MB per second |
+| Network adapter | 0 | 1 line | 32 bytes a line, 10 megabits per second |
 
 Another device can have other numbers, so a program asks for them. The delay is always the same, so results are too.
 
-Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the network adapter, and a printer. **The keyboard, the mouse and the pads** have sockets of their own and take no port.
+### Network adapter
+
+Up to 4 machines share a network. They send each other messages of 1 to 256 bytes, which arrive whole and in the order they were sent. None is lost as long as both machines are there.
+
+| Offset | Access | Name | Contents |
+|---|---|---|---|
+| +12 | Both | `NETWORK_TO` | Whom the next message is for: 0–3, or `TO_ALL`, $FFFF, for all the others. 4 bytes. It is `DEVICE_BLOCK` under another name |
+| +24 | Read | `NETWORK_NUMBER` | Which machine this is, 0–3 |
+| +26 | Read | `NETWORK_PRESENT` | Which machines are there: bit 0 for machine 0 and so on, this one too. 0 without a network |
+| +28 | Read | `NETWORK_WAITING` | How many bytes the first message has that has arrived, or 0 if none has |
+| +30 | Read | `NETWORK_FROM` | Which machine sent it |
+
+- **`SEND_MESSAGE`**, command 3, sends `DEVICE_COUNT` bytes from `DEVICE_ADDRESS`. If that machine is not there, the message goes nowhere.
+- **`RECEIVE_MESSAGE`**, command 4, writes the first message to `DEVICE_ADDRESS`. The next one is then the first. `DEVICE_COUNT` does not matter.
+- **Both take time** like those of other devices, and the interrupt comes at the end. The address can be odd.
+- **Messages arrive once a frame**, at the input update. So does what has changed in `NETWORK_NUMBER` and `NETWORK_PRESENT`. The devices' interrupt comes if anything is new.
+- **The adapter holds 64 messages.** The rest wait in the network until there is room. A machine that lets very many wait can lose its connection.
+- **Switched off**, it forgets every message, but stays on its network.
+- **What stops the program**: a count of 0 or over 256, another `NETWORK_TO`, receiving when nothing has arrived, memory where the message does not fit, a command for blocks, and either of these commands for another device.
+
+Later: a cartridge's own save RAM, and a printer. **The keyboard, the mouse and the pads** have sockets of their own and take no port.
 
 ## Settings and clock
 

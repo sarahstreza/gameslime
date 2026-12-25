@@ -11,17 +11,19 @@ use slime_core2::{Cart, Device, Machine, Model, Progress, Station, Two, cart};
 
 /// The ROM, from `games/station/bios`.
 static BIOS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bios.slime"));
-/// Where the hard drive and the cartridges are.
+/// Where the hard drive, the cartridges and the network adapter are.
 const DISK: usize = 0;
 const READER: usize = 1;
+const NETWORK: usize = 2;
 
 const WIDTH: usize = Station::WIDTH;
 const HEIGHT: usize = Station::HEIGHT;
 
-/// Slime Station 1 with its BIOS and nothing in its ports but a cartridge, if there is one.
+/// Slime Station 1 with its BIOS, a network adapter and, if there is one, a cartridge.
 pub fn station(cartridge: Option<Vec<u8>>) -> Machine<Station> {
     let mut machine = Machine::station(BIOS.to_vec()).expect("the BIOS is valid");
     machine.plug(READER, cartridge.map(Device::cartridge));
+    machine.plug(NETWORK, Some(Device::network_adapter()));
     machine
 }
 

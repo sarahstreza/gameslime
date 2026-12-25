@@ -1,7 +1,7 @@
 //! Slime Station 1: the parts of Game Slime 2 as a computer.
 //!
 //! What it has besides them is here: the timer, stacks that can change, faults that go to the
-//! operating system, a keyboard, a clock and ports for disks and cartridges. `docs/station/SPEC.md` describes all of it.
+//! operating system, a keyboard, a clock and ports for devices. `docs/station/SPEC.md` describes all of it.
 
 use crate::cart::{Cart, CartError};
 use crate::device::{self, Device, PORTS, Port};
@@ -210,8 +210,12 @@ impl Model for Station {
         if m.run_devices() {
             m.pending |= m.int_enable & INT_DEVICES;
         }
+        let is_input = usize::from(line) == Station::HEIGHT;
+        if is_input && m.update_networks() {
+            m.pending |= m.int_enable & INT_DEVICES;
+        }
         let devices = &mut m.devices;
-        if usize::from(line) == Station::HEIGHT && devices.keyboard.update() {
+        if is_input && devices.keyboard.update() {
             m.pending |= m.int_enable & INT_KEYS;
         }
         if devices.timer > 0 {
@@ -313,6 +317,9 @@ impl Machine<Station> {
         next.save_changed = self.save_changed;
         for (new, old) in next.devices.ports.iter_mut().zip(&mut self.devices.ports) {
             new.device = old.device.take();
+            if let Some(network) = new.device.as_mut().and_then(Device::network) {
+                network.switch_off();
+            }
         }
         *self = next;
     }

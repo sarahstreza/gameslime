@@ -70,7 +70,8 @@ All of [Game Slime 2's](../2/ASM.md#built-in-names) but `SAVE`, and:
 - `LINES_PER_SECOND`, which is 38,400, to work out a `TIMER`: 10 ms is `LINES_PER_SECOND / 100`
 - The fields of a [stack's record](SPEC.md#stacks), and its size, `STACK_RECORD_SIZE`
 - `DEVICE1` to `DEVICE4`, the addresses of the registers of each [port](SPEC.md#ports). `DEVICE1_TYPE` and the like are the address of one register, and `DEVICE_TYPE` and the like its offset in the port. `DEVICE_SIZE` is 64, from one port's registers to the next
-- `TYPE_DISK` and `TYPE_CARTRIDGE`, for `DEVICE_TYPE`, and `READ_BLOCKS` and `WRITE_BLOCKS`, for `DEVICE_COMMAND`
+- `TYPE_DISK`, `TYPE_CARTRIDGE` and `TYPE_NETWORK`, for `DEVICE_TYPE`, and `READ_BLOCKS`, `WRITE_BLOCKS`, `SEND_MESSAGE` and `RECEIVE_MESSAGE`, for `DEVICE_COMMAND`
+- `NETWORK_TO`, `NETWORK_NUMBER`, `NETWORK_PRESENT`, `NETWORK_WAITING` and `NETWORK_FROM`, the offsets of registers that only a [network adapter](SPEC.md#network-adapter) has, and `TO_ALL`, for the first of them
 - `HAND_OVER_ENLARGED`, for [`HAND_OVER`](SPEC.md#older-cartridges)
 - `BLOCK_SIZE`, which is 512, and `SETTINGS` and `SETTINGS_SIZE`, for the [settings](SPEC.md#settings-and-clock)
 - Parts of `KEY_CODE`: `KEY_NUMBER` has the bits of the key's number, and `KEY_REPEATED` and `KEY_RELEASED` say what happened

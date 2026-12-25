@@ -240,6 +240,8 @@ describe_device:
 @end:   ldw  r0, [p4 + DEVICE_TYPE]
         cmp  r0, #TYPE_CARTRIDGE
         jeq  @cartridge
+        cmp  r0, #TYPE_NETWORK
+        jeq  @done
         movp p0, #comma
         call print
         ldp  p0, [p4 + DEVICE_BLOCKS]

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Names that the console does not have, or has with another value.
-const OWN: [(&str, i64); 53] = [
+const OWN: [(&str, i64); 62] = [
     ("VIDEO", Station::VIDEO.start as i64),
     ("SCREEN_WIDTH", Station::WIDTH as i64),
     ("SCREEN_HEIGHT", Station::HEIGHT as i64),
@@ -57,8 +57,18 @@ const OWN: [(&str, i64); 53] = [
     ("DEVICE_SIZE", DEVICE_SIZE),
     ("TYPE_DISK", 1),
     ("TYPE_CARTRIDGE", 2),
+    ("TYPE_NETWORK", 3),
     ("READ_BLOCKS", 1),
     ("WRITE_BLOCKS", 2),
+    ("SEND_MESSAGE", 3),
+    ("RECEIVE_MESSAGE", 4),
+    ("TO_ALL", 0xFFFF),
+    // Registers of a port that only a network adapter has.
+    ("NETWORK_TO", 12),
+    ("NETWORK_NUMBER", 24),
+    ("NETWORK_PRESENT", 26),
+    ("NETWORK_WAITING", 28),
+    ("NETWORK_FROM", 30),
     ("BLOCK_SIZE", 512),
     ("SETTINGS", 0xC0_0000),
     ("SETTINGS_SIZE", 256),

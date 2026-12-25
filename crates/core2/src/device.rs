@@ -1,10 +1,12 @@
-//! What can be plugged into the ports of Slime Station 1: disks and cartridges.
+//! What can be plugged into the ports of Slime Station 1: disks, cartridges and a network adapter.
 //!
 //! A device moves blocks of [`BLOCK`] bytes to or from the machine's memory while the CPU goes on. How
-//! many it has and how fast it is belong to the device, so that other ones can take its place.
+//! many it has and how fast it is belong to the device, so that other ones can take its place. A network
+//! adapter has no blocks, but moves [messages](crate::network) in the same way.
 
 use crate::machine::Machine;
 use crate::model::Model;
+use crate::network::{MACHINES, MESSAGE, Message, Network, TO_ALL};
 use crate::station::Station;
 use crate::stop::Stop;
 use alloc::vec;
@@ -31,11 +33,16 @@ const FIRST: u32 = 12;
 const ADDRESS: u32 = 16;
 const COUNT: u32 = 20;
 const COMMAND: u32 = 22;
+const NUMBER: u32 = 24;
+const PRESENT: u32 = 26;
+const WAITING: u32 = 28;
 const NAME: u32 = 32;
 const NAME_SIZE: usize = 32;
 
 const READ: u16 = 1;
 const WRITE: u16 = 2;
+const SEND: u16 = 3;
+const RECEIVE: u16 = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Type {
@@ -43,6 +50,8 @@ pub enum Type {
     Disk = 1,
     /// It only reads.
     Cartridge = 2,
+    /// It sends and receives messages.
+    Network = 3,
 }
 
 /// How fast a device is.
@@ -64,6 +73,8 @@ pub struct Device {
     given: usize,
     /// Which pieces the machine has written to.
     changed: Vec<bool>,
+    /// Only for a network adapter.
+    network: Option<Network>,
 }
 
 impl Device {
@@ -71,6 +82,8 @@ impl Device {
     pub const DISK: Speed = Speed { delay: 384, rate: 105 };
     /// The cartridge reader of the first model.
     pub const READER: Speed = Speed { delay: 1, rate: 512 };
+    /// The network adapter of the first model: 10 megabits per second.
+    pub const NETWORK: Speed = Speed { delay: 1, rate: 32 };
     /// Bytes on the hard drive of the first model.
     pub const DISK_SIZE: usize = 40 << 20;
 
@@ -86,7 +99,8 @@ impl Device {
         let given = data.len();
         data.resize(data.len().next_multiple_of(BLOCK), 0);
         let changed = vec![false; data.len().div_ceil(PIECE)];
-        Device { kind, speed, name: padded, data, given, changed }
+        let network = (kind == Type::Network).then(Network::default);
+        Device { kind, speed, name: padded, data, given, changed, network }
     }
 
     /// The first model's hard drive, with these bytes on it and 0 after them.
@@ -98,6 +112,16 @@ impl Device {
     /// The first model's cartridge reader, with a cartridge of any kind in it.
     pub fn cartridge(data: Vec<u8>) -> Device {
         Device::new(Type::Cartridge, "Cartridge reader", Device::READER, data)
+    }
+
+    /// The first model's network adapter, without a cable in it.
+    pub fn network_adapter() -> Device {
+        Device::new(Type::Network, "Slimelink 10", Device::NETWORK, Vec::new())
+    }
+
+    /// Where a network adapter's messages come and go. `None` for other devices.
+    pub fn network(&mut self) -> Option<&mut Network> {
+        self.network.as_mut()
     }
 
     pub fn data(&self) -> &[u8] {
@@ -141,7 +165,7 @@ pub(crate) struct Port {
 /// A command that has begun. Its blocks move one by one, as soon as their last byte would have.
 #[derive(Clone, Copy, Debug)]
 struct Work {
-    write: bool,
+    command: u16,
     /// Lines before the first byte.
     delay: u16,
     /// Bytes that could have moved so far, but for which no whole block has.
@@ -165,6 +189,14 @@ pub enum DeviceError {
     OnlyReads,
     /// There is no cartridge in it.
     NoCartridge,
+    /// The command is for the other kind of device: one that has blocks, or a network adapter.
+    WrongCommand {
+        network: bool,
+    },
+    /// A message has to have a length that is possible.
+    MessageSize(u16),
+    NoSuchMachine(u32),
+    NoMessage,
 }
 
 impl fmt::Display for DeviceError {
@@ -180,6 +212,19 @@ impl fmt::Display for DeviceError {
                 write!(f, "its memory from ${address:06X} is odd or not all in work RAM or in video RAM")
             }
             DeviceError::OnlyReads => write!(f, "what is in it cannot be written"),
+            DeviceError::WrongCommand { network: true } => {
+                write!(f, "a network adapter has no blocks; use SEND_MESSAGE and RECEIVE_MESSAGE")
+            }
+            DeviceError::WrongCommand { network: false } => {
+                write!(f, "what is in it has no messages; look for a port whose DEVICE_TYPE is TYPE_NETWORK")
+            }
+            DeviceError::MessageSize(size) => {
+                write!(f, "a message has 1 to {MESSAGE} bytes, but its DEVICE_COUNT is {size}")
+            }
+            DeviceError::NoSuchMachine(number) => {
+                write!(f, "its NETWORK_TO is {number}, but a message is for machine 0 to 3 or TO_ALL")
+            }
+            DeviceError::NoMessage => write!(f, "no message has arrived; wait until its NETWORK_WAITING is not 0"),
             DeviceError::NoCartridge => write!(f, "it has no cartridge; its DEVICE_TYPE is not TYPE_CARTRIDGE"),
         }
     }
@@ -189,7 +234,7 @@ impl fmt::Display for DeviceError {
 fn split(address: u32) -> Option<(usize, u32)> {
     let at = address.checked_sub(REGISTERS).filter(|_| address < END)?;
     let (port, offset) = ((at / REGISTERS_SIZE) as usize, at % REGISTERS_SIZE);
-    (offset <= COMMAND || offset >= NAME).then_some((port, offset))
+    Some((port, offset))
 }
 
 pub(crate) fn check_load(address: u32) -> Option<Result<(), Stop>> {
@@ -218,6 +263,17 @@ impl Port {
         if offset >= NAME {
             let at = (offset - NAME) as usize;
             return self.device.as_ref().map_or(0, |device| u16::from_le_bytes([device.name[at], device.name[at + 1]]));
+        }
+        if offset >= NUMBER {
+            let Some(network) = self.device.as_ref().and_then(|device| device.network.as_ref()) else { return 0 };
+            let first = network.first();
+            return match offset {
+                NUMBER => network.members.number,
+                PRESENT => network.members.present,
+                WAITING => first.map_or(0, |message| message.bytes.len() as u16),
+                // From whom that is.
+                _ => first.map_or(0, |message| message.machine),
+            };
         }
         let device = |get: fn(&Device) -> u32| self.device.as_ref().map_or(0, get);
         let long = match offset & !3 {
@@ -254,10 +310,10 @@ pub(crate) fn check_store(m: &Machine<Station>, address: u32, value: u16) -> Opt
     if offset == COUNT {
         return Some(Ok(()));
     }
-    if !matches!(value, READ | WRITE) {
+    if !matches!(value, READ..=RECEIVE) {
         return Some(Err(Stop::BadValue { address, value }));
     }
-    Some(m.check_command(port, value == WRITE).or_else(wrong))
+    Some(m.check_command(port, value).or_else(wrong))
 }
 
 /// Write to a register after `check_store` has allowed it. Returns whether it is one of these.
@@ -267,7 +323,7 @@ pub(crate) fn store(m: &mut Machine<Station>, address: u32, value: u16) -> bool 
     if offset == COUNT {
         port.count = value;
     } else if let Some(device) = &port.device {
-        port.work = Some(Work { write: value == WRITE, delay: device.speed.delay, bytes: 0, done: 0 });
+        port.work = Some(Work { command: value, delay: device.speed.delay, bytes: 0, done: 0 });
     }
     true
 }
@@ -294,9 +350,24 @@ pub(crate) fn check_cartridge(m: &Machine<Station>, number: usize) -> Result<(),
 }
 
 impl Machine<Station> {
-    fn check_command(&self, port: &Port, write: bool) -> Result<(), DeviceError> {
+    fn check_command(&self, port: &Port, command: u16) -> Result<(), DeviceError> {
         let device = port.device.as_ref().ok_or(DeviceError::Empty)?;
-        if write && device.kind != Type::Disk {
+        if device.network.is_some() != matches!(command, SEND | RECEIVE) {
+            return Err(DeviceError::WrongCommand { network: device.network.is_some() });
+        }
+        if let Some(network) = &device.network {
+            let size = if command == RECEIVE {
+                network.first().ok_or(DeviceError::NoMessage)?.bytes.len()
+            } else if !(1..=MESSAGE as u16).contains(&port.count) {
+                return Err(DeviceError::MessageSize(port.count));
+            } else if port.first >= MACHINES.into() && port.first != TO_ALL {
+                return Err(DeviceError::NoSuchMachine(port.first));
+            } else {
+                port.count.into()
+            };
+            return self.check_memory(port.address, size);
+        }
+        if command == WRITE && device.kind != Type::Disk {
             return Err(DeviceError::OnlyReads);
         }
         if port.count == 0 {
@@ -307,13 +378,46 @@ impl Machine<Station> {
         if end > blocks.into() {
             return Err(DeviceError::PastEnd { first, end, blocks });
         }
-        let address = port.address;
+        self.check_memory(port.address, usize::from(port.count) * BLOCK)
+    }
+
+    /// Whether a device can use so many bytes of memory.
+    fn check_memory(&self, address: u32, size: usize) -> Result<(), DeviceError> {
         let known = Station::RAM.contains(&address) || Station::VIDEO.contains(&address);
         let space = if known { self.bytes(address).map_or(0, <[u8]>::len) } else { 0 };
-        if !address.is_multiple_of(2) || space < usize::from(port.count) * BLOCK {
+        // Only blocks need an even address.
+        if size >= BLOCK && !address.is_multiple_of(2) || space < size {
             return Err(DeviceError::Memory(address));
         }
         Ok(())
+    }
+
+    /// Send or receive a message if its last byte is due. Returns whether it has moved. The command was
+    /// checked when it began.
+    fn move_message(&mut self, network: &mut Network, work: Work, to: u32, address: u32, count: u16) -> bool {
+        let is_due = |size: usize| work.bytes as usize >= size;
+        if work.command == SEND {
+            if !is_due(count.into()) {
+                return false;
+            }
+            let memory = self.bytes(address).unwrap_or_default();
+            network.send(Message { machine: to as u16, bytes: memory[..count.into()].to_vec() });
+            return true;
+        }
+        if !network.first().is_some_and(|message| is_due(message.bytes.len())) {
+            return false;
+        }
+        if let (Some(message), Some(memory)) = (network.take(), self.bytes_mut(address)) {
+            memory[..message.bytes.len()].copy_from_slice(&message.bytes);
+        }
+        true
+    }
+
+    /// Show the program what came over the network since the last input update. Returns whether anything
+    /// did.
+    pub(crate) fn update_networks(&mut self) -> bool {
+        let devices = self.devices.ports.iter_mut().filter_map(|port| port.device.as_mut());
+        devices.filter_map(Device::network).fold(false, |any, network| network.update() | any)
     }
 
     /// Let the devices work for one line. Returns whether one has finished.
@@ -331,8 +435,12 @@ impl Machine<Station> {
     fn run_device(&mut self, number: usize, mut work: Work) -> bool {
         // It goes back at the end. Meanwhile the rest of the machine can be used.
         let mut port = core::mem::take(&mut self.devices.ports[number]);
+        let mut finished = false;
         if work.delay > 0 {
             work.delay -= 1;
+        } else if let Some(Device { network: Some(network), speed, .. }) = &mut port.device {
+            work.bytes += u32::from(speed.rate);
+            finished = self.move_message(network, work, port.first, port.address, port.count);
         } else if let Some(device) = &mut port.device {
             work.bytes += u32::from(device.speed.rate);
             while work.bytes >= BLOCK as u32 && work.done < port.count {
@@ -341,7 +449,7 @@ impl Machine<Station> {
                 let block = &mut device.data[at..at + BLOCK];
                 let address = port.address + u32::from(work.done) * BLOCK as u32;
                 // The command was checked when it began.
-                if work.write {
+                if work.command == WRITE {
                     if let Some(memory) = self.bytes(address) {
                         block.copy_from_slice(&memory[..BLOCK]);
                     }
@@ -351,8 +459,8 @@ impl Machine<Station> {
                 }
                 work.done += 1;
             }
+            finished = work.done == port.count;
         }
-        let finished = work.done == port.count;
         port.work = (!finished).then_some(work);
         self.devices.ports[number] = port;
         finished
