@@ -711,6 +711,14 @@ const PANEL = { width: 320, height: 104 };
   knob.draw([0, 0, 12, 5], [28, 28, 30]);
   knob.draw([1, 1, 11, 3], [214, 214, 206]);
   knob.save("knob");
+  // For the map: the middle, and the airport there.
+  const cross = new Sheet(9, 9);
+  for (const [grow, color] of [[0, [20, 24, 40]], [1, [255, 255, 255]]]) for (const box of [[3, 0, 6, 9], [0, 3, 9, 6]]) cross.draw(box.map((at, i) => at + (i < 2 ? grow : -grow)), color, (x, y) => hypot(x - 4.5, y - 4.5) > 1.5);
+  cross.save("map_cross");
+  const ring = new Sheet(13, 13);
+  ring.draw([0, 0, 13, 13], [20, 24, 40], (x, y) => abs(hypot(x - 6.5, y - 6.5) - 5) < 1.5);
+  ring.draw([0, 0, 13, 13], [255, 150, 60], (x, y) => abs(hypot(x - 6.5, y - 6.5) - 5) < 0.75);
+  ring.save("map_ring");
 }
 paint("shade", 8, 8, () => [10, 16, 24]);
 
@@ -759,7 +767,7 @@ direct("runway_digits", 3);
 direct("concrete", 6);
 direct("trees", 4);
 direct("office", 5);
-for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo"]) direct(name);
+for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring"]) direct(name);
 lines.push("");
 const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);

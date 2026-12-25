@@ -57,7 +57,7 @@ THING_SCALE   = 12
 THING_SIZE    = 24
 
 MOST_PACKS = 80
-MOST_CLOSE = 6
+MOST_CLOSE = 24
         .var land_packs, (MOST_PACKS + 1) * 4 ; those with fine land. The first one that has a place wins
         .var world_pack, 4            ; what is everywhere else
         .var close_packs, (MOST_CLOSE + 1) * 4 ; those that one may see from here, and then a 0
@@ -79,8 +79,25 @@ load_packs:
 ; Which packs have land that can be seen from here? The answer is the same until the plane is in another
 ; tile. Changes everything.
 find_packs:
+        mov  r0, #CLOSE_COLUMNS
+        stw  [close_columns], r0
+        mov  r0, #CLOSE_ROWS
+        stw  [close_rows], r0
         ldw  r8, [lon + 2]
         ldw  r9, [lat + 2]
+        jmp  look_for_packs
+; The same for the map, which can show a part of the Earth of any size.
+find_map_packs:
+        ldw  r1, [map_zoom]
+        mov  r0, #7
+        shl  r0, r1
+        stw  [close_columns], r0
+        stw  [close_rows], r0
+        movp p0, #$7FFF7FFF
+        stp  [close_cell], p0
+        ldw  r8, [map_lon + 2]
+        ldw  r9, [map_lat + 2]
+look_for_packs:
         sar  r8, #5
         sar  r9, #5
         ldp  p0, [close_cell]
@@ -98,19 +115,23 @@ find_packs:
         sub  r0, r8
         shl  r0, #5                   ; around the world
         sar  r0, #5
-        cmp  r0, #CLOSE_COLUMNS
+        ldw  r2, [close_columns]
+        cmp  r0, r2
         jgts @next
         ldw  r1, [p5 + LAND_ACROSS]
         add  r0, r1
-        cmp  r0, #-CLOSE_COLUMNS
+        neg  r2
+        cmp  r0, r2
         jlts @next
         ldw  r0, [p5 + LAND_ROW]
         sub  r0, r9
-        cmp  r0, #CLOSE_ROWS
+        ldw  r2, [close_rows]
+        cmp  r0, r2
         jgts @next
         ldw  r1, [p5 + LAND_DOWN]
         add  r0, r1
-        cmp  r0, #-CLOSE_ROWS
+        neg  r2
+        cmp  r0, r2
         jlts @next
         stp  [p7], p5
         addp p7, #4
@@ -121,6 +142,8 @@ find_packs:
 @done:  ret
 CLOSE_COLUMNS = 22
 CLOSE_ROWS    = 11
+        .var close_columns, 2
+        .var close_rows, 2
 
 ; The tile of a pack that a cell is in.
 ; In: p6 = the pack, r8 and r9 = the column and the row of the cell.

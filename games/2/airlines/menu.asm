@@ -107,6 +107,13 @@ menu:   call fly_itself
         or   r4, r2
         test r4, #PAD_START | PAD_A
         jne  @fly
+        test r4, #PAD_X
+        jeq  @items
+        effect sound_click
+        mov  r0, #0
+        stw  [logo_shown], r0
+        jmp  open_map
+@items:
         ldw  r0, [item]
         test r4, #PAD_DOWN
         jeq  @above
@@ -276,17 +283,9 @@ show_menu:
         movp p0, p6
         addp p0, #AIRPORT_NAME
         movp p1, #TEXT + (MENU_ROW * 64 + VALUE_AT + 5) * 4
-        mov  r7, #WHITE_TEXT
         mov  r4, #23
-@name:  ldb  r6, [p0]
-        test r6, r6
-        jeq  @named
-        stp  [p1], p3
-        addp p0, #1
-        addp p1, #4
-        sub  r4, #1
-        jne  @name
-@named: movp p0, p7
+        call print_name
+        movp p0, p7
         addp p0, #STRIP_NAMES
         ldw  r4, [strip_chosen]
         test r4, #1
@@ -297,7 +296,6 @@ show_menu:
         call print
         call show_choices
         print_at fly_text, 3, MENU_ROW + 11, GOLD_TEXT
-        print_at levers_text, 12, MENU_ROW + 11, WHITE_TEXT
         print_at credit_text, 3, MENU_ROW + 16, GREEN_TEXT
         ; The logbook, once there is something in it.
         ldw  r0, [landings]
@@ -336,8 +334,7 @@ alone_text:   .byte "OFF: ALL BY HAND", 0
 help_text:    .byte "ON: IT HOLDS ITSELF", 0
 pull_text:    .byte "PULL BACK TO CLIMB", 0
 push_text:    .byte "PUSH UP TO CLIMB", 0
-fly_text:     .byte "A: FLY", 0
-levers_text:  .byte "B + STICK: FLAPS AND TRIM", 0
+fly_text:     .byte "A: FLY   X: MAP", 0
 credit_text:  .byte "LAND: ESA WORLDCOVER, CC BY 4.0", 0 ; its license asks for this
 logbook_text: .byte "LANDINGS          BEST      FT/MIN", 0
 

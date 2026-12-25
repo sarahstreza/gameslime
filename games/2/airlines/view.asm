@@ -26,6 +26,9 @@ BALL_AT   = NOSE_AT + count(fixed_plane) * 2
 KNOB_AT   = BALL_AT + count(slip_ball) * 2
 SHADE_AT  = KNOB_AT + count(knob) * 2
 LOGO_AT   = SHADE_AT + count(shade) * 2
+CROSS_AT  = LOGO_AT + count(logo) * 2
+RING_AT   = CROSS_AT + count(map_cross) * 2
+; map.asm has 256 KB from $1A0000 on.
 TILES     = VIDEO + $1F0000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
 
@@ -88,6 +91,8 @@ load_art:
         copy_asset knob, KNOB_AT
         copy_asset shade, SHADE_AT
         copy_asset logo, LOGO_AT
+        copy_asset map_cross, CROSS_AT
+        copy_asset map_ring, RING_AT
         jmp  load_letters
 
 set_layers:
@@ -784,7 +789,13 @@ FRONT_STRIP  = 2
 
 ; Start the list that is ready.
 start_picture:
-        movp p0, #list
+        ldw  r0, [FRAME]
+        stw  [picture_time], r0
+        ldw  r0, [map_open]
+        test r0, r0
+        jeq  @scene
+        ret
+@scene: movp p0, #list
         stp  [SCENE], p0
         ldw  r2, [SCENE_TIME]
         ldw  r0, [longest_list]
@@ -795,8 +806,6 @@ start_picture:
         copy_bytes show, show_later, SHOW_SIZE
         mov  r0, #1
         stw  [show_waits], r0
-        ldw  r0, [FRAME]
-        stw  [picture_time], r0
         ldw  r0, [pictures]
         add  r0, #1
         stw  [pictures], r0
