@@ -7,6 +7,7 @@
 
 #![allow(clippy::float_arithmetic)]
 
+use crate::painting::Share;
 use crate::video::{ADD, BLEND, MIX, PALETTE_SIZE, look_up_color};
 use alloc::vec::Vec;
 
@@ -69,6 +70,43 @@ pub struct Fog {
     /// 1 ÷ the distance over which it gets complete.
     pub rate: f64,
     pub color: u16,
+}
+
+// How both are sent to another thread. The bits of the numbers stay the same.
+
+impl Point {
+    pub fn to_bytes(self) -> [u8; 56] {
+        let Point { x, y, near, u, v, light: [r, g, b] } = self;
+        let mut bytes = [0; 56];
+        bytes[..4].copy_from_slice(&x.to_le_bytes());
+        bytes[4..8].copy_from_slice(&y.to_le_bytes());
+        for (to, value) in bytes[8..].as_chunks_mut().0.iter_mut().zip([near, u, v, r, g, b]) {
+            *to = value.to_le_bytes();
+        }
+        bytes
+    }
+
+    pub fn from_bytes(bytes: &[u8; 56]) -> Point {
+        let whole = |at| i32::from_le_bytes(bytes.as_chunks().0[at]);
+        let number = |at: usize| f64::from_le_bytes(bytes.as_chunks().0[at + 1]);
+        let light = [number(3), number(4), number(5)];
+        Point { x: whole(0), y: whole(1), near: number(0), u: number(1), v: number(2), light }
+    }
+}
+
+impl Fog {
+    pub fn to_bytes(self) -> [u8; 24] {
+        let mut bytes = [0; 24];
+        bytes[..8].copy_from_slice(&self.start.to_le_bytes());
+        bytes[8..16].copy_from_slice(&self.rate.to_le_bytes());
+        bytes[16..18].copy_from_slice(&self.color.to_le_bytes());
+        bytes
+    }
+
+    pub fn from_bytes(bytes: &[u8; 24]) -> Fog {
+        let number = |at: usize| f64::from_le_bytes(bytes.as_chunks().0[at]);
+        Fog { start: number(0), rate: number(1), color: u16::from_le_bytes([bytes[16], bytes[17]]) }
+    }
 }
 
 /// What a triangle looks like.
@@ -414,37 +452,51 @@ fn fixed(value: f64, size: i32) -> i32 {
     (value * f64::from(size) * 65_536.0) as i32
 }
 
-impl Canvas {
-    /// Draw a triangle whose corners go clockwise. Returns how many pixels it covers.
-    pub fn triangle(&mut self, points: [&Point; 3], paint: &Paint, fog: Option<Fog>) -> u64 {
-        let mut order = points;
-        order.sort_by_key(|p| p.y);
-        let [top, middle, bottom] = order;
-        let (first, turn) = (first_line(top.y).max(0), first_line(middle.y));
-        let last = first_line(bottom.y).min(self.height as i32);
-        if first >= last {
-            return 0;
+/// Go through the rows of a triangle, from the top: the row, and the first pixel in it and the one after the
+/// last. Rows without pixels are left out. `size` is the width and height of the picture.
+#[inline(always)]
+fn each_row(points: [&Point; 3], [width, height]: [usize; 2], mut row: impl FnMut(i32, i32, i32)) {
+    let mut order = points;
+    order.sort_by_key(|p| p.y);
+    let [top, middle, bottom] = order;
+    let (first, turn) = (first_line(top.y).max(0), first_line(middle.y));
+    let last = first_line(bottom.y).min(height as i32);
+    if first >= last {
+        return;
+    }
+    // One side goes from top to bottom, and the other turns at the middle corner.
+    let turns_right = area([top, middle, bottom]) > 0;
+    let mut long = Side::new(top, bottom, first);
+    let mut short = if turn > first { Side::new(top, middle, first) } else { Side::new(middle, bottom, first) };
+    for y in first..last {
+        if y == turn {
+            short = Side::new(middle, bottom, y);
         }
-        // One side goes from top to bottom, and the other turns at the middle corner.
-        let turns_right = area([top, middle, bottom]) > 0;
-        let mut long = Side::new(top, bottom, first);
-        let mut short = if turn > first { Side::new(top, middle, first) } else { Side::new(middle, bottom, first) };
-        let surface = Surface::new(points, fog);
+        let (long, short) = (long.next(), short.next());
+        let (left, right) = if turns_right { (long, short) } else { (short, long) };
+        let (left, right) = (left.max(0) as i32, right.min(width as i64) as i32);
+        if left < right {
+            row(y, left, right);
+        }
+    }
+}
 
-        let mut covered = 0;
-        for y in first..last {
-            if y == turn {
-                short = Side::new(middle, bottom, y);
-            }
-            let (long, short) = (long.next(), short.next());
-            let (left, right) = if turns_right { (long, short) } else { (short, long) };
-            let (left, right) = (left.max(0) as i32, right.min(self.width as i64) as i32);
-            if left < right {
-                covered += (right - left) as u64;
+/// How many pixels a triangle covers in a picture of some size. Its corners go clockwise.
+pub fn covered(points: [&Point; 3], size: [usize; 2]) -> u64 {
+    let mut pixels = 0;
+    each_row(points, size, |_, left, right| pixels += (right - left) as u64);
+    pixels
+}
+
+impl Canvas {
+    /// Draw the rows of a triangle that are in a share. Its corners go clockwise.
+    pub fn triangle(&mut self, points: [&Point; 3], paint: &Paint, fog: Option<Fog>, share: Share) {
+        let surface = Surface::new(points, fog);
+        each_row(points, [self.width, self.height], |y, left, right| {
+            if share.has(y as usize) {
                 self.line(y, left, right, &surface, paint);
             }
-        }
-        covered
+        });
     }
 
     fn line(&mut self, y: i32, left: i32, right: i32, surface: &Surface, paint: &Paint) {

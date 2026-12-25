@@ -7,7 +7,7 @@
 use slime_core::video::SCREEN;
 use slime_core2::input::{PORTS, Pad};
 use slime_core2::station::HandOver;
-use slime_core2::{Cart, Device, Machine, Model, Station, Two, cart};
+use slime_core2::{Cart, Device, Machine, Model, Progress, Station, Two, cart};
 
 /// The ROM, from `games/station/bios`.
 static BIOS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bios.slime"));
@@ -32,6 +32,12 @@ pub struct Computer {
     pads: [Option<Pad>; PORTS],
     /// Save RAM of an older cartridge, while no console has it.
     save: Vec<u8>,
+    /// How many painters draw the 3D.
+    painters: usize,
+    /// How many machines they have had to do with.
+    machines: u16,
+    /// The cycle at which the frame ends that has begun.
+    end: Option<u64>,
 }
 
 /// An older console, and its picture at the size of the computer's screen.
@@ -101,7 +107,7 @@ impl Inside {
 
 impl Computer {
     pub fn new(machine: Machine<Station>) -> Computer {
-        Computer { machine, inside: None, pads: [None; PORTS], save: Vec::new() }
+        Computer { machine, inside: None, pads: [None; PORTS], save: Vec::new(), painters: 0, machines: 0, end: None }
     }
 
     pub fn insert_disk(&mut self, data: Vec<u8>) {
@@ -127,20 +133,65 @@ impl Computer {
             self.save = inside.console.save().to_vec();
         }
         self.machine.restart();
+        self.end = None;
+        self.share_scenes(self.painters);
+    }
+
+    /// Let so many painters draw the 3D of what runs.
+    pub fn share_scenes(&mut self, painters: usize) {
+        self.painters = painters;
+        self.machines = self.machines.wrapping_add(1);
+        match &mut self.inside {
+            None => self.machine.share_scenes(painters, self.machines),
+            Some(Inside { console: Older::Two(m), .. }) => m.share_scenes(painters, self.machines),
+            Some(Inside { console: Older::One(_), .. }) => (),
+        }
+    }
+
+    pub fn add_rows(&mut self, rows: &[u8]) {
+        match &mut self.inside {
+            None => self.machine.add_rows(rows),
+            Some(Inside { console: Older::Two(m), .. }) => m.add_rows(rows),
+            Some(Inside { console: Older::One(_), .. }) => (),
+        }
     }
 
     /// Run one frame of what runs. If it stops, the error is its report.
+    ///
+    /// # Panics
+    /// If there are painters.
     pub fn run_frame(&mut self) -> Result<(), String> {
-        if let Some(inside) = &mut self.inside {
-            let result = on!(&mut inside.console, m => m.run_frames(1).map_err(|report| report.to_string()));
-            inside.show();
-            return result;
+        assert_eq!(self.painters, 0, "painters need `run_shared_frame`");
+        self.run_shared_frame().map(|_| ())
+    }
+
+    /// The same, or go on with one that has to wait for painters.
+    pub fn run_shared_frame(&mut self) -> Result<Progress, String> {
+        fn run<M: Model>(machine: &mut Machine<M>, end: &mut Option<u64>) -> Result<Progress, String> {
+            let until = *end.get_or_insert_with(|| machine.end_of(1));
+            let progress = machine.run_shared(until).map_err(|report| report.to_string())?;
+            if progress == Progress::Done {
+                *end = None;
+            }
+            Ok(progress)
         }
-        self.machine.run_frames(1).map_err(|report| report.to_string())?;
-        if let Some(wish) = self.machine.take_hand_over() {
+        if let Some(inside) = &mut self.inside {
+            let progress = match &mut inside.console {
+                Older::One(m) => m.run_frames(1).map(|()| Progress::Done).map_err(|report| report.to_string()),
+                Older::Two(m) => run(m, &mut self.end),
+            };
+            if matches!(progress, Ok(Progress::Done) | Err(_)) {
+                inside.show();
+            }
+            return progress;
+        }
+        let progress = run(&mut self.machine, &mut self.end)?;
+        if progress == Progress::Done
+            && let Some(wish) = self.machine.take_hand_over()
+        {
             self.hand_over(wish);
         }
-        Ok(())
+        Ok(progress)
     }
 
     /// Become the console that a cartridge is for. If it is not valid, the BIOS goes on and says so.
@@ -156,6 +207,7 @@ impl Computer {
         for (port, pad) in self.pads.into_iter().enumerate() {
             self.set_pad(port, pad);
         }
+        self.share_scenes(self.painters);
     }
 
     /// From now on, only enlarge the picture of the console that runs. Returns whether that is new.

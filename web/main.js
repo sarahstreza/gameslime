@@ -1,10 +1,11 @@
 import { cartridgeTitle, checkCartridge, showCartridges } from "./cartridges.js";
-import { Console, Effort, FrameClock } from "./console.js";
+import { Console, Effort, FrameClock, MOST_FRAMES } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
 import { Disk, checkDisk, diskFile } from "./disk.js";
 import { Commands, Gamepads } from "./gamepads.js";
 import { Keyboard } from "./keyboard.js";
 import { Pad } from "./pad.js";
+import { Painters, paintersFor } from "./painters.js";
 import { gameId, readSave, writeSave } from "./saves.js";
 import { readSetting, writeSetting } from "./settings.js";
 import { Speaker } from "./speaker.js";
@@ -178,9 +179,9 @@ const followInput = (game, signal) => {
 
 /**
  * Play a loaded game until it stops or `signal` aborts. `keep` gets its save RAM when that changes.
- * `disk` is the computer's, if it is one.
+ * `disk` is the computer's, if it is one, and `painters` draw its 3D, if there are any.
  */
-const play = (game, keep, disk, speaker, signal) => {
+const play = (game, keep, disk, painters, speaker, signal) => {
   let input, pad, keyboard, effort;
   /** What it listens to changes when the computer turns into an older console. */
   const listen = () => {
@@ -192,30 +193,67 @@ const play = (game, keep, disk, speaker, signal) => {
   listen();
   signal.addEventListener("abort", () => input.abort(), { once: true });
   const clock = new FrameClock();
-  const update = (now) => {
-    if (signal.aborted) return;
-    let error;
-    try {
-      for (let due = clock.tick(now); due > 0; due--) {
+  /** Frames that should have been done by now. When the first of them began, if it has, and its work so far. */
+  let due = 0;
+  let began;
+  let work = 0;
+  let stopped = false;
+  const runFrames = () => {
+    let done = 0;
+    for (; due > 0; due--, done++) {
+      if (began === undefined) {
+        began = performance.now();
+        work = 0;
         game.setPad(pad.state);
         for (const event of keyboard?.take() ?? []) game.addKey(event);
-        const before = performance.now();
-        game.runFrame();
-        if (effort.add(performance.now() - before) && game.drawEnlarged()) {
-          notice("This device is too slow to draw this game for the larger screen, so its picture is only enlarged.");
-        }
-        speaker?.play(game.samples);
-        if (game.keyboard !== (keyboard !== undefined)) listen();
       }
-    } catch (stopped) {
-      error = stopped;
+      // The painters go on with this when they are ready.
+      const before = performance.now();
+      const isDone = game.runFrame();
+      const now = performance.now();
+      work += now - before;
+      if (!isDone) break;
+      if (effort.add(work, now - began) && game.drawEnlarged()) {
+        notice("This device is too slow to draw this game for the larger screen, so its picture is only enlarged.");
+      }
+      began = undefined;
+      speaker?.play(game.samples);
+      if (game.keyboard !== (keyboard !== undefined)) listen();
     }
+    return done;
+  };
+  const stop = (error) => {
+    stopped = true;
+    show("error", error.message);
+  };
+  const goOn = () => {
+    let error;
+    let done = 0;
+    try {
+      done = runFrames();
+    } catch (reason) {
+      error = reason;
+    }
+    if (!done && !error) return;
     keep();
     disk?.write(game.takeDiskChanges(), notice);
     draw(game);
     show("log", game.log);
-    if (error) show("error", error.message);
-    else requestAnimationFrame(update);
+    if (error) stop(error);
+  };
+  if (painters) {
+    painters.onrows = (rows) => {
+      if (signal.aborted || stopped) return;
+      game.addRows(rows);
+      goOn();
+    };
+    painters.onerror = stop;
+  }
+  const update = (now) => {
+    if (signal.aborted || stopped) return;
+    due = Math.min(due + clock.tick(now), MOST_FRAMES);
+    goOn();
+    requestAnimationFrame(update);
   };
   requestAnimationFrame(update);
 };
@@ -251,9 +289,15 @@ const open = async ({ cartridge: file, computer }, inserted, restart, signal) =>
     const own = async () => file && new Uint8Array(await load(file));
     const [wasm, cartridge] = await Promise.all([load("slime.wasm"), inserted === undefined ? own() : inserted]);
     const id = cartridge && gameId(cartridge);
-    let game, disk, keep;
+    let game, disk, keep, painters;
     if (computer) {
       game = await Console.computer(wasm, cartridge);
+      painters = await Painters.start(wasm, paintersFor(navigator.hardwareConcurrency));
+      if (painters) {
+        if (signal.aborted) return painters.close();
+        signal.addEventListener("abort", () => painters.close(), { once: true });
+        game.share(painters);
+      }
       disk = await setUpComputer(game, cartridge, restart, signal);
       keep = () => {
         keepSave(COMPUTER, game.takeSave());
@@ -275,7 +319,7 @@ const open = async ({ cartridge: file, computer }, inserted, restart, signal) =>
       button.hidden = true;
     }
     const sound = await speaker;
-    if (!signal.aborted) play(game, keep, disk, sound, signal);
+    if (!signal.aborted) play(game, keep, disk, painters, sound, signal);
   } catch (error) {
     if (!signal.aborted) show("error", error.message);
   }

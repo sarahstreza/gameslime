@@ -53,6 +53,8 @@ impl Machine {
             handlers: _,
             devices: (),
             line_end: _,
+            until: _,
+            rest: _,
             sharp: _, // only for showing
             cpu,
             ram,
@@ -131,6 +133,7 @@ impl Machine {
         self.video_unit.finished.copy_from_slice(finished);
         self.video.copy_from_slice(video);
         self.halt = 0;
+        self.rest = None;
         self.stopped = None;
         if let Some(sharp) = &mut self.sharp {
             // 3D pictures have the console's pixels until the game draws them again.

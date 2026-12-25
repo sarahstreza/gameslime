@@ -11,6 +11,7 @@ pub use slime_core2::StateError;
 pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
 pub use slime_core2::keyboard::{Action, KEYS, KeyEvent, MODIFIERS};
 use slime_core2::{Device, Machine, Model, Station, Two};
+pub use slime_core2::{Painter, Progress, Share};
 
 /// Frames per second, of every console.
 pub const FRAME_RATE: u32 = 60;
@@ -176,6 +177,30 @@ impl Console {
             Console::One(m) => m.run_frames(1).map_err(|report| report.to_string()),
             Console::Two(m) => m.run_frames(1).map_err(|report| report.to_string()),
             Console::Station(computer) => computer.run_frame(),
+        }
+    }
+
+    /// Let so many [`Painter`]s draw the computer's 3D, or none. Call it before the first frame. The older
+    /// consoles have so few pixels that they need none, except in a computer.
+    pub fn share_scenes(&mut self, painters: usize) {
+        if let Console::Station(computer) = self {
+            computer.share_scenes(painters);
+        }
+    }
+
+    /// Run one frame together with the painters, or go on with it. It has ended with [`Progress::Done`].
+    /// Until then, do what it says and call this again.
+    pub fn run_shared_frame(&mut self) -> Result<Progress, String> {
+        match self {
+            Console::Station(computer) => computer.run_shared_frame(),
+            _ => self.run_frame().map(|()| Progress::Done),
+        }
+    }
+
+    /// Give the computer what a painter has drawn.
+    pub fn add_rows(&mut self, rows: &[u8]) {
+        if let Console::Station(computer) = self {
+            computer.add_rows(rows);
         }
     }
 

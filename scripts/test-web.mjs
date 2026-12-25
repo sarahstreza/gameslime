@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { inflateSync } from "node:zlib";
 
 const site = new URL("../target/site/", import.meta.url);
@@ -18,6 +19,7 @@ const { Console, Effort, FrameClock } = await module("console.js");
 const { DISK_SIZE, PIECE, checkDisk, diskFile, piecesOf } = await module("disk.js");
 const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
+const { Painters, paintersFor } = await module("painters.js");
 const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
 const { Commands, Gamepads } = await module("gamepads.js");
@@ -558,6 +560,46 @@ test("a cartridge in the computer keeps its own save, which its own console can 
   assert.equal(game.log, "3");
 });
 
+/** The browser's `Worker` as far as painters.js needs it, on this thread. Messages arrive a little later. */
+class WorkerHere {
+  constructor(address) {
+    const inside = { WebAssembly, Uint8Array, postMessage: (data) => setImmediate(() => this.onmessage({ data })) };
+    runInNewContext(readFileSync(address, "utf8"), inside);
+    this.postMessage = (data) => setImmediate(() => inside.onmessage({ data }));
+  }
+  terminate() {}
+}
+
+test("workers draw the computer's 3D as it does without them", async (t) => {
+  t.after(() => delete globalThis.Worker);
+  globalThis.Worker = WorkerHere;
+  const cartridge = file("2/chrome.slime");
+  const alone = await startComputer(0, cartridge);
+  const shared = await startComputer(0, cartridge);
+  const painters = await Painters.start(wasm, 3);
+  assert.equal(painters.count, 3);
+  let messages = 0;
+  painters.onrows = (rows) => (messages++, shared.addRows(rows));
+  shared.share(painters);
+  let waited = 0;
+  for (let frame = 0; frame < 320; frame++) {
+    alone.runFrame();
+    while (!shared.runFrame()) {
+      waited++;
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    if (frame < 200) continue;
+    assert.ok(Buffer.from(alone.picture).equals(Buffer.from(shared.picture)), `frame ${frame}`);
+    assert.deepEqual(alone.samples, shared.samples);
+  }
+  assert.ok(messages > 100 && waited > 0);
+
+  delete globalThis.Worker;
+  t.mock.method(console, "warn", () => {});
+  assert.equal(await Painters.start(wasm, 2), undefined, "a browser without workers still plays");
+  assert.deepEqual([undefined, 1, 2, 4, 16].map((threads) => paintersFor(threads)), [2, 0, 2, 3, 4]);
+});
+
 test("a slow device only enlarges the picture", async () => {
   const [finer, enlarged] = await Promise.all([0, 1].map(() => startComputer(300, file("2/chrome.slime"))));
   assert.equal(enlarged.drawEnlarged(), true);
@@ -572,6 +614,12 @@ test("a slow device only enlarges the picture", async () => {
   };
   assert.equal(frames(Array(600).fill(12)), -1);
   assert.equal(frames([...Array(100).fill(5), 2000, 3000, ...Array(100).fill(5)]), -1, "a pause is not a slow device");
+  const waits = (work, total) => {
+    const effort = new Effort();
+    return Array(600).fill(0).some(() => effort.add(work, total));
+  };
+  assert.equal(waits(5, 15), false, "the page can use the time in which it waits for workers");
+  assert.equal(waits(5, 17), true);
   const slow = frames(Array(600).fill(20));
   assert.ok(slow > 60 && slow < 120, slow);
 });

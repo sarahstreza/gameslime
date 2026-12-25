@@ -5,9 +5,9 @@ use slime_core2::cart::FEATURES;
 use slime_core2::float::{self, Math};
 use slime_core2::input::{PORTS, Pad};
 use slime_core2::isa::{self, Half, Op, Tail};
-use slime_core2::machine::Sleep;
+use slime_core2::machine::{Progress, Sleep};
 use slime_core2::memory::{PALETTES, RAM, RAM_END, SAVE, TABLES, VIDEO};
-use slime_core2::{Cart, Machine};
+use slime_core2::{Cart, Machine, Painter, Share};
 
 const START: u32 = 0x80;
 const VBLANK: u32 = 0x1000;
@@ -501,6 +501,44 @@ pub fn sharp() -> u64 {
     let mut hash = Hash::new();
     let same = draw_scenes(true, |m| hash.state(m.sharp_picture().expect("it is on")));
     assert_eq!(same, scenes(), "a program must not notice");
+    hash.0
+}
+
+/// The same again, drawn once more by three painters.
+pub fn painters() -> u64 {
+    let mut hash = Hash::new();
+    let mut painters = [0, 1, 2].map(|index| Painter::new(Share { index, count: 3 }));
+    let mut number = 0;
+    draw_scenes(true, |m| {
+        let mut one = m.clone();
+        one.run_frames(3).expect("nothing here can stop it");
+        // stp [SCENE], p0 and then a jump to the loop with `vsync`
+        let code = [0x35, 0, 0x18, 0, 0xFF, 0, 0xC0, 0, START as u8, 0, 0, 0];
+        for (address, byte) in (RAM + 0xF000..).zip(code) {
+            one.poke(address, byte);
+        }
+        (one.cpu.r[0], one.cpu.r[1]) = (RAM as u16, (RAM >> 16) as u16);
+        (one.cpu.pc, one.cpu.sleep) = (RAM + 0xF000, Sleep::Awake);
+        let mut other = one.clone();
+        one.run_frames(9).expect("nothing here can stop it");
+
+        number += 1;
+        other.share_scenes(3, number);
+        let (end, mut messages) = (other.end_of(9), 0);
+        loop {
+            match other.run_shared(end).expect("nothing here can stop it") {
+                Progress::Done => break,
+                Progress::Draw(message) => {
+                    painters.iter_mut().for_each(|painter| other.add_rows(&painter.paint(&message)));
+                    messages += 1;
+                }
+                Progress::Wait => unreachable!("they were quick"),
+            }
+        }
+        assert_eq!(messages, 1);
+        assert!(one.video_mut() == other.video_mut() && one.sharp_picture() == other.sharp_picture());
+        hash.state(other.sharp_picture().expect("it is on"));
+    });
     hash.0
 }
 

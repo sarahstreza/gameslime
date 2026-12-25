@@ -1,17 +1,19 @@
 //! The 3D unit: reads a list of commands, and draws the pictures that it describes.
 //!
-//! All the work is done at the moment that the list starts, from memory as it is then. The pictures
-//! appear in video RAM at the first vertical blank after the time that the unit would have needed.
+//! The list is read at the moment that it starts, from memory as it is then, and that already says how
+//! long the unit needs. The pictures appear in video RAM at the first vertical blank after that time.
+//! [`crate::painting`] draws them, here or on other threads.
 
 use crate::float;
 use crate::geometry::{self, Camera, Corner, Light, MOST_CORNERS, Matrix, Mover, RawCorner, Shade, Vector};
 use crate::machine::Machine;
-use crate::memory::{PALETTES, SPRITES};
 use crate::model::{Model, Two};
-use crate::raster::{self, Canvas, Fog, Paint, Point, Texture, area};
-use crate::sharp::{SCALE, Sharp};
+use crate::painting::{self, CLAMP, Drawing, Look, Painting, SMOOTH, Sharing, Stored, Triangle, Work};
+use crate::raster::{self, Canvas, Point, area, covered};
+use crate::sharp::SCALE;
 use crate::stop::Stop;
-use crate::video::{BLEND, DIRECT, INDEXED, KIND, PALETTE_SIZE};
+use crate::video::{BLEND, DIRECT, KIND};
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::ops::{Range, RangeInclusive};
 use slime_state::{Reader, StateError, Writer, check};
@@ -48,8 +50,6 @@ const DITHER: u16 = 1;
 const KEEP: u16 = 2;
 
 // Bits of a material's `MODE` that layers do not have.
-const SMOOTH: u16 = 0x100;
-const CLAMP: u16 = 0x200;
 const FLAT: u16 = 0x400;
 const SHINY: u16 = 0x800;
 const BOTH_SIDES: u16 = 0x1000;
@@ -121,43 +121,6 @@ pub enum SceneError {
     TooLong,
 }
 
-/// A finished picture that waits for its time, or what was in its place.
-#[derive(Clone, Debug)]
-struct Stored {
-    /// Its place in video RAM.
-    start: usize,
-    /// Bytes from one row to the next.
-    stride: usize,
-    width: usize,
-    colors: Vec<u16>,
-}
-
-/// Where a picture is drawn: at its own size, and again with more pixels if somebody wants that. What a
-/// game can notice only depends on the first.
-struct Easel<'a> {
-    canvas: &'a mut Canvas,
-    sharp: Option<&'a mut Sharp>,
-}
-
-impl Stored {
-    /// Its place in words, as [`Sharp`] wants it: its start, stride, width and height.
-    fn place(&self, height: usize) -> [usize; 4] {
-        [self.start / 2, self.stride / 2, self.width, height]
-    }
-
-    /// Swap with what is in video RAM.
-    fn swap(&mut self, video: &mut [u8]) {
-        for (row, colors) in self.colors.chunks_exact_mut(self.width).enumerate() {
-            let target = &mut video[self.start + row * self.stride..][..self.width * 2];
-            for (target, color) in target.as_chunks_mut().0.iter_mut().zip(colors) {
-                let old = u16::from_le_bytes(*target);
-                *target = color.to_le_bytes();
-                *color = old;
-            }
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Scene {
     /// The pictures that appear when the list is finished.
@@ -168,6 +131,12 @@ pub(crate) struct Scene {
     pub time: u16,
     /// Kept between lists, to use its memory again.
     canvas: Canvas,
+    /// What the list draws, from when it starts until it is drawn or painters know of it.
+    work: Option<Work>,
+    /// Painters on other threads, if there are any.
+    sharing: Option<Box<Sharing>>,
+    /// What they are drawing.
+    shared: Work,
 }
 
 impl Scene {
@@ -175,9 +144,23 @@ impl Scene {
         self.ready.is_some()
     }
 
+    /// Whether there is something to draw that nobody has drawn or been told of.
+    #[inline]
+    pub fn has_work(&self) -> bool {
+        self.work.is_some()
+    }
+
+    /// Whether the pictures have to appear at a cycle, and are not finished.
+    pub fn is_late(&self, cycle: u64) -> bool {
+        let is_waiting = || self.sharing.as_ref().is_some_and(|sharing| sharing.is_waiting());
+        self.ready.is_some_and(|ready| ready <= cycle) && (self.has_work() || is_waiting())
+    }
+
     /// Write into a save state when the list is finished.
     pub fn write(&self, to: &mut Writer) {
-        let Scene { pictures: _, ready, time, canvas: _ } = self;
+        let Scene { pictures: _, ready, time, canvas: _, work, sharing, shared: _ } = self;
+        let is_drawn = work.is_none() && sharing.as_ref().is_none_or(|sharing| !sharing.is_waiting());
+        assert!(is_drawn, "painters are still busy with a picture");
         to.value(&ready.is_some());
         to.value(&ready.unwrap_or(0));
         to.value(time);
@@ -311,34 +294,8 @@ impl Record<'_> {
 const POSITION: [&str; 3] = ["X", "Y", "Z"];
 
 struct Material {
-    mode: u16,
-    alpha: u16,
     shade: Shade,
-    /// The place of its texture in video RAM, and its size in bytes.
-    pixels: Range<usize>,
-    palette: u16,
-    width: u16,
-    height: u16,
-    levels: u16,
-}
-
-impl Material {
-    /// How to draw it, from what is in video RAM now.
-    fn paint<'a, M: Model>(&self, machine: &'a Machine<M>) -> Paint<'a> {
-        let kind = self.mode & KIND;
-        let palettes = machine.tables[(PALETTES - SPRITES) as usize..].as_chunks::<PALETTE_SIZE>().0;
-        let palette = (&palettes[usize::from(self.palette >> 8)], self.palette as u8);
-        let texture = (kind != 0).then(|| Texture {
-            bytes: &machine.video[self.pixels.clone()],
-            width: self.width,
-            height: self.height,
-            levels: self.levels,
-            palette: (kind == INDEXED).then_some(palette),
-            smooth: self.mode & SMOOTH != 0,
-            clamp: self.mode & CLAMP != 0,
-        });
-        Paint { texture, blend: self.mode & BLEND, alpha: self.alpha }
-    }
+    look: Look,
 }
 
 /// What the commands so far have set.
@@ -347,12 +304,16 @@ struct State {
     camera: Option<Camera>,
     /// `None` if there is no lighting.
     lights: Option<Vec<Light>>,
-    fog: Option<Fog>,
-    materials: Vec<Material>,
+    /// Which of the fogs in `work`, from 1, or 0 for none.
+    fog: u16,
+    materials: Vec<Shade>,
     /// Cycles so far, and the most there can be.
     cycles: u64,
     limit: u64,
     corners: Vec<Corner>,
+    /// What the list draws, and the number of the first of `materials` in its looks.
+    work: Work,
+    first_look: usize,
 }
 
 /// Bytes at an even address, wholly in ROM or work RAM.
@@ -378,16 +339,18 @@ fn find_pixels<M: Model>(
 fn read_material<M: Model>(machine: &Machine<M>, record: Record) -> Result<Material> {
     let mode = record.check_word("MODE", 0, |mode| mode & !ALL_MODES == 0 && mode & KIND != 1)?;
     let is_on = |bit| mode & bit != 0;
-    let mut material = Material {
-        mode,
-        alpha: record.check_word("ALPHA", 14, |alpha| alpha <= 256)?,
-        shade: Shade {
-            color: geometry::channels(record.word(16)),
-            glow: record.check_word("GLOW", 18, |glow| glow <= 256)?,
-            flat: is_on(FLAT),
-            shiny: is_on(SHINY),
-            both_sides: is_on(BOTH_SIDES),
-        },
+    let alpha = record.check_word("ALPHA", 14, |alpha| alpha <= 256)?;
+    let shade = Shade {
+        color: geometry::channels(record.word(16)),
+        glow: record.check_word("GLOW", 18, |glow| glow <= 256)?,
+        flat: is_on(FLAT),
+        shiny: is_on(SHINY),
+        both_sides: is_on(BOTH_SIDES),
+    };
+    let mut look = Look {
+        mode: mode & (KIND | SMOOTH | CLAMP),
+        blend: mode & BLEND,
+        alpha,
         pixels: 0..0,
         palette: record.word(2),
         width: record.word(8),
@@ -404,12 +367,12 @@ fn read_material<M: Model>(machine: &Machine<M>, record: Record) -> Result<Mater
         let direct = mode & KIND == DIRECT;
         let bytes = raster::texture_size(size[0], size[1], levels, direct);
         let start = find_pixels(machine, "texture", record.long(4), bytes, direct)?;
-        material.pixels = start..start + bytes as usize;
+        look.pixels = start..start + bytes as usize;
     } else {
         // There is nothing to reflect without a texture, and nothing to smooth.
         record.check("MODE", mode.into(), !is_on(SHINY | SMOOTH | CLAMP))?;
     }
-    Ok(material)
+    Ok(Material { shade, look })
 }
 
 impl State {
@@ -419,8 +382,8 @@ impl State {
         if self.cycles <= self.limit { Ok(()) } else { Err(SceneError::TooLong) }
     }
 
-    /// Start on a picture. Returns where it goes, with the colors that it has now.
-    fn picture<M: Model>(&mut self, machine: &Machine<M>, address: u32, easel: &mut Easel) -> Result<Stored> {
+    /// Start on a picture.
+    fn picture<M: Model>(&mut self, machine: &Machine<M>, address: u32) -> Result<()> {
         let record = read(machine, "picture", address, PICTURE_SIZE)?;
         let side = |size| (1..=LARGEST_PICTURE).contains(&size);
         let width = record.check_word("WIDTH", 4, side)?;
@@ -432,26 +395,14 @@ impl State {
         let start = find_pixels(machine, "picture", record.long(0), size, true)?;
         self.spend((u64::from(width) * u64::from(height)).div_ceil(CLEARED))?;
 
-        let (width, height, stride) = (usize::from(width), usize::from(height), usize::from(stride) * 2);
-        let mut stored = Stored { start, stride, width, colors: Vec::new() };
-        // The colors that the canvas had are not needed any more, but their memory is.
-        let mut colors = core::mem::take(&mut easel.canvas.colors);
-        colors.clear();
-        if mode & KEEP != 0 {
-            for row in 0..height {
-                let row = &machine.video[start + row * stride..][..width * 2];
-                colors.extend(row.as_chunks().0.iter().map(|color| u16::from_le_bytes(*color)));
-            }
-        } else {
-            colors.resize(width * height, record.word(12));
+        let size = [width.into(), height.into()];
+        let clear = (mode & KEEP == 0).then(|| record.word(12));
+        let mut painting = Painting::new(start, usize::from(stride) * 2, size, mode & DITHER != 0, clear);
+        if machine.sharp.is_some() {
+            painting.sharp = Some(Drawing { width: size[0] * SCALE, height: size[1] * SCALE, triangles: Vec::new() });
         }
-        stored.colors.reserve_exact(width * height);
-        easel.canvas.start(width, height, colors, mode & DITHER != 0);
-        if let Some(sharp) = &mut easel.sharp {
-            let clear = (mode & KEEP == 0).then(|| record.word(12));
-            sharp.start_picture(stored.place(height), mode & DITHER != 0, clear, &machine.video);
-        }
-        Ok(stored)
+        self.work.paintings.push(painting);
+        Ok(())
     }
 
     fn read_camera<M: Model>(&mut self, machine: &Machine<M>, address: u32) -> Result<()> {
@@ -496,15 +447,19 @@ impl State {
         let (start, end) = (record.number("START", 0)?, record.number("FULL", 4)?);
         record.check_word("last word", 10, |word| word == 0)?;
         let fog = geometry::fog(start, end, record.word(8));
-        self.fog = Some(fog.ok_or(SceneError::Number { what: "fog", field: "FULL", bits: end })?);
+        self.work.fogs.push(fog.ok_or(SceneError::Number { what: "fog", field: "FULL", bits: end })?);
+        self.fog = self.work.fogs.len() as u16;
         Ok(())
     }
 
     fn read_materials<M: Model>(&mut self, machine: &Machine<M>, count: u16, address: u32) -> Result<()> {
         let records = read(machine, "materials", address, usize::from(count) * MATERIAL_SIZE)?;
         self.materials.clear();
+        self.first_look = self.work.looks.len();
         for bytes in records.bytes.chunks_exact(MATERIAL_SIZE) {
-            self.materials.push(read_material(machine, Record { what: "material", bytes })?);
+            let Material { shade, look } = read_material(machine, Record { what: "material", bytes })?;
+            self.materials.push(shade);
+            self.work.looks.push(look);
         }
         Ok(())
     }
@@ -535,14 +490,7 @@ impl State {
     }
 
     /// Draw copies of a mesh.
-    fn draw_mesh<M: Model>(
-        &mut self,
-        machine: &Machine<M>,
-        count: u16,
-        address: u32,
-        places: u32,
-        easel: &mut Easel,
-    ) -> Result<()> {
+    fn draw_mesh<M: Model>(&mut self, machine: &Machine<M>, count: u16, address: u32, places: u32) -> Result<()> {
         let header = read(machine, "mesh", address, MESH_SIZE)?;
         let [corners, triangles] = header.words(0);
         let parts = header.check_word("PARTS", 4, |parts| (1..=MOST_PARTS).contains(&parts))?;
@@ -554,8 +502,8 @@ impl State {
         let (corners, triangles) = read(machine, "mesh", address, size)?.bytes[MESH_SIZE..].split_at(corner_bytes);
 
         let mut camera = self.camera.expect("checked before");
-        camera.sees([easel.canvas.width, easel.canvas.height]);
-        let paints: Vec<Paint> = self.materials.iter().map(|material| material.paint(machine)).collect();
+        let drawing = &self.work.paintings.last().expect("checked before").normal;
+        camera.sees([drawing.width, drawing.height]);
         for copy in 0..u32::from(count) {
             let at = u64::from(places) + u64::from(copy) * u64::from(parts) * PLACE_SIZE as u64;
             // Past the last address there is nothing either way.
@@ -563,7 +511,7 @@ impl State {
             let places = self.read_places(machine, at, parts)?;
             if !camera.misses(&places[0], radius) {
                 self.move_corners(corners, scale, &places, &camera)?;
-                self.draw_triangles(triangles, &camera, &paints, machine.specs.scene_pixels, easel)?;
+                self.draw_triangles(triangles, &camera, machine.specs.scene_pixels)?;
             }
         }
         Ok(())
@@ -593,14 +541,7 @@ impl State {
     }
 
     /// `speed` is how many pixels the unit draws in a cycle.
-    fn draw_triangles(
-        &mut self,
-        records: &[u8],
-        camera: &Camera,
-        paints: &[Paint],
-        speed: u32,
-        easel: &mut Easel,
-    ) -> Result<()> {
+    fn draw_triangles(&mut self, records: &[u8], camera: &Camera, speed: u32) -> Result<()> {
         self.spend((records.len() / TRIANGLE_SIZE) as u64 * TRIANGLE_COST)?;
         let mut points = [Point::default(); MOST_CORNERS];
         for bytes in records.chunks_exact(TRIANGLE_SIZE) {
@@ -612,77 +553,60 @@ impl State {
             };
             let corners = [corner(a)?, corner(b)?, corner(c)?];
             let past = SceneError::Past { what: "material", value: number, count: self.materials.len() as u16 };
-            let material = self.materials.get(usize::from(number)).ok_or(past)?;
-            let scale = if easel.sharp.is_some() { SCALE as i32 } else { 1 };
-            let Some(shape) = camera.triangle(corners, &material.shade, self.lights.as_deref(), scale) else {
+            let shade = self.materials.get(usize::from(number)).ok_or(past)?;
+            let painting = self.work.paintings.last_mut().expect("checked before");
+            let scale = if painting.sharp.is_some() { SCALE as i32 } else { 1 };
+            let Some(shape) = camera.triangle(corners, shade, self.lights.as_deref(), scale) else {
                 continue;
             };
-            let paint = &paints[usize::from(number)];
-            let draw = |canvas: &mut Canvas, count: usize, points: &[Point]| -> u64 {
-                let fan = (2..count).map(|i| [&points[0], &points[i - 1], &points[i]]);
-                fan.filter(|corners| area(*corners) > 0).map(|corners| canvas.triangle(corners, paint, self.fog)).sum()
-            };
-            if let Some(sharp) = &mut easel.sharp {
+            // Every command takes time, so there cannot be as many looks or fogs as a word can count.
+            let (look, fog) = ((self.first_look + usize::from(number)) as u16, self.fog);
+            let mut draw = |drawing: &mut Drawing, scale: i32| {
                 let count = shape.points(camera, scale, &mut points);
-                draw(&mut sharp.canvas, count, &points);
+                let size = [drawing.width, drawing.height];
+                let mut pixels = 0;
+                for points in (2..count).map(|i| [points[0], points[i - 1], points[i]]) {
+                    if area(points.each_ref()) > 0 {
+                        pixels += covered(points.each_ref(), size);
+                        drawing.triangles.push(Triangle { points, look, fog });
+                    }
+                }
+                (count > 0).then_some(pixels)
+            };
+            if let Some(sharp) = &mut painting.sharp {
+                draw(sharp, scale);
             }
-            let count = shape.points(camera, 1, &mut points);
-            if count == 0 {
-                continue;
+            if let Some(pixels) = draw(&mut painting.normal, 1) {
+                self.spend(DRAWN_COST + pixels.div_ceil(speed.into()))?;
             }
-            let pixels = draw(easel.canvas, count, &points);
-            self.spend(DRAWN_COST + pixels.div_ceil(speed.into()))?;
         }
         Ok(())
     }
 }
 
 impl<M: Model> Machine<M> {
-    /// Draw all the pictures of a list, and put each in video RAM after exchanging it with what was there.
-    /// Returns the cycles that it takes, or the number of the command that has a problem.
-    fn run_list(
-        &mut self,
-        list: u32,
-        easel: &mut Easel,
-        pictures: &mut Vec<Stored>,
-    ) -> core::result::Result<u64, (u16, SceneError)> {
+    /// Read a list. Returns what it draws and the cycles that it takes, or the number of the command that has
+    /// a problem.
+    fn read_list(&self, list: u32) -> core::result::Result<(Work, u64), (u16, SceneError)> {
         let mut state = State { limit: most_cycles::<M>(), ..State::default() };
-        let mut picture = None;
         for number in 0.. {
             // The time limit ends a list long before its number is too large.
-            let done = self.run_command(list, number, &mut state, easel, pictures, &mut picture);
+            let done = self.read_command(list, number, &mut state);
             if done.map_err(|problem| (number as u16, problem))? {
                 break;
             }
         }
-        Ok(state.cycles)
+        state.work.finish();
+        Ok((state.work, state.cycles))
     }
 
     /// Returns whether it was the last.
-    fn run_command(
-        &mut self,
-        list: u32,
-        number: u32,
-        state: &mut State,
-        easel: &mut Easel,
-        pictures: &mut Vec<Stored>,
-        picture: &mut Option<Stored>,
-    ) -> Result<bool> {
+    fn read_command(&self, list: u32, number: u32, state: &mut State) -> Result<bool> {
         let address = list.saturating_add(number * COMMAND_SIZE as u32);
         // Nothing has to follow the word that ends the list.
         let code = read(self, "command", address, 2)?.word(0);
-        if code == END || code == PICTURE {
-            if let Some(mut picture) = picture.take() {
-                picture.colors.extend_from_slice(&easel.canvas.colors);
-                if let Some(sharp) = &mut easel.sharp {
-                    sharp.end_picture(picture.place(easel.canvas.height));
-                }
-                picture.swap(&mut self.video);
-                pictures.push(picture);
-            }
-            if code == END {
-                return Ok(true);
-            }
+        if code == END {
+            return Ok(true);
         }
         let record = read(self, "command", address, COMMAND_SIZE)?;
         let (count, address, places) = (record.word(2), record.long(4), record.long(8));
@@ -692,8 +616,7 @@ impl<M: Model> Machine<M> {
         match code {
             PICTURE => {
                 one(count == 1)?;
-                let new = state.picture(self, address, easel)?;
-                *picture = Some(new);
+                state.picture(self, address)?;
             }
             CAMERA => {
                 one(count == 1)?;
@@ -705,20 +628,20 @@ impl<M: Model> Machine<M> {
             }
             FOG => {
                 one(count <= 1)?;
-                state.fog = None;
+                state.fog = 0;
                 if count == 1 {
                     state.read_fog(self, address)?;
                 }
             }
             MATERIALS => state.read_materials(self, count, address)?,
             MESH => {
-                if picture.is_none() {
+                if state.work.paintings.is_empty() {
                     return Err(SceneError::Missing("picture"));
                 }
                 if state.camera.is_none() {
                     return Err(SceneError::Missing("camera"));
                 }
-                state.draw_mesh(self, count, address, places, easel)?;
+                state.draw_mesh(self, count, address, places)?;
             }
             _ => return Err(SceneError::Command(code)),
         }
@@ -744,28 +667,49 @@ impl<M: Model> Machine<M> {
         if self.scene.is_busy() {
             return Err(Stop::SceneBusy);
         }
-        // Everything is drawn in the canvas, and goes to video RAM when the picture is finished, so that
-        // the pictures after it can use it as a texture. In the end what was there comes back.
-        let mut canvas = core::mem::take(&mut self.scene.canvas);
-        let mut pictures = Vec::new();
-        let mut sharp = self.sharp.take();
-        let mut easel = Easel { canvas: &mut canvas, sharp: sharp.as_deref_mut() };
-        let result = self.run_list(address, &mut easel, &mut pictures);
-        if let Some(sharp) = &mut sharp
-            && result.is_err()
-        {
-            sharp.drop_pictures();
-        }
-        self.sharp = sharp;
-        for picture in pictures.iter_mut().rev() {
-            picture.swap(&mut self.video);
-        }
-        self.scene.canvas = canvas;
-        let cycles = result.map_err(|(command, problem)| Stop::Scene { command, problem })?;
-        self.scene.pictures = pictures;
+        let (work, cycles) = self.read_list(address).map_err(|(command, problem)| Stop::Scene { command, problem })?;
+        self.scene.work = Some(work);
         let cpu_cycles = (cycles * u64::from(self.specs.cycles_per_line)).div_ceil(CYCLES_PER_LINE);
         self.scene.ready = Some(self.cycles + cpu_cycles);
         self.scene.time = cycles.div_ceil(CYCLES_PER_LINE) as u16;
+        self.pause();
         Ok(())
+    }
+
+    /// Draw what the list that has just started describes.
+    #[cold]
+    pub(crate) fn draw_scene(&mut self) {
+        let Some(work) = self.scene.work.take() else { return };
+        let palettes = painting::palettes(&self.tables);
+        self.scene.pictures =
+            work.draw_all(&mut self.video, palettes, &mut self.scene.canvas, self.sharp.as_deref_mut());
+    }
+
+    /// Let so many painters draw the pictures of the 3D unit, or none again. `number` tells the machines
+    /// apart that the same painters work for. It has to be before the first list.
+    pub fn share_scenes(&mut self, painters: usize, number: u16) {
+        self.scene.sharing = (painters > 0).then(|| Box::new(Sharing::new(painters, number, self.video.len())));
+    }
+
+    /// What the painters have to draw now, if anything. Each of them needs every message.
+    pub(crate) fn share_scene(&mut self) -> Option<Vec<u8>> {
+        let work = self.scene.work.take_if(|work| self.scene.sharing.is_some() && work.can_be_shared());
+        let Some(mut work) = work else {
+            self.draw_scene();
+            return None;
+        };
+        let sharing = self.scene.sharing.as_mut()?;
+        let message = sharing.message(&work, &self.video, painting::palettes(&self.tables));
+        self.scene.pictures = painting::blanks(&work);
+        work.forget_triangles();
+        self.scene.shared = work;
+        Some(message)
+    }
+
+    /// Add what a [`crate::Painter`] has drawn. Rows that are not from the last message are ignored, because
+    /// they are from a machine that has been switched off.
+    pub fn add_rows(&mut self, rows: &[u8]) {
+        let Scene { sharing: Some(sharing), pictures, shared, .. } = &mut self.scene else { return };
+        painting::add_rows(rows, shared, sharing, pictures, self.sharp.as_deref_mut());
     }
 }

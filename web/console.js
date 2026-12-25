@@ -6,11 +6,15 @@ import { DISK_SIZE, PIECE } from "./disk.js";
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
 const ERROR = 1;
+/** What `run_frame` returns if it could go on at once, and if it has to wait. 0 is for a stop, 1 for the end. */
+const DRAW = 2;
+const WAIT = 3;
 /** What a stick gives at its edge. */
 const STICK_EDGE = 256;
 
 export class Console {
   #core;
+  #painters;
 
   /**
    * `wasm` and `cartridge` are the files' bytes, and `save` is what `takeSave` gave last time, if
@@ -120,9 +124,31 @@ export class Console {
     this.#core.add_key(key, action, character, modifiers);
   }
 
-  /** Run one frame. Throws the machine's report if it stops. */
+  /** Let `Painters` from painters.js draw a computer's 3D. Call it before the first frame. */
+  share(painters) {
+    this.#painters = painters;
+    this.#core.share_scenes(painters.count);
+  }
+
+  /** Take what a painter has drawn. After it, `runFrame` may be able to go on. */
+  addRows(rows) {
+    const at = this.#core.rows_buffer(rows.length);
+    new Uint8Array(this.#core.memory.buffer).set(rows, at);
+    this.#core.add_rows();
+  }
+
+  /**
+   * Run one frame. Throws the machine's report if it stops. Returns whether the frame is done. It always is
+   * without painters. If not, call this again after `addRows` to go on.
+   */
   runFrame() {
-    if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));
+    let result;
+    while ((result = this.#core.run_frame()) === DRAW) {
+      const [start, size] = [this.#core.drawing_start(), this.#core.drawing_size()];
+      this.#painters.draw(new Uint8Array(this.#core.memory.buffer, start, size).slice());
+    }
+    if (!result) throw new Error(this.#text(ERROR));
+    return result !== WAIT;
   }
 
   /**
@@ -167,8 +193,10 @@ export class Console {
   }
 }
 
-/** Milliseconds of work in a frame that leave too little time for the rest of the page. */
+/** Milliseconds of the page's own work in a frame that leave too little time for the rest of the page. */
 const TOO_MUCH = 14;
+/** Milliseconds until a frame is done, with waiting for painters, that are almost all there are. */
+const TOO_LATE = 16;
 /** Frames that the average is over. */
 const AVERAGED = 60;
 /** One long pause says nothing about the others, so no frame counts for more than this. */
@@ -178,8 +206,12 @@ const MOST_WORK = 2 * TOO_MUCH;
 export class Effort {
   #average = 0;
 
-  /** Whether frames take too long, after one that took this many milliseconds. */
-  add(time) {
+  /**
+   * Whether frames take too long, after one that took this many milliseconds of the page's own work, and
+   * `total` with the time that it waited.
+   */
+  add(work, total = work) {
+    const time = Math.max(work, (total * TOO_MUCH) / TOO_LATE);
     this.#average += (Math.min(time, MOST_WORK) - this.#average) / AVERAGED;
     return this.#average > TOO_MUCH;
   }
@@ -187,8 +219,8 @@ export class Effort {
 
 /** How far from a whole number of frames a tick can be and still count as one. */
 const NEARLY = 0.1;
-/** The most frames to run in one tick. */
-const MOST_FRAMES = 4;
+/** The most frames to run in one tick, or to be behind. */
+export const MOST_FRAMES = 4;
 
 /**
  * Where the count of time starts, in frames. A 90 Hz display adds thirds of a frame and a 120 Hz
