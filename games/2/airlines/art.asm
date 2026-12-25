@@ -60,6 +60,8 @@
         .asset hangar, mesh, file="art/hangar.obj"
         .asset terminal, mesh, file="art/terminal.obj"
         .asset parked, mesh, file="art/parked.obj"
+        .asset airliner, mesh, file="art/airliner.obj"
+        .asset airliner_far, mesh, file="art/airliner_far.obj"
         .asset shadow, mesh, file="art/shadow.obj"
         .asset horizon, mesh, file="art/horizon.obj"
         .asset white_lamp, mesh, file="art/white_lamp.obj"
