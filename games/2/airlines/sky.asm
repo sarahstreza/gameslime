@@ -474,8 +474,10 @@ weathers:
         weather 0.0, 1.0, 900.0, 40000.0, 0.0, 4.5, 90.0      ; gray
         weather 0.0, 1.0, 550.0, 9000.0, 1.0, 7.0, 90.0       ; rain
         weather 0.0, 1.0, 0.0, 1800.0, 0.0, 0.5, 1800.0       ; fog: a cloud on the ground
-CHANGING = 5
-WEATHERS = 6
+        weather 0.0, 1.0, 130.0, 4000.0, 0.0, 3.0, 90.0       ; low clouds
+LOW_CLOUDS = 5
+CHANGING = 6
+WEATHERS = 7
 CLEAR_SIGHT = 110000.0
 WEATHER_LASTS = 420.0                 ; seconds that one stays, when it changes
 
@@ -494,7 +496,7 @@ set_weather:
         cmp  r0, #CHANGING
         jltu @known
         ldw  r1, [FRAME]              ; nobody presses a button in the same frame twice
-        mov  r2, #5
+        mov  r2, #CHANGING
         ext  p2, r1
         mod  r0, p2, r2
 @known: stw  [weather_now], r0
@@ -584,8 +586,9 @@ measure_weather:
 @after: .byte 1, 1, 2, 2                          ; a few clouds
         .byte 0, 0, 4, 4                          ; clear
         .byte 3, 3, 0, 0                          ; gray
-        .byte 2, 2, 0, 2                          ; rain
-        .byte 1, 0, 1, 2                          ; fog
+        .byte 2, 2, 0, 5                          ; rain
+        .byte 1, 0, 1, 5                          ; fog
+        .byte 2, 2, 4, 3                          ; low clouds
         .var picture_seconds, 4
 
 SHEET_DEEP = 260.0                    ; how thick the gray clouds are

@@ -1,7 +1,7 @@
 ; What pilots and controllers say: the words come from templates, go on the screen letter by letter, and
 ; chirps stand for the voice.
 ;
-; A template is text that ends with 0. The numbers below 32 in it stand for what is only known at that
+; A template is text that ends with 0. The numbers below 32 and from 128 on in it stand for what is only known at that
 ; moment, such as SAY_WIND.
 
 SAY_ME      = 1                       ; the plane, by its whole name at first and by its short one later
@@ -30,6 +30,12 @@ SAY_GOAL    = 23
 SAY_SPOT    = 25                      ; where one gets onto the runway, if that is not its end
 SAY_OTHER   = 26                      ; another plane that is on the frequency
 SAY_KIND    = 27                      ; and what kind it is
+SAY_PILOT   = 128                     ; whether the autopilot is on. There is more room from here on
+SAY_STEER   = 129                     ; what it steers by
+SAY_WANT_HEADING = 130                ; the heading and the height that are set
+SAY_WANT_HEIGHT  = 131
+SAY_NAV     = 132                     ; the beacon or the beam that is received
+SAY_PILOT_AT = 28                     ; where these are in the table
 SAY_AHEAD   = 24                      ; where the goal is, as on a clock, and how far
 
 say_table:
@@ -37,6 +43,7 @@ say_table:
         .long say_pressure, say_side, say_next, say_squawk, say_to_goal, say_time, say_sky, say_warmth
         .long say_airport, say_taxi, say_entry, say_circuit, say_with, say_service, say_goal, say_ahead
         .long say_spot, say_other, say_kind
+        .long say_pilot_state, say_steer, say_want_heading, say_want_height, say_nav
 
 SPEECH_SIZE = 360
         .var speech, SPEECH_SIZE
@@ -79,10 +86,15 @@ add_words:
         jeq  @done
         cmp  r2, #32
         jltu @token
+        cmp  r2, #128
+        jgeu @token
         call add_letter
         jmp  add_words
 @token: pushp p0
-        ext  p1, r2
+        cmp  r2, #128
+        jltu @first
+        sub  r2, #128 - SAY_PILOT_AT
+@first: ext  p1, r2
         shlp p1, #2
         addp p1, #say_table - 4
         ldp  p0, [p1]

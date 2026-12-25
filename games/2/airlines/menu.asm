@@ -157,6 +157,7 @@ fly_itself:
         push r0
         mov  r0, #1
         stw  [helped], r0
+        stw  [holds_itself], r0
         movf p0, #0
         stp  [want_pitch], p0
         stp  [want_roll], p0
@@ -387,12 +388,13 @@ night_text:   .byte "NIGHT", 0
 sunrise_text:    .byte "SUNRISE", 0
 morning_text: .byte "MORNING", 0
 noon_text:    .byte "NOON", 0
-weather_names: .long few_text, no_clouds_text, gray_text, rain_text, fog_text, changing_text
+weather_names: .long few_text, no_clouds_text, gray_text, rain_text, fog_text, low_text, changing_text
 few_text:     .byte "A FEW CLOUDS", 0
 no_clouds_text:  .byte "CLEAR", 0
 gray_text:    .byte "OVERCAST", 0
 rain_text:    .byte "RAIN", 0
 fog_text:     .byte "FOG", 0
+low_text:     .byte "LOW CLOUDS", 0
 changing_text: .byte "CHANGING", 0
 fly_text:     .byte "A: FLY   X: MAP", 0
 credit_text:  .byte "LAND: ESA WORLDCOVER, CC BY 4.0", 0 ; its license asks for this
@@ -445,6 +447,7 @@ load_save:
 @sky:   ldw  r0, [kept + KEPT_WEATHER]
         cmp  r0, #WEATHERS
         jgeu @place
+        call swap_weather
         stw  [weather_chosen], r0
 @place: movp p4, #kept + KEPT_CODE
 @port:  movp p0, #sessile_172
@@ -479,6 +482,17 @@ load_save:
 @done:  ret
 home_code: .byte "KBFI"
 
+; The changing weather was number 5 before there were low clouds, and in what is kept it still is.
+swap_weather:
+        cmp  r0, #CHANGING
+        jeq  @low
+        cmp  r0, #LOW_CLOUDS
+        jne  @done
+        mov  r0, #CHANGING
+        ret
+@low:   mov  r0, #LOW_CLOUDS
+@done:  ret
+
 save_all:
         mov  r0, #KEEP_MARK
         stw  [kept], r0
@@ -495,6 +509,7 @@ save_all:
         ldw  r0, [time_chosen]
         stw  [kept + KEPT_TIME], r0
         ldw  r0, [weather_chosen]
+        call swap_weather
         stw  [kept + KEPT_WEATHER], r0
         ldw  r0, [book_landings]
         stw  [kept + KEPT_BOOK], r0

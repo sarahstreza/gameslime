@@ -86,7 +86,15 @@ impl Pilot {
         }
         self.machine.set_pad(0, Some(pad));
         for _ in 0..frames {
-            self.machine.run_frames(1).unwrap_or_else(|report| panic!("frame {}: {report}", self.frames));
+            if let Err(report) = self.machine.run_frames(1) {
+                // Who called whom? Everything on the stack that could be an address in the program.
+                let stack: Vec<_> = (0x87_FF80..0x87_FFFD).step_by(2).map(|at| self.long(at)).collect();
+                let label =
+                    |at: u32| self.map.labels.iter().filter(|(_, to, _)| *to <= at).max_by_key(|(_, to, _)| *to);
+                let names: Vec<_> =
+                    stack.iter().filter_map(|at| label(*at).filter(|_| *at < 0x2_0000 && *at > 0x400)).collect();
+                panic!("frame {}: {report}\n{names:?}", self.frames);
+            }
             self.machine.take_samples();
             self.frames += 1;
         }

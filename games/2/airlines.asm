@@ -26,6 +26,7 @@
         .include "airlines/radio.asm"
         .include "airlines/traffic.asm"
         .include "airlines/tower.asm"
+        .include "airlines/guide.asm"
         .include "airlines/map.asm"
         .include "airlines/menu.asm"
         .include "airlines/planes.asm"
@@ -273,12 +274,33 @@ choose_rate:
         ldp  p0, [stalling]
         cmpf p0, #0
         jgts @slow
+        ldw  r0, [pilot_on]
+        test r0, r0
+        jne  @set
         ; With help it also holds its height, or how fast it climbs. A real pilot would trim it.
         ldw  r0, [helped]
         test r0, r0
         jeq  @alone
         movf p0, #0
         stp  [hold_roll], p0
+        push r8
+        call climb_by_pitch
+        pop  r8
+        jmp  @set
+@alone: ldp  p0, [body_right + 4]
+        absf p0
+        cmpf p0, #0.35                ; nobody levels the wings, and they lean 20 degrees
+        jles @set
+@slow:  mov  r8, #1
+@set:   ldw  r0, [time_rate]
+        stw  [time_rate], r8
+        cmp  r0, r8
+        jne  show_rate
+        ret
+
+; Move the nose so that the plane climbs with `fast_wanted` meters a second. Once for each picture.
+; Changes p0, p1 and p7.
+climb_by_pitch:
         ; Without enough power for that it gets slow, and then it climbs less, or sinks.
         ldp  p7, [plane]
         ldp  p0, [knots]
@@ -306,16 +328,6 @@ choose_rate:
         addf p0, p1
         limit p0, -0.15, 0.2
         stp  [hold_pitch], p0
-        jmp  @set
-@alone: ldp  p0, [body_right + 4]
-        absf p0
-        cmpf p0, #0.35                ; nobody levels the wings, and they lean 20 degrees
-        jles @set
-@slow:  mov  r8, #1
-@set:   ldw  r0, [time_rate]
-        stw  [time_rate], r8
-        cmp  r0, r8
-        jne  show_rate
         ret
 
 ; Show it over the panel.
@@ -357,6 +369,7 @@ play_begins:
         call begin_day
         call begin_radio
         call begin_traffic
+        call begin_guide
         movp p0, #0
         call play_tune
         mov  r0, #1
@@ -394,6 +407,7 @@ play:   ldw  r0, [pressed]
         stw  [chase_heading + 2], r1
 @fly:   call use_radio
         call fly_by_hand
+        call guide_plane
         call choose_rate
         call fly_on
         call hear_plane
@@ -402,6 +416,12 @@ play:   ldw  r0, [pressed]
         jne  @crash
         call run_radio
         call judge_landing
+        ldw  r0, [stage_time]
+        and  r0, #7
+        cmp  r0, #4                   ; not in the same picture as the controllers
+        jne  @said
+        call show_status
+@said:
         ldw  r0, [speech_on]          ; the tips wait while somebody talks
         test r0, r0
         jeq  give_tips

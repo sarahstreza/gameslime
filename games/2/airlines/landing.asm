@@ -547,9 +547,9 @@ give_tips:
         mov  r2, #1                   ; r1 is a part of p0
         stw  [tip_step], r2
         jmp  show_tip
-@after: ; Then four more things, and no more after that.
+@after: ; Then five more things, and no more after that.
         mov  r2, r1
-        cmp  r2, #1200
+        cmp  r2, #1500
         jgeu @quiet
         add  r2, #1
         stw  [tip_step], r2
@@ -563,11 +563,22 @@ give_tips:
         cmp  r2, #900
         jltu show_tip
         movp p0, #map_tip
+        cmp  r2, #1200
+        jltu show_tip
+        movp p0, #pilot_tip
         jmp  show_tip
 @quiet: ldp  p1, [above_ground]
         cmpf p1, #60
         jgts @nothing
-@final: ldp  p1, [above_ground]
+@final: ; In the clouds there is nothing to aim at.
+        ldw  r2, [guiding]
+        test r2, r2
+        jeq  @sees
+        ldp  p1, [above_ground]
+        movp p0, #bars_tip
+        cmpf p1, #90
+        jgts show_tip
+@sees:  ldp  p1, [above_ground]
         movp p0, #flare_tip
         cmpf p1, #14
         jles show_tip
@@ -651,6 +662,8 @@ trim_tip:  .byte "LET GO, AND THE NOSE STAYS THERE.", 0, "LEAN TO ONE SIDE TO TU
 look_tip:  .byte "SELECT SHOWS THE PLANE FROM OUTSIDE.", 0, "L2 IS LESS POWER.", 0
 radio_tip: .byte "X OPENS THE RADIO. TELL THE TOWER", 0, "THAT YOU WOULD LIKE TO LAND.", 0
 map_tip:   .byte "START, AND THEN X, OPENS THE MAP.", 0, "IT LEADS YOU TO ANY AIRPORT.", 0
+pilot_tip: .byte "X, AND THEN Y, HAS THE AUTOPILOT.", 0, "IT HOLDS WHAT YOU SET.", 0
+bars_tip:  .byte "KEEP THE PINK BARS CROSSED IN THE", 0, "MIDDLE. POWER KEEPS 65 KNOTS.", 0
 goal_tip:  .byte "THE GREEN MARK IS OVER YOUR AIRPORT.", 0, "AT THE EDGE, IT SHOWS WHERE TO TURN.", 0
 aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH 65 KNOTS.", 0
 lamps_tip: .byte "AIM FOR TWO RED AND TWO WHITE LAMPS.", 0, "MORE RED IS TOO LOW.", 0

@@ -73,6 +73,7 @@ MOST_CLOSE = 24
         .var close_packs, (MOST_CLOSE + 1) * 4 ; those that one may see from here, and then a 0
         .var close_cell, 4            ; where that was, in tiles
         .var ports, 4                 ; the pack of airports
+        .var beacons, 4               ; and that of the beacons
 
         .include "world_packs.asm"
 
@@ -82,6 +83,8 @@ load_packs:
         stp  [world_pack], p0
         movp p0, #airport_pack
         stp  [ports], p0
+        movp p0, #beacon_pack
+        stp  [beacons], p0
         movp p0, #$7FFF7FFF            ; nowhere
         stp  [close_cell], p0
         ret

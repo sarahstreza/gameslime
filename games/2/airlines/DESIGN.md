@@ -17,7 +17,7 @@ Each stage is a whole game that can be played on the page.
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
 | 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built |
-| 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
+| 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Built, but for controllers who lead a flight in the clouds |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
 
 What was decided for the later ones:
@@ -53,6 +53,16 @@ What was decided for the later ones:
 - **Up to two other planes** use the runway as well, small ones everywhere and airliners where there are terminals. [`traffic.asm`](traffic.asm) moves them. On the tower's frequency one hears them, in another ink. They can hold the player up a little, with "hold short" or "number 2", but they always give way in the end: they go around if the player is on the runway, and nobody can hit them.
 - **Everything said is a template**, a text with numbers in it for what changes: the runway, the wind, the position. `say_table` in `speech.asm` has them all.
 
+## Flying by instruments
+
+[`guide.asm`](guide.asm) has the needles and the autopilot. Its page is behind that of the radio: X, then Y.
+
+- **There is one receiver**, and it is set by name and not by turning a dial, because one cannot know what there is. It lists the beams of the airports around, for the side where one lands in this wind, and the five closest beacons, with their real frequencies. Those of the beams come from the script, because no free list has them.
+- **A beam is shown twice.** The arrow on the compass has a middle that moves to the side where the line is, and a diamond next to the horizon shows the glide path. That is how it really works, and it takes practice. So two pink bars on the horizon say what to do: keep them crossed in the middle, and the plane lands. A start in the air has them from the beginning if one sees less than 6 km.
+- **The autopilot follows the same bars.** It holds a height, and a heading, or flies to the green mark, to a beacon or along a beam. It never lets the plane stall or fly into the ground. The power stays with the pilot, as in small planes.
+- **It does not land.** At 200 feet over the ground it gives the plane back, and that is where low clouds let one see the runway.
+- **Moving the stick turns it off**, because nobody looks for a button when something is wrong.
+
 ## Pictures
 
 - **30 a second, with two frames for each.** That gives twice the triangles. The flight itself still has 60 steps a second, and the sound and the pad are read each frame. If a picture is late, the flight catches up.
@@ -70,8 +80,8 @@ What was decided for the later ones:
 - **The sun goes where it really would**, for the place and the time, on a day in late April. TIME in the menu is that of the sun, so sunset in Seattle and in Singapore both look like one. The clock then runs on during the flight. The moon is always full, and across from the sun.
 - **The height of the sun decides every color**: the sky, the haze, the light on the land and the clouds. The sky is repainted a few rows at a time.
 - **At night towns glow**, with textures of their own that need no light, and runways have lamps along their edges: white at the sides, green where one comes in, and red at the far end. In fog they are on as well.
-- **There are five weathers, and CHANGING**, which goes from one to another every seven minutes or so, over about two. They change what one sees, how gray it is, the wind and its gusts.
-- **A few clouds are pictures that face the camera**, one at most in each square of 4.9 km, always the same ones. An overcast is one sheet. Inside of either one sees almost nothing, and over the sheet the sun shines. Fog is such a sheet on the ground, that lets one see 1.8 km.
+- **There are six weathers, and CHANGING**, which goes from one to another every seven minutes or so, over about two. They change what one sees, how gray it is, the wind and its gusts.
+- **A few clouds are pictures that face the camera**, one at most in each square of 4.9 km, always the same ones. An overcast is one sheet. Inside of either one sees almost nothing, and over the sheet the sun shines. Fog is such a sheet on the ground, that lets one see 1.8 km. LOW CLOUDS begin 430 feet over the land, for landing by the beam.
 - **The wind comes from about ahead of the runway that was chosen**, as at a real airport, and it is stronger higher up.
 - **Soft edges in the sky are dots.** The sky is a layer behind the 3D picture, so there is nothing for a cloud to be mixed with.
 
@@ -108,7 +118,7 @@ The land and the airports are in *packs*. A later console may have a disk or the
 
 - **Nothing in a pack is an address.** All places count from its own start, so it works from anywhere in memory.
 - **The game finds packs through a list** in work RAM, `land_packs`, from fine to coarse. The first one that covers a place wins. To patch the world, put another one in front.
-- **Each has a version and an encoding**, for what comes later. The land has version 2, and the airports have version 3.
+- **Each has a version and an encoding**, for what comes later. The land has version 2, the airports have version 3, and the beacons have version 1.
 
 Numbers are little endian. `long` has 32 bits, `word` has 16.
 
@@ -199,6 +209,17 @@ A thing, with 24 bytes:
 | 8 | word | What it is: its number in `thing_looks` in [`things.asm`](things.asm) |
 | 10 | word | Heading |
 | 12 | 3 floats | Size to the right, up and ahead, in meters or as a factor |
+
+### Beacons: `beacons.pack`
+
+After `BEAC`, a version and a word with how many there are come the beacons, from the south to the north. Each has 32 bytes:
+
+| Offset | Type | Contents |
+|---|---|---|
+| 0 | 2 longs | Longitude and latitude |
+| 8 | word | Frequency in steps of 5 kHz |
+| 10 | 4 bytes | Code, ending with 0 |
+| 14 | 18 bytes | Name, ending with 0 |
 
 ## Planes
 

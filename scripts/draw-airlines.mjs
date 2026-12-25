@@ -903,6 +903,29 @@ const PANEL = { width: 320, height: 104 };
   way.draw([16, 0, 27, 9], [12, 40, 28], (x, y) => abs(x - 21.5) < (y + 1) * 0.65);
   way.draw([17, 0, 26, 8], [120, 255, 130], (x, y) => abs(x - 21.5) < (y - 0.5) * 0.6);
   way.save("goal_way_mark");
+  // What leads without a view: two bars to keep crossed, the arrow of a beam or a beacon, and the glide path.
+  const [PINK, EDGE] = [[255, 110, 240], [70, 16, 66]];
+  const across = new Sheet(3, 29);
+  across.draw([0, 0, 3, 29], EDGE);
+  across.draw([0.6, 0.6, 2.4, 28.4], PINK);
+  across.save("bar_across");
+  const along = new Sheet(29, 3);
+  along.draw([0, 0, 29, 3], EDGE);
+  along.draw([0.6, 0.6, 28.4, 2.4], PINK);
+  along.save("bar_along");
+  const arrow = new Sheet(43, 43);
+  arrow.draw([20.6, 4, 22.4, 12], PINK);
+  arrow.draw([18, 2, 25, 8], PINK, (x, y) => abs(x - 21.5) < (y - 1.6) * 0.6);
+  arrow.draw([20.6, 31, 22.4, 40], PINK);
+  for (const x of [-12, -6, 6, 12]) arrow.disc(21.5 + x, 21.5, 1, MARK);
+  arrow.save("course_arrow");
+  const middle = new Sheet(43, 43);
+  middle.draw([20.5, 13, 22.5, 30], PINK);
+  middle.save("course_middle");
+  const glide = new Sheet(5, 5);
+  glide.draw([0, 0, 5, 5], EDGE, (x, y) => abs(x - 2.5) + abs(y - 2.5) < 2.6);
+  glide.draw([0, 0, 5, 5], PINK, (x, y) => abs(x - 2.5) + abs(y - 2.5) < 1.8);
+  glide.save("glide_mark");
 }
 paint("shade", 8, 8, () => [10, 16, 24]);
 
@@ -957,7 +980,7 @@ direct("clouds", 5);
 direct("cloud_sheet", 7);
 direct("cloud_broken", 7);
 for (const name of ["sun", "moon", "rain_drop"]) direct(name);
-for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark"]) direct(name);
+for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark", "bar_across", "bar_along", "course_arrow", "course_middle", "glide_mark"]) direct(name);
 lines.push("");
 const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "airliner", "airliner_far", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);

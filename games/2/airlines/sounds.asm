@@ -47,6 +47,8 @@ click_voice:
 sound_click:   tone 8, click_voice, 70 * 256, 0, 3, 130, 20
 sound_choose:  tone 8, bell, 76 * 256, 0, 5, 120, 110
 sound_good:    tone 8, bell, 72 * 256, 0, 20, 150, 130
+sound_on:      tone 8, bell, 79 * 256, 0, 6, 110, 110
+sound_off:     tone 8, bell, 67 * 256, 0, 14, 150, 110
 sound_squeal:  tone 8, squeal_voice, 80 * 256, -$0060, 12, 120, 40
 sound_crash:   recorded big_blast_sound, 230, 256, 110
 sound_bump:    recorded blast_sound, 130, 120, 40

@@ -2,6 +2,7 @@
 //! plane does, and that one can take off, land and crash. A small pilot reads the game's memory to
 //! decide what to do with the sticks.
 
+mod guide;
 mod pilot;
 mod radio;
 
@@ -158,7 +159,8 @@ fn the_map_finds_airports() {
 const NIGHT: u16 = 2;
 const RAIN: u16 = 3;
 const FOG: u16 = 4;
-const CHANGING: u16 = 5;
+const LOW_CLOUDS: u16 = 5;
+const CHANGING: u16 = 6;
 
 #[test]
 fn every_sky_is_in_time() {
@@ -185,7 +187,7 @@ fn every_sky_is_in_time() {
             } else if weather == FOG {
                 assert!(sight < 2_500.0, "{name}: one sees {sight} m");
             }
-            if (2..=RAIN).contains(&weather) && height == base + deep / 2.0 {
+            if ((2..=RAIN).contains(&weather) || weather == LOW_CLOUDS) && height == base + deep / 2.0 {
                 assert!(sight < 300.0, "{name}: one sees {sight} m inside of a cloud");
             }
         }
@@ -196,7 +198,7 @@ fn every_sky_is_in_time() {
 fn the_weather_changes() {
     let mut pilot = Pilot::flying(0, 1);
     pilot.again(0, CHANGING);
-    let mut seen = [false; 5];
+    let mut seen = [false; 6];
     for _ in 0..40 {
         // It is time for another one, and that comes slowly.
         pilot.set_number("weather_left", 0.0);
@@ -205,7 +207,7 @@ fn the_weather_changes() {
         seen[usize::from(pilot.get("weather_now"))] = true;
         assert!((pilot.number("gray_clouds") - before).abs() < 0.01);
     }
-    assert_eq!(seen, [true; 5]);
+    assert_eq!(seen, [true; 6]);
     // Halfway to an overcast, its sheet has holes. That is in time too.
     pilot.set("weather_now", 2);
     pilot.set_number("weather_left", 1_000.0);
