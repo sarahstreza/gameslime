@@ -41,7 +41,8 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/state` | How both consoles write save states |
 | `crates/asm` | The assembler |
 | `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
-| `crates/web` | Both consoles as a WASM module, called only by `web/console.js`. The cartridge decides which one runs |
+| `crates/consoles` | Both consoles behind one interface, for what plays games. The cartridge decides which one runs |
+| `crates/web` | That as a WASM module, called only by `web/console.js` |
 | `crates/docgen` | Writes the generated tables in both ISA pages |
 | `crates/hashes` | Fixed cartridges for comparing builds |
 | `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, if it needs any, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, Galaxy of Slime, in `galaxy`, and Slime Wing, in `2/wing`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml`. `2` holds Game Slime 2's programs, with its own `shared`. Draw the art of `2/squadron` with `node scripts/draw-squadron.mjs`, make the models and textures of `2/chrome` with `node scripts/draw-chrome.mjs` and of `2/wing` with `node scripts/draw-wing.mjs`, and make the drums and blasts in `2/shared/sounds` with `node scripts/make-sounds.mjs` |

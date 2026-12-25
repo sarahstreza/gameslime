@@ -143,6 +143,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "slime-consoles"
+version = "0.1.0"
+dependencies = [
+ "slime-asm",
+ "slime-core",
+ "slime-core2",
+]
+
+[[package]]
 name = "slime-core"
 version = "0.1.0"
 dependencies = [
@@ -181,8 +190,7 @@ version = "0.1.0"
 name = "slime-web"
 version = "0.1.0"
 dependencies = [
- "slime-core",
- "slime-core2",
+ "slime-consoles",
 ]
 
 [[package]]
