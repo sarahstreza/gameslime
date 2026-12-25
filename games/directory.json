@@ -66,7 +66,7 @@
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["R2 L2", "Power"], ["L R", "Rudder"], ["A", "Brakes"],
       ["B + stick or cross", "Flaps ◀ ▶, trim ▲ ▼"], ["Right stick", "Look around"],
-      ["SELECT", "Cockpit or outside"], ["START", "Pause"], ["X", "Map, in the menu and the pause"]
+      ["SELECT", "Cockpit or outside"], ["START", "Pause"], ["X", "Map, in the menu and the pause"], ["Y", "Faster time, high up"]
     ],
     "pictureFrame": 330
   },

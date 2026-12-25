@@ -10,6 +10,7 @@ GRAVITY = 9.80665
         .var lon_rest, 4              ; and the part of a step that is left over
         .var lat_rest, 4
         .var plane_y, 4               ; meters above the sea
+        .var place_step, 4            ; seconds that a step moves it
         .var body_right, 12           ; which way it points
         .var body_up, 12
         .var body_ahead, 12
@@ -866,8 +867,9 @@ move_plane:
         subf p0, #GRAVITY * STEP
         stp  [speed_y], p0
 
-        ; Its place.
-        mulf p0, #STEP
+        ; Its place. A faster clock changes only this, so it flies as well as always.
+        ldp  p6, [place_step]
+        mulf p0, p6
         ldp  p1, [plane_y]
         addf p0, p1
         stp  [plane_y], p0
@@ -875,7 +877,7 @@ move_plane:
         cos  p1, r0
         mulf p1, #STEP_METERS
         ldp  p0, [speed_x]
-        mulf p0, #STEP
+        mulf p0, p6
         divf p0, p1
         ldp  p1, [lon_rest]
         addf p0, p1
@@ -887,7 +889,8 @@ move_plane:
         addp p0, p1
         stp  [lon], p0
         ldp  p0, [speed_z]
-        mulf p0, #STEP / STEP_METERS
+        mulf p0, p6
+        mulf p0, #1 / STEP_METERS
         ldp  p1, [lat_rest]
         addf p0, p1
         floor p1, p0

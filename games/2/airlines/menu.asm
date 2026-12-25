@@ -35,6 +35,8 @@ title_begins:
         stw  [chase_heading + 2], r0
         mov  r0, #VIEW_AROUND
         stw  [view], r0
+        mov  r0, #1
+        stw  [time_rate], r0
         call measure_height
         call begin_day
         print_at credit_text, 4, 28, GREEN_TEXT

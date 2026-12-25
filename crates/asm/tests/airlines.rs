@@ -13,6 +13,7 @@ const RIGHT: u16 = 8;
 const A: u16 = 16;
 const B: u16 = 32;
 const X: u16 = 64;
+const Y: u16 = 128;
 const L: u16 = 256;
 const R: u16 = 512;
 const START: u16 = 1024;
@@ -519,6 +520,45 @@ fn the_sun_goes_its_way_everywhere() {
             assert!(night < 0.0, "{north} north: the sun is {night} high at night");
         }
     }
+}
+
+#[test]
+fn time_can_run_faster() {
+    let mut pilot = Pilot::flying(1, 1);
+    // Close to the ground it does not.
+    pilot.press(Y);
+    assert_eq!(pilot.get("time_rate"), 1);
+    pilot.again(0, CHANGING);
+    pilot.set_number("plane_y", 1_500.0);
+    for _ in 0..200 {
+        let up = 0.02 + (1_500.0 - pilot.number("plane_y")) * 0.002 - pilot.number("speed_y") * 0.02;
+        pilot.steer(up.clamp(-0.1, 0.1), 0.0, 0.7, 4);
+    }
+    for _ in 0..4 {
+        pilot.press(Y);
+    }
+    assert_eq!(pilot.get("time_rate"), 16);
+    pilot.hold(0, [0, 0], 60);
+    let now = |pilot: &Pilot| {
+        let place = ["lat", "lon", "clock"].map(|name| f64::from(pilot.long(pilot.at(name)).cast_signed()) * STEP);
+        (place, pilot.number("plane_y"))
+    };
+    let (before, high) = now(&pilot);
+    let speed = f64::from(pilot.number("speed_x").hypot(pilot.number("speed_z")));
+    pilot.set("late", 0);
+    pilot.hold(0, [0, 0], 1_200);
+    let (after, still) = now(&pilot);
+    let north = (after[0] - before[0]) * 111_194.0;
+    let east = (after[1] - before[1]) * 111_194.0 * before[0].to_radians().cos();
+    // 20 seconds, 16 times as fast.
+    let share = north.hypot(east) / (speed * 320.0);
+    assert!((0.8..1.2).contains(&share), "it flew {share} times as far as it should have");
+    assert!((after[2] - before[2] - 320.0 / 240.0).abs() < 0.02, "the clock went {} degrees", after[2] - before[2]);
+    assert!((high - still).abs() < 60.0, "it was {high} m high, and is {still} now");
+    assert_eq!(pilot.get("late"), 0);
+    // Whoever takes the stick needs to have time.
+    pilot.hold(0, [120, 0], 6);
+    assert_eq!(pilot.get("time_rate"), 1);
 }
 
 /// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.

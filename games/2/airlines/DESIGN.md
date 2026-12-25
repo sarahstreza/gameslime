@@ -15,7 +15,7 @@ Each stage is a whole game that can be played on the page.
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
-| 2 | The whole planet and its airports, a map, time of day, weather, faster time | All but faster time is built |
+| 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Planned |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
@@ -24,7 +24,6 @@ What was decided for the later ones:
 
 - **Small planes have round dials, and jets have glass screens.**
 - **Controllers talk as real ones do**, and only on the frequency that is set. The words are on the screen, and chirps through a bad radio stand for the voice. The pilot answers from a short menu.
-- **Time runs up to 16 times faster** in cruise.
 - **X is the radio** during a flight. Until stage 3 it does nothing there.
 
 ## Flying
@@ -36,6 +35,7 @@ What was decided for the later ones:
 - **A crash is short.** One line says what went wrong, and A flies the same start again.
 - **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway. The logbook keeps how many there were, and the softest.
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
+- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it holds its height and heading meanwhile. It ends by itself close to the ground, in a steep turn, before a stall, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
 
 ## Pictures
