@@ -238,10 +238,38 @@ fn skating_alone_is_not_flow() {
     miri.hold(RIGHT, 50);
     assert!((miri.float("hero_speed") - 4.0).abs() < 0.05, "{}", miri.tell());
     assert_eq!(miri.get("flow"), 0);
-    // Standing still takes the blades off.
-    miri.hold(LEFT, 12);
-    miri.hold(0, 120);
+    // Standing still, she stands on her hands and the blades fly off.
+    miri.until(LEFT, 20, |miri| miri.float("hero_speed") <= 0.0);
+    miri.hold(0, 90);
+    assert_eq!(miri.get("hero_form"), ON_BLADES);
+    miri.hold(0, 30);
     assert_eq!((miri.get("hero_form"), miri.float("hero_speed")), (ON_FOOT, 0.0), "{}", miri.tell());
+    assert!(miri.get("flourish") > 0);
+    miri.hold(RIGHT, 1);
+    assert_eq!(miri.get("flourish"), 0, "she does not make anyone wait");
+}
+
+#[test]
+fn holding_b_takes_the_blades_off() {
+    let mut miri = Player::at(264, 28);
+    // Putting them on and holding does not.
+    miri.hold(RIGHT | B, 60);
+    assert_eq!(miri.get("hero_form"), ON_BLADES);
+    miri.hold(RIGHT, 5);
+    miri.hold(RIGHT | B, 20);
+    assert_eq!(miri.get("hero_form"), ON_BLADES);
+    miri.hold(RIGHT | B, 12);
+    assert_eq!(miri.get("hero_form"), ON_FOOT);
+    miri.hold(RIGHT, 10);
+    assert_eq!(miri.float("hero_speed"), 2.25);
+
+    // Nor does a trick whose button is still down when she lands.
+    let mut miri = Player::at(264, 28);
+    miri.hold(RIGHT | B, 30);
+    miri.hold(RIGHT, 5);
+    miri.hold(RIGHT | A, 3);
+    miri.hold(RIGHT | A | B, 100);
+    assert_eq!((miri.get("hero_state"), miri.get("hero_form")), (ON_GROUND, ON_BLADES));
 }
 
 #[test]
@@ -261,7 +289,7 @@ fn flow_runs_out_in_two_to_three_seconds() {
 }
 
 #[test]
-fn a_landed_trick_pays_and_a_failed_one_does_not() {
+fn tricks_pay_and_mistakes_cost_little() {
     // After the glen the ground is level for long enough.
     let skate = || {
         let mut miri = Player::at(264, 28);
@@ -298,11 +326,29 @@ fn a_landed_trick_pays_and_a_failed_one_does_not() {
     assert_eq!((grab.get("chain"), grab.long("points")), (1, 250), "{}", grab.tell());
     assert!(grab.float("hero_speed") > spin.float("hero_speed") + 0.4);
 
-    // There is not enough time for a flip from level ground.
+    // A flip fits into a jump from level ground, for someone who starts it soon.
     let flip = land(skate(), &[(2, UP | A | B)]);
-    assert_eq!((flip.get("chain"), flip.long("points")), (0, 0), "{}", flip.tell());
-    assert!(flip.get("splat") > 0 && flip.float("hero_speed") < 2.0);
-    assert_eq!(flip.get("health"), 20, "a wipeout never hurts");
+    assert_eq!((flip.get("chain"), flip.long("points"), flip.get("splat")), (1, 600, 0), "{}", flip.tell());
+
+    // Another trick than the last pays double. Here the second is worth twice 100, times 2.
+    let mixed = land(skate(), &[(2, UP | A | B), (40, RIGHT | A)]);
+    assert_eq!(mixed.long("points"), 600);
+    let mut mixed = skate();
+    mixed.set("chain", 1);
+    mixed.set("last_trick", 9);
+    let mixed = land(mixed, &[(2, RIGHT | A | B)]);
+    assert_eq!((mixed.get("chain"), mixed.long("points")), (2, 100 * 2 * 2), "{}", mixed.tell());
+
+    // Most of a flip is enough to stay on her feet. It costs some speed and pays half.
+    let rough = land(skate(), &[(12, UP | A | B)]);
+    assert_eq!((rough.get("splat"), rough.long("points")), (0, 300), "{}", rough.tell());
+    assert!((3.0..4.0).contains(&rough.float("hero_speed")), "{}", rough.tell());
+
+    // Less than that is a fall, and still she keeps most of her speed.
+    let fall = land(skate(), &[(28, UP | A | B)]);
+    assert_eq!(fall.long("points"), 0, "{}", fall.tell());
+    assert!(fall.get("splat") > 0 && fall.float("hero_speed") > 2.0, "{}", fall.tell());
+    assert_eq!(fall.get("health"), 20, "a fall never hurts");
 }
 
 #[test]
@@ -318,22 +364,41 @@ fn the_ramp_is_long_enough_for_a_flip() {
 }
 
 #[test]
-fn the_loop_needs_speed() {
-    for (speed, around) in [(4.0, false), (5.5, true)] {
+fn the_loop_works_at_any_speed_and_pays_for_flow() {
+    // (speed before it, the most frames it takes, the least speed after it)
+    for (speed, most, after) in [(2.0, 180, 3.5), (4.0, 155, 3.5), (5.5, 80, 7.5), (7.0, 72, 7.8)] {
         let mut miri = Player::at(137, 27);
         miri.hold(RIGHT | B, 1);
+        miri.until(RIGHT, 60, |miri| miri.x() > 2236.0);
         miri.set_float("hero_speed", speed);
-        miri.until(RIGHT, 60, |miri| miri.get("hero_state") == ON_RAIL);
+        miri.until(RIGHT, 10, |miri| miri.get("hero_state") == ON_RAIL);
+        miri.set_float("hero_speed", speed);
         let mut upside_down = false;
-        for _ in 0..200 {
-            if miri.get("hero_state") != ON_RAIL {
-                break;
-            }
+        let mut frames = 0;
+        while miri.get("hero_state") == ON_RAIL {
             miri.hold(RIGHT, 1);
             upside_down |= miri.get("hero_angle").abs_diff(0x8000) < 0x1000;
+            frames += 1;
+            assert!(frames <= most, "from {speed}: {}", miri.tell());
         }
-        assert_eq!(upside_down, around, "at {speed}: {}", miri.tell());
-        assert_eq!(miri.column() > 150, around, "at {speed}: {}", miri.tell());
+        miri.until(RIGHT, 5, Player::grounded);
+        println!("from {speed}: {frames} frames, {}", miri.tell());
+        assert!(upside_down && miri.column() > 150, "from {speed}: {}", miri.tell());
+        assert!(miri.float("hero_speed") >= after, "from {speed}: {}", miri.tell());
+        assert_eq!(miri.long("points"), if speed > 5.0 { 500 } else { 200 });
+    }
+}
+
+#[test]
+fn she_can_jump_past_the_loop() {
+    let mut miri = Player::at(135, 27);
+    miri.hold(RIGHT | B, 1);
+    miri.set_float("hero_speed", 4.0);
+    miri.until(RIGHT, 60, |miri| miri.x() > 2228.0);
+    miri.hold(RIGHT | A, 24);
+    while miri.column() < 152 {
+        miri.hold(RIGHT, 1);
+        assert_ne!(miri.get("hero_state"), ON_RAIL, "{}", miri.tell());
     }
 }
 
@@ -360,11 +425,11 @@ fn a_rail_catches_her_in_any_form_but_the_ball() {
 }
 
 #[test]
-fn crates_break_for_a_fast_ball_and_for_flow() {
+fn crates_break_for_a_fast_ball_and_for_blades() {
     // (form, speed, whether it breaks)
     for (form, speed, breaks) in [
         (ON_FOOT, 2.25, false),
-        (ON_BLADES, 4.0, false),
+        (ON_BLADES, 4.0, true),
         (ON_BLADES, 6.0, true),
         (AS_BALL, 4.0, true),
         (AS_BALL, 1.5, false),
@@ -439,20 +504,22 @@ fn a_pause_stops_everything() {
     assert_eq!(miri.x(), 88.0);
 }
 
-/// On the rails home, a trick in each gap keeps her well inside flow. Jumps alone leave her at its edge.
+/// On the rails home, jumps alone hold her at the edge of flow, a trick in each gap keeps her well inside
+/// it, and different ones make her faster still.
 #[test]
 fn tricks_between_rails_hold_flow() {
-    for tricks in [true, false] {
+    let ways: [(&[u16], std::ops::Range<f32>); 3] =
+        [(&[LEFT], 4.8..5.2), (&[LEFT | B], 5.6..6.2), (&[LEFT | B, UP | B], 6.2..8.1)];
+    for (tricks, expected) in ways {
         let mut miri = Player::at(304, 9);
         miri.hold(LEFT | B, 1);
         for rail in 1..=9 {
             miri.until(LEFT, 300, |miri| miri.get("hero_state") == ON_RAIL && miri.get("hero_angle") == 3000);
+            // The first is where she starts, and the second where she gets fast.
             let speed = -miri.float("hero_speed");
-            // The first is where she starts.
-            let expected = if tricks { 5.4..7.0 } else { 4.7..5.2 };
-            assert!(rail == 1 || expected.contains(&speed), "tricks {tricks}, rail {rail}: {}", miri.tell());
+            assert!(rail < 3 || expected.contains(&speed), "{} tricks, rail {rail}: {}", tricks.len(), miri.tell());
             miri.hold(LEFT | A, 1);
-            miri.hold(LEFT | A | if tricks { B } else { 0 }, 1);
+            miri.hold(A | tricks[rail % tricks.len()], 1);
             if rail < 9 {
                 miri.until(LEFT | A, 100, |miri| miri.get("hero_state") == ON_RAIL);
             }
@@ -561,7 +628,8 @@ fn the_room_can_be_played_there_and_back() {
         let end = |miri: &Player| miri.get("hero_state") == ON_RAIL && miri.get("hero_angle") == 3000;
         frames += miri.until(LEFT, 300, end);
         miri.hold(LEFT | A, 1);
-        miri.hold(LEFT | A | B, 1);
+        // A flip and a spin in turns, because another trick than the last pays double.
+        miri.hold(if rail % 2 == 0 { UP | A | B } else { LEFT | A | B }, 1);
         frames += 2;
         println!("off rail {rail}: {}", miri.tell());
         if rail < 9 {

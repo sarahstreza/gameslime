@@ -8,9 +8,10 @@ GOLD_TEXT  = GOLD_PALETTE << 8
 
 POINTS_ROW = 1
 CHAIN_ROW  = 2
-PAID_ROW   = 6
+TRICK_ROW  = 5
+PAID_ROW   = 7
 HINT_ROW   = 28
-HINTS_BELOW = 190.0                   ; pixels from the top of the stage
+HINTS_BELOW = 200.0                   ; pixels from the top of the stage
 
         .var paid_time, 2             ; until the points in the middle go
         .var hint, 4                  ; the text at the bottom
@@ -81,6 +82,36 @@ show_points:
         call print_number
         set  paid_time, 60
         ret
+
+; The name of a trick that is done. In: r0 = the trick, r1 = 1 if it is not the same as the last one.
+show_trick:
+        push r8
+        push r9
+        mov  r8, r0
+        mov  r9, r1
+        fill_bytes 0, TEXT + TRICK_ROW * 64 * 4, 64 * 4
+        ext  p0, r8
+        shrp p0, #3
+        shlp p0, #3
+        addp p0, #trick_names
+        movp p1, #TEXT + (TRICK_ROW * 64 + 18) * 4
+        mov  r4, #WHITE_TEXT
+        test r9, r9
+        jeq  @name
+        mov  r4, #GOLD_TEXT
+@name:  call print
+        test r9, r9
+        jeq  @done
+        print_at mix_text, 23, TRICK_ROW, GOLD_TEXT
+@done:  set  paid_time, 60
+        pop  r9
+        pop  r8
+        ret
+trick_names:                          ; 8 bytes for each, like a line of `trick_list`
+        .byte "SPIN", 0, 0, 0, 0
+        .byte "GRAB", 0, 0, 0, 0
+        .byte "FLIP", 0, 0, 0, 0
+mix_text: .byte "MIX", 0
 
 ; ---- Bars
 
@@ -189,7 +220,7 @@ draw_signs:
         sub  r0, #1
         stw  [paid_time], r0
         jne  @hint
-        fill_bytes 0, TEXT + PAID_ROW * 64 * 4, 64 * 4
+        fill_bytes 0, TEXT + TRICK_ROW * 64 * 4, 3 * 64 * 4
 
 @hint:  ; What the room says at this place. On the way home it says nothing.
         movp p2, #0

@@ -215,8 +215,44 @@ draw_girl:
         mulf p0, #-6000.0
         ftoi p0, p0
         add  r5, r0
-@draw:  stw  [HERO + SPRITE_SCALE_X], r4
+@draw:  ; On her hands she is upside down, after a quick kick.
+        call on_hands
+        jeq  @upright
+        cmp  r0, #8
+        jltu @kicks
+        mov  r0, #8
+@kicks: shl  r0, #12
+        add  r5, r0
+@upright:
+        stw  [HERO + SPRITE_SCALE_X], r4
         stw  [HERO + SPRITE_ANGLE], r5
+        ret
+
+; Out: r0 = for how many frames she has been on her hands, Z is 1 if she is not.
+on_hands:
+        ldw  r0, [flourish]
+        test r0, r0
+        jeq  @blades
+        mov  r1, #FLOURISH + KICK_TIME + 1
+        sub  r1, r0
+        ; Down again at the end.
+        cmp  r0, #8
+        jgeu @there
+        mov  r1, r0
+@there: mov  r0, r1
+        test r0, r0
+        ret
+@blades:
+        mov  r0, #0
+        ldw  r1, [hero_form]
+        cmp  r1, #ON_BLADES
+        jne  @done
+        ldw  r1, [still]
+        cmp  r1, #STILL_TIME
+        jltu @done
+        mov  r0, r1
+        sub  r0, #STILL_TIME - 1
+@done:  test r0, r0
         ret
 
         .var pose, 2
@@ -231,6 +267,21 @@ choose_pose:
         jne  @done
         mov  r8, #POSE_HURT
         ldw  r0, [stunned]
+        test r0, r0
+        jne  @done
+        call on_hands
+        jeq  @feet
+        ldw  r8, [ticks]
+        shr  r8, #3
+        and  r8, #1
+        add  r8, #POSE_HANDS
+        ldw  r0, [hero_form]
+        cmp  r0, #ON_BLADES
+        jeq  @done
+        add  r8, #2
+        ret
+@feet:  mov  r8, #POSE_BRAKE
+        ldw  r0, [stumble]
         test r0, r0
         jne  @done
         ldw  r0, [trick]

@@ -24,10 +24,12 @@ PART_ACROSS = 8                       ; its direction: how far it goes for each 
 PART_DOWN   = 12
 PART_LENGTH = 16
 PART_ANGLE  = 20
+PART_BEND   = 22                      ; how much it is turned
 PART_PREV   = 24                      ; addresses, or 0 at the ends
 PART_NEXT   = 28
 PART_SIZE   = 32
 MOST_PARTS  = 400
+LOOP_BEND   = 1024                    ; a part that bends upward by more than this belongs to a loop
 
         .var parts, MOST_PARTS * PART_SIZE
         .var parts_end, 4             ; the address after the last one
@@ -58,6 +60,8 @@ lay_rails:
         jne  @room
         brk                           ; too many parts
 @room:  stw  [p6 + PART_ANGLE], r9
+        ldw  r0, [p7 + 4]
+        stw  [p6 + PART_BEND], r0
         ldp  p0, [pen_x]
         stp  [p6 + PART_X], p0
         ldp  p1, [pen_y]
@@ -133,6 +137,10 @@ find_rail:
         jgts @no
         ldp  p1, [p3 + PART_ACROSS]
         cmpf p1, #0.35
+        jlts @no
+        ; A loop catches nobody in the air, so she can jump past it.
+        ldw  r2, [p3 + PART_BEND]
+        cmp  r2, #-LOOP_BEND
         jlts @no
         ldp  p1, [p3 + PART_Y]
         negf p1

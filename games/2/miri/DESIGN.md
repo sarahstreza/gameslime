@@ -16,6 +16,8 @@ This page holds the decisions that the code cannot show. Numbers that a test roo
 
 **Flow is what the game is about.** Going fast has to feel wonderful, and staying fast has to be only just possible. Speed always runs out, and the next rail, slope or trick is what gives it back. A good run is one long save. Everything else on this page gives way to that.
 
+**Trying things pays, and failing costs little.** The fun is the flow, and not getting skating right. So a mistake takes some speed and never stops her, whoever plays boldly gets more, and nobody has to do a trick to get on.
+
 Deep Slime already is a game about exploring with a slime that squeezes through gaps. This one has stages with a start and an end, which get better the more often they are played.
 
 ## Story
@@ -59,11 +61,11 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 | ▼ | Become a ball, for as long as it is held | | The same, at the same speed | Drop off |
 | B | Put on the blades, with a push | | Ground: push, when slow. Air: trick | Trick |
 
-- **Nothing takes the blades off but standing still**, or being hit hard. A button for it would be pressed by accident when a trick comes a moment late, and that would end the run.
+- **Holding B for half a second on the ground takes the blades off**, for climbing. It has to be pressed there, so the button of a trick that is still down when she lands does nothing. Standing still and hard hits take them off too.
 - **B in the air on foot** puts on the blades too, so that she lands rolling.
 - **Landing on a rail always puts on the blades.** Nobody should fall through one for being in the wrong form.
 - **The ball stays a ball** while there is no room to stand up, even when ▼ is let go. After it, she is back on her blades if she still rolls fast, and otherwise on foot.
-- **She is never quite still.** On foot she looks around and after 3 seconds sits down, the ball wobbles, and on her blades she rolls to and fro with her hands on her hips. The sitting one is for the box.
+- **She is never quite still.** On foot she looks around and after 3 seconds sits down, the ball wobbles, and on her blades she rolls to and fro with her hands on her hips, until she does a handstand and the blades fly off. Any button ends it at once. There will be more of these. The sitting one is for the box.
 - **Mercy, as in Deep Slime:** a jump still works some frames after an edge, and a press shortly before landing counts.
 
 ## Moving
@@ -72,16 +74,20 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 - **Ground is at most 45 degrees steep. Everything steeper is a rail**, loops as well. A rail is a list of points and she has a place on it, so a loop needs no special rules for walls and ceilings.
 - **A steep slope that ends is a ramp.** She flies off it when she is fast, and stays on the ground when she is not.
 - **Skating alone is not flow.** Holding a direction gets her to 4 pixels per frame and no further. Flow starts at 5, and the most is 8. Above 4 she slows down all the time, so from the top she has 2 to 3 seconds before it ends.
-- **A rail keeps her at the speed of skating** while the way she goes is held, and dips add to that. Where a rail is steep it does not help her, so a loop needs flow.
-- **Rails with gaps are what holds flow best:** a row of dips that end upward, 7 blocks apart, leaves time for a trick between any two. With one in each gap she stays well inside flow. Clean jumps alone leave her at its very edge, where one mistake ends it. One long rail is dull.
+- **She starts and stops quickly.** Speed is something to keep, not to wait for: skating pace takes half a second, and braking from it a fifth.
+- **A rail keeps her at the speed of skating** while the way she goes is held, and dips add to that.
+- **A loop is a thrill and not a test.** In flow it makes her faster all the way around, and throws her out near the most she can go. At skating pace she feels how steep it is, and at a crawl it is barely possible, but it always works while the way is held. She can also jump past it.
+- **Rails with gaps are what holds flow best:** a row of dips that end upward, 7 blocks apart, leaves time for a trick between any two. With one in each gap she stays well inside flow, and with different ones near the top. Clean jumps alone still keep her at its edge. One long rail is dull.
 - **Speed must be readable.** She is a third of the way from the back edge of the screen when she is fast, so 213 pixels are ahead of her: 0.6 seconds at 6 pixels per frame, and under half a second at 8. So what is ahead shows itself early, with arrows, rails and rows of things to collect, and a fast route never has a blind drop.
 
 ## Tricks
 
 - **A trick gives points and speed, and only when it is landed.** All that ended before she touches the ground pay out at once.
-- **Three of them:** B alone is short, ◀ or ▶ against the way she goes makes it longer, and ▲ the longest. Longer ones give more of both. The longest does not fit into a jump from flat ground, so it needs a ramp, a rail or a drop.
-- **The chain is how flow counts.** Each trick and each rail adds 1 to it and is worth its points times the chain. It ends when she has been out of flow for a while, wipes out or is hit.
-- **Landing in the middle of one is a wipeout:** she splats, gets up, and has lost most of her speed and the chain. It never costs health.
+- **Three of them:** B alone is short, ◀ or ▶ against the way she goes makes it longer, and ▲ the longest. Longer ones give more of both. The longest just fits into a jump from flat ground.
+- **Another trick than the last pays double**, and pushes more. That is what rewards trying things. Pressing B all the time works, but it is worth the least. Whether there is more to do with that button is open.
+- **The chain is how flow counts.** Each trick and each rail adds 1 to it and is worth its points times the chain, up to 20 times. It ends when she has been out of flow for a while or is hit.
+- **70% of a trick is enough to stay on her feet.** She stumbles, loses an eighth of her speed, and gets half of its points. The chain goes on.
+- **Landing before that is a fall.** She is up again in under half a second with 60% of her speed and half of her chain. It never costs health.
 
 ## Health
 
@@ -94,7 +100,7 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 
 - **Gaps of one block** in walls are for rolling through.
 - **Grates** in floors, walls and ceilings are thinner than she is. She flows through once she is a ball and pushes against one, but not at speed, so that a fast ball can roll over them.
-- **A fast ball breaks things**, and so do blades in flow, because stopping for a crate would spoil the run.
+- **A fast ball breaks things**, and so do blades, because stopping for a crate would spoil the run. Out of flow it costs a little speed.
 
 ## Stages
 
@@ -137,7 +143,7 @@ FM and drums as in the other games, with a bass that small speakers can play. Pe
 | 1 | **A test room** with all three forms, slopes, rails, a loop, gaps, grates, tricks and things that hurt, but without real art or foes. It is on the page, and changes until moving through it is fun. She has art to try poses with, not her real look | Built, to be tuned |
 | 2 | **Her look**: Miri in all three forms, as in her picture | Next |
 | 3 | **One whole stage**, as good as the game will be: art, foes, keys, a boss, music, checkpoints, secrets, times | |
-| 4 | **The first world**: its other stage, the map, saving, and the opening | |
+| 4 | **The first world**: its other stage, the map, saving, and the opening with its first lesson | |
 | 5 | **The other worlds** and the ending | |
 | 6 | **Racing a ghost** of the best run in each stage | |
 

@@ -1,11 +1,14 @@
 ; Tricks and what they pay, the chain, points and health.
 ;
 ; A trick runs for some frames. When it is over, its points and its push are kept until she lands, and
-; only then they count. Landing in the middle of one is a wipeout.
+; only then they count. Landing when most of it is done costs a little speed. Before that she falls, and
+; keeps enough of her speed and her chain to go on.
 
         .var trick, 2                 ; 1 + where the one that runs is in `trick_list`, or 0
         .var trick_time, 2            ; frames of it that are over
         .var trick_frames, 2          ; how many it has
+        .var last_trick, 2            ; the one before in this chain, or 0
+        .var stumble, 2               ; frames until she stands well again
         .var kept_points, 2           ; until she lands
         .var kept_push, 4
         .var kept_tricks, 2
@@ -16,9 +19,14 @@
         .var gone_time, 2
 
 MOST_HEALTH = 20
-MERCY       = 5                       ; a trick with this many frames left counts as done
+MERCY       = 3                       ; a trick with this many frames left counts as done
+ENOUGH      = 70                      ; how many percent of one she needs to stay on her feet
+STUMBLE_KEEPS = 0.88                  ; how much of her speed is left after that
+SPLAT_KEEPS = 0.6                     ; and after a fall
 CHAIN_TIME  = 90
-SPLAT_TIME  = 42
+MOST_TIMES  = 20                      ; the chain grows on, but points are never more than times this
+SPLAT_TIME  = 26
+STUMBLE_TIME = 14
 SAFE_TIME   = 75
 STUNNED_TIME = 24
 
@@ -37,7 +45,7 @@ FLIP = 1 + 2 * TRICK_SIZE
 trick_list:
         trick_line 18, 0.7, 100       ; a spin
         trick_line 30, 1.4, 250       ; a grab
-        trick_line 54, 2.4, 600       ; a flip, which needs more than a jump from level ground
+        trick_line 38, 2.4, 600       ; a flip, which takes most of a jump from level ground
 
 ; Go on with a trick, or start one. For blades in the air or on a rail.
 run_trick:
@@ -80,30 +88,55 @@ run_trick:
         effect sound_trick
 @done:  ret
 
-; Keep what the trick pays.
+; Keep what the trick pays. One that is not the same as the last pays double, and pushes more.
 finish_trick:
         ldw  r4, [trick]
         test r4, r4
         jeq  @done
-        ext  p2, r4
-        addp p2, #trick_list - 1
-        ldw  r0, [kept_tricks]
+        push r8
+        mov  r8, #0                   ; 1 if it is another one
+        ldw  r0, [last_trick]
+        test r0, r0
+        jeq  @same
+        cmp  r0, r4
+        jeq  @same
+        mov  r8, #1
+@same:  stw  [last_trick], r4
+        mov  r0, r4
+        mov  r1, r8
+        call show_trick
+        ldw  r4, [trick]
+        ext  p1, r4
+        addp p1, #trick_list - 1
+        ldw  r4, [p1 + TRICK_POINTS]
+        ldp  p3, [p1 + TRICK_PUSH]
+        test r8, r8
+        jeq  @keep
+        shl  r4, #1
+        mulf p3, #1.4
+@keep:  call keep
+        set  trick, 0
+        pop  r8
+@done:  ret
+
+; Something that counts as a trick. In: r4 = its points, p3 = its push.
+keep:   ldw  r0, [kept_tricks]
         add  r0, #1
         stw  [kept_tricks], r0
         ; Its points, times how long the chain will be then.
         ldw  r1, [chain]
         add  r1, r0
-        ldw  r2, [p2 + TRICK_POINTS]
-        mul  p0, r1, r2
+        cmp  r1, #MOST_TIMES
+        jleu @times
+        mov  r1, #MOST_TIMES
+@times: mul  p0, r1, r4
         ldw  r2, [kept_points]
         add  r0, r2
         stw  [kept_points], r0
         ldp  p0, [kept_push]
-        ldp  p1, [p2 + TRICK_PUSH]
-        addf p0, p1
+        addf p0, p3
         stp  [kept_push], p0
-        set  trick, 0
-@done:  ret
+        ret
 
 ; Forget about tricks that have not been landed.
 drop_tricks:
@@ -117,8 +150,11 @@ drop_tricks:
 ; Pay what was kept: points, and speed the way she goes.
 pay:    ldw  r0, [kept_tricks]
         test r0, r0
-        jeq  @done
+        jne  pay_now
+        ret
+pay_now:
         ldw  r1, [chain]
+        ldw  r0, [kept_tricks]
         add  r1, r0
         stw  [chain], r1
         set  chain_left, CHAIN_TIME
@@ -135,7 +171,6 @@ pay:    ldw  r0, [kept_tricks]
         stp  [hero_speed], p0
         effect sound_pay
         jmp  drop_tricks
-@done:  ret
 
 ; She is on the ground again.
 land_tricks:
@@ -145,18 +180,46 @@ land_tricks:
         ldw  r0, [trick]
         test r0, r0
         jeq  pay
-        ldw  r0, [trick_frames]
+        ldw  r5, [trick_frames]
         ldw  r1, [trick_time]
+        mov  r0, r5
         sub  r0, r1
         cmp  r0, #MERCY
-        jgtu @wipeout
+        jgtu @rough
         call finish_trick
         jmp  pay
-@wipeout:
-        call drop_tricks
-        call lose_chain
+@rough: ; How much of it is done?
+        mov  r0, #100
+        mul  p1, r1, r0
+        div  p1, p1, r5
+        cmp  r2, #ENOUGH
+        jltu @fall
+        ; Enough. Half of its points, and it does not count for the chain.
+        ldw  r0, [trick]
+        ext  p1, r0
+        addp p1, #trick_list - 1
+        ldw  r1, [p1 + TRICK_POINTS]
+        shr  r1, #1
+        ldw  r0, [kept_points]
+        add  r0, r1
+        stw  [kept_points], r0
+        call pay_now
         ldp  p0, [hero_speed]
-        mulf p0, #0.4
+        mulf p0, #STUMBLE_KEEPS
+        stp  [hero_speed], p0
+        set  stumble, STUMBLE_TIME
+        set  squash, 190
+        mov  r0, #2
+        call splash
+        effect sound_stumble
+        ret
+@fall:  call drop_tricks
+        ldw  r0, [chain]
+        shr  r0, #1
+        stw  [chain], r0
+        set  last_trick, 0
+        ldp  p0, [hero_speed]
+        mulf p0, #SPLAT_KEEPS
         stp  [hero_speed], p0
         set  splat, SPLAT_TIME
         set  squash, 150
@@ -167,20 +230,10 @@ land_tricks:
 
 ; She is on a rail, which counts like a trick. One that still runs goes on there.
 land_on_rail:
-        ldw  r0, [kept_tricks]
-        add  r0, #1
-        stw  [kept_tricks], r0
-        ldw  r1, [chain]
-        add  r1, r0
-        mov  r2, #50
-        mul  p0, r1, r2
-        ldw  r1, [kept_points]
-        add  r0, r1
-        stw  [kept_points], r0
-        ; Its push is small, and all of it comes a moment later, from `run_rail`.
-        ldp  p0, [kept_push]
-        addf p0, #0.3
-        stp  [kept_push], p0
+        ; Its push is small, and all of it comes a moment later, from `count_chain`.
+        mov  r4, #50
+        movf p3, #0.3
+        call keep
         set  rail_pays, 1
         ret
         .var rail_pays, 2
@@ -188,6 +241,7 @@ land_on_rail:
 lose_chain:
         set  chain, 0
         set  chain_left, 0
+        set  last_trick, 0
         ret
 
 ; Once a frame: the chain ends some time after flow does. In the air and on a rail it waits.
