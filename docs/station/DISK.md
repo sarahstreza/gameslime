@@ -21,7 +21,9 @@ The clusters that the header and the table lie in are taken from the start. Bloc
 | 12 | 4 | How many clusters the disk has, with those of the header and the table |
 | 16 | 4 | First cluster of the outermost folder |
 | 20 | 32 | Name of the disk in UTF-8, ending in 0 |
-| 52 | 460 | 0 |
+| 52 | 4 | How many [changes](#changing-a-disk-safely) follow, 0–3 |
+| 56 | 408 | The changes, 136 bytes each |
+| 464 | 48 | 0 |
 
 ## Table
 
@@ -63,4 +65,16 @@ The computer can be switched off at any moment. A block is written whole or not 
 3. Write the block with the entry. It now leads to the new chain and no longer to the old one.
 4. Write the table again, with the old chain free.
 
-The worst that is left behind is clusters that no entry leads to. To upgrade a system, the new `system` folder is written under another name, and then one entry changes from the old folder's first cluster to the new one's.
+A file that only grows keeps its chain. Its new clusters are a chain of their own until step 3, when the last old cluster leads to them, just before the entry has the new size. So a file can have more clusters than its bytes need, and never fewer. What the last ones hold does not matter, and they are used when it grows again.
+
+The worst that is left behind is clusters that no entry leads to.
+
+**Several entries change together** when something gets another name in another folder, or takes the place of a file. Then the header has the changes first, each with these numbers:
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 | Cluster of the entry |
+| 4 | 4 | Where in it, in bytes |
+| 8 | 128 | What the entry becomes |
+
+The block of the header is written with them, then the entries, and then the header with 0 changes. What finds a disk with changes in its header makes them, again or for the first time, before it uses the disk.

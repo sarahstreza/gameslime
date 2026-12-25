@@ -20,6 +20,7 @@ SETTINGS_ORDER = SETTINGS + 4           ; the port to try first and those after 
 SETTINGS_OLDER = SETTINGS + 8           ; 1 to only enlarge the pictures of older consoles, a byte
 
         .include "../shared/keys.asm"
+        .include "../shared/frames.asm"
         .include "../shared/machine.asm"
         .include "../shared/clock.asm"
         .include "../shared/files.asm"
@@ -203,6 +204,7 @@ CART_LENGTH  = 12                       ; the upper 3 bytes of this pair
 CART_LINE    = 16
 CART_LIMIT   = 20
 CART_TITLE   = 32
+CART_SYSTEM  = 76                       ; the operating system that a program needs
 CART_HEADER  = 128
 SLIM = $4D494C53                        ; "SLIM"
 

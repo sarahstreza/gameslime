@@ -14,6 +14,11 @@ const LARGEST: usize = 1 << 30;
 const CLUSTERS: usize = 12;
 const ROOT: usize = 16;
 const NAME: usize = 20;
+/// Entries to write that a power cut may have left: how many, and for each a cluster, a place in it and
+/// the entry.
+const NOTED: usize = 52;
+const MOST_NOTED: u32 = 3;
+const NOTE: usize = 8 + ENTRY;
 /// In the table: no use, and the end of a chain.
 const FREE: u32 = 0;
 const LAST: u32 = u32::MAX;
@@ -82,7 +87,8 @@ impl Disk {
             return Err(format!("the disk has {size} bytes, and this takes up to {LARGEST}"));
         }
         data.resize(data.len().max(size), 0);
-        let disk = Disk { data };
+        let mut disk = Disk { data };
+        disk.make_noted_changes()?;
         disk.check()?;
         Ok(disk)
     }
@@ -166,6 +172,23 @@ impl Disk {
         self.release(entry.cluster);
     }
 
+    /// Write the entries that the header still has.
+    fn make_noted_changes(&mut self) -> Result<(), String> {
+        let count = self.get(NOTED);
+        if count > MOST_NOTED {
+            return Err(format!("the disk's header is damaged: it has {count} changes to make"));
+        }
+        for note in (0..count as usize).map(|number| NOTED + 4 + number * NOTE) {
+            let (cluster, at) = (self.get(note), self.get(note + 4) as usize);
+            if cluster >= self.clusters() || at % ENTRY != 0 || at >= CLUSTER {
+                return Err(format!("the disk's header is damaged: it has a change to cluster {cluster}, byte {at}"));
+            }
+            self.data.copy_within(note + 8..note + NOTE, place(cluster) + at);
+        }
+        self.put(NOTED, 0);
+        Ok(())
+    }
+
     /// Whether every chain ends, belongs to one entry and stays on the disk.
     fn check(&self) -> Result<(), String> {
         let count = self.clusters();
@@ -203,7 +226,7 @@ impl Disk {
                     claim(&path, entry.cluster)?;
                 }
                 let held = if entry.cluster == 0 { 0 } else { self.chain(entry.cluster).len() * CLUSTER };
-                if entry.kind == Kind::File && (entry.size as usize).next_multiple_of(CLUSTER) != held {
+                if entry.kind == Kind::File && entry.size as usize > held {
                     return Err(format!("the disk is damaged: `/{path}` has {} bytes in {held}", entry.size));
                 }
                 if entry.kind == Kind::Folder {

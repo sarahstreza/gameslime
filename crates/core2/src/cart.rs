@@ -14,6 +14,12 @@ const MAGIC: &[u8] = b"SLIM";
 pub const FEATURES: usize = 0x40;
 /// The bit for the pads' sticks, L2 and R2.
 pub const STICKS: u8 = 1;
+/// Where the header of a program for an operating system says where its list of addresses is, followed by
+/// how many it has. Only programs of Slime Station 1 have this and what follows.
+pub const ADDRESSES: usize = 0x44;
+/// Where the header has the name of the operating system that a program needs, in 8 bytes.
+pub const SYSTEM: usize = 0x4C;
+const SYSTEM_END: usize = SYSTEM + 8;
 
 /// Whether a file is a program for a kind of machine. It may still be damaged.
 pub fn is_for<M: Model>(rom: &[u8]) -> bool {
@@ -131,7 +137,8 @@ impl Cart {
         if rom[FEATURES] & !STICKS != 0 {
             return Err(CartError::Features(rom[FEATURES]));
         }
-        if let Some(at) = (FEATURES + 1..HEADER_SIZE).find(|at| rom[*at] != 0) {
+        let known = if place.start == Station::PROGRAM { ADDRESSES..SYSTEM_END } else { 0..0 };
+        if let Some(at) = (FEATURES + 1..HEADER_SIZE).find(|at| rom[*at] != 0 && !known.contains(at)) {
             return Err(CartError::Reserved(at));
         }
         let sticks = rom[FEATURES] & STICKS != 0;

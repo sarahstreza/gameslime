@@ -69,6 +69,50 @@ fn a_program_is_in_work_ram_with_its_variables_after_it() {
     assert!(errors.contains("the program is too large: this goes 65670 bytes past the end of work RAM"), "{errors}");
 }
 
+const SYSTEM: &str = ".console 3\n.title \"Test\"\n.id \"test\"\n.system \"ooze\"\n.reset start\n.var first, 2\n";
+
+#[test]
+fn a_program_for_a_system_lists_its_addresses() {
+    let code = "start: call next\nnext: movp p1, #first + 2\nmovp p2, #VIDEO\nldw r1, [p1+2]\nmov r0, #last - start\n\
+                copy_bytes next, VIDEO, 2\n.byte 1\nlast: .long next, 7, last - next\n\
+                .asset table, data\n.long table\n.endasset\n";
+    let rom = build_with(&format!("{SYSTEM}{code}"), &[]).unwrap().rom;
+    let long = |at: usize| u32::from_le_bytes(*rom[at..].first_chunk().unwrap());
+    assert_eq!(long(0x0C) >> 8, rom.len() as u32);
+    assert_eq!(rom[0x4C..0x54], *b"ooze\0\0\0\0");
+    let (end, count) = (long(0x44) as usize, long(0x48) as usize);
+    assert_eq!(rom.len(), end + count * 4);
+    assert_eq!(long(0x14), 0x101_0000 + end as u32 + 2, "its variables take the place of the list");
+    let addresses: Vec<usize> = (0..count).map(|n| long(end + n * 4) as usize).collect();
+    let start = 0x80;
+    let copy = start + 6 + 6 + 6 + 4 + 4;
+    let last = copy + 16 + 2;
+    let record = last + 12;
+    // The start and the end of the variables in the header, the call, the number for p1, the record of the
+    // copy, its first address, the first number of the table, and the asset's.
+    let expected = [0, 0x14, start + 2, start + 8, copy + 4, last, record + 4, record + 20];
+    assert_eq!(addresses, expected);
+    assert_eq!(addresses.iter().map(|at| long(*at)).collect::<Vec<_>>()[2..4], [0x101_0086, 0x101_0002 + end as u32]);
+    Cart::load_program(rom).unwrap();
+}
+
+#[test]
+fn a_program_for_a_system_cannot_depend_on_its_place() {
+    for (line, expected) in [
+        ("mov r0, #lo(start)", "game.asm:8: error: this depends on where the program is in memory"),
+        ("mov r0, #hi(first)", "game.asm:8: error: this depends on where the program is in memory"),
+        (".long 0 - first", "game.asm:8: error: this depends on where the program is in memory"),
+        ("copy_bytes start, VIDEO, first / 65536", "game.asm:8: error: this depends on where"),
+        (".vblank start", "interrupts cannot belong to a program that an operating system starts"),
+        (".rom", "the machine's ROM cannot belong to a program that an operating system starts"),
+        (".system \"Ooze!\"", "\"Ooze!\" is not the name of an operating system\n  fix: use 1 to 8 lowercase letters"),
+        (".system \"other\"", "`.system` is already given at game.asm:4"),
+    ] {
+        let error = build_with(&format!("{SYSTEM}start: jmp start\n{line}\n"), &[]).unwrap_err().join("\n");
+        assert!(error.contains(expected), "{line}: {error}");
+    }
+}
+
 #[test]
 fn copies_reach_every_memory() {
     let mut m = machine(

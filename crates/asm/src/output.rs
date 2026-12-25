@@ -252,7 +252,7 @@ impl Program<'_> {
 
     /// Where the header is, except on Game Slime.
     pub fn code_start(&self) -> i64 {
-        if self.is_in_ram() { Station::PROGRAM.into() } else { self.console.rom_start() }
+        if self.is_in_ram() { i64::from(Station::PROGRAM) + self.moved } else { self.console.rom_start() }
     }
 
     /// The addresses of a bank, without the header.

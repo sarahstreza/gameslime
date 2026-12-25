@@ -8,24 +8,7 @@
 ;       movp p0, #buffer
 ;       call read_file
 
-CLUSTER_SIZE   = 4096
-CLUSTER_BLOCKS = CLUSTER_SIZE / BLOCK_SIZE
-LAST_CLUSTER   = $FFFFFFFF
-DISK_FORMAT    = 1
-
-HEADER_FORMAT   = 8
-HEADER_CLUSTERS = 12
-HEADER_ROOT     = 16
-
-ENTRY_KIND    = 0
-ENTRY_PROGRAM = 2
-ENTRY_CLUSTER = 4
-ENTRY_BYTES   = 8
-ENTRY_DATE    = 12
-ENTRY_NAME    = 16
-ENTRY_SIZE    = 128
-IS_FILE   = 1
-IS_FOLDER = 2
+        .include "disk.asm"
 
         .var disk, 4                    ; the registers of the disk's port
         .var disk_header, BLOCK_SIZE

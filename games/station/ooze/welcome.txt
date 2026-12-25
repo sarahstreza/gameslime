@@ -1,0 +1,7 @@
+Welcome to your new hard drive!
+
+This computer runs Ooze. Type help to see what it can do, or try these:
+
+  ls -l system/programs
+  count | cat > numbers &
+  ps

@@ -7,13 +7,17 @@ use crate::eval::{Place, Value, long};
 use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::output::writes_to_rom;
-use crate::program::Program;
-use slime_core2::cart::{FEATURES, STICKS};
+use crate::program::{Code, Program};
+use slime_core2::cart::{ADDRESSES, FEATURES, STICKS, SYSTEM};
 use slime_core2::isa::{self, Half, Tail};
 use slime_core2::memory::REGISTERS;
 use slime_core2::{Model, Station, Two};
 
 const HERE: Place = Place::Bank(0);
+
+/// Where a program is laid out for the second time, to find the addresses in it. Both halves of an
+/// address differ then, so that half of one is not taken for a whole one.
+pub const ELSEWHERE: i64 = 0x1_2340;
 
 impl Program<'_> {
     pub fn encode2(&self, instruction: &Instruction) -> Result<Vec<u8>> {
@@ -111,6 +115,20 @@ impl Program<'_> {
                 }
             }
         }
+        if let Some((_, system)) = self.settings.get(".system") {
+            rom[SYSTEM..][..system.len()].copy_from_slice(system.as_bytes());
+            for (key, fix) in [
+                (".vblank", "remove `.vblank` and ask the system to wait"),
+                (".line", "remove `.line`"),
+                (".rom", "remove `.rom` or `.system`"),
+            ] {
+                if let Some((line, _)) = self.settings.get(key) {
+                    let what = if key == ".rom" { "the machine's ROM" } else { "interrupts" };
+                    let message = format!("{what} cannot belong to a program that an operating system starts");
+                    self.report(*line, problem::<()>(message, fix).unwrap_err());
+                }
+            }
+        }
         rom[0x08..0x0C].copy_from_slice(b"SLIM");
         rom[0x0C] = if self.console == Console::Station { Station::VERSION } else { Two::VERSION };
         let length = rom.len() as u32;
@@ -121,6 +139,51 @@ impl Program<'_> {
             rom[FEATURES] |= STICKS;
         }
         self.write_names(rom);
+    }
+
+    /// Put a list of the addresses in a program after it, so that an operating system can load it
+    /// anywhere. `elsewhere` is the same program laid out `ELSEWHERE` bytes further on.
+    pub fn append_addresses(&self, rom: &mut Vec<u8>, elsewhere: &[u8]) {
+        let long = |rom: &[u8], at: usize| {
+            rom.get(at..at + 4).map(|bytes| i64::from(u32::from_le_bytes(bytes.try_into().expect("it has 4"))))
+        };
+        let end = rom.len();
+        let mut addresses = Vec::new();
+        let mut at = 0;
+        while at < end {
+            if rom[at..at + 2] == elsewhere[at..at + 2] {
+                at += 2;
+            } else if long(rom, at).zip(long(elsewhere, at)).is_some_and(|(here, there)| there - here == ELSEWHERE) {
+                // The header is adjusted with the rest, as it holds addresses too.
+                addresses.extend((at as u32).to_le_bytes());
+                at += 4;
+            } else {
+                self.report(
+                    self.line_at(at),
+                    problem::<()>(
+                        "this depends on where the program is in memory, which is not known before it is loaded",
+                        "use the whole address: `movp` in place of `lo( )` and `hi( )`, and `.long` in a table",
+                    )
+                    .unwrap_err(),
+                );
+                at += 4;
+            }
+        }
+        rom[ADDRESSES..][..4].copy_from_slice(&(end as u32).to_le_bytes());
+        rom[ADDRESSES + 4..][..4].copy_from_slice(&(addresses.len() as u32 / 4).to_le_bytes());
+        rom.extend(addresses);
+        let length = rom.len() as u32;
+        rom[0x0D..0x10].copy_from_slice(&length.to_le_bytes()[..3]);
+    }
+
+    /// The line that a byte of the program comes from.
+    fn line_at(&self, at: usize) -> usize {
+        let address = at + self.code_start() as usize;
+        let items = &self.banks[&0];
+        let copies = items.iter().filter(|item| matches!(item.code, Code::Copy(_)));
+        let lines = items.iter().chain(copies).map(|item| item.line).chain(self.assets.iter().map(|asset| asset.line));
+        let before = lines.zip(&self.addresses[&0]).take_while(|(_, start)| **start <= address);
+        before.last().map_or(0, |(line, _)| line)
     }
 
     /// Check that a label for the hardware is one of code, as far as its address shows.

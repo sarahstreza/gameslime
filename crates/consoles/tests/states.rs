@@ -196,7 +196,7 @@ fn a_computer_has_no_states_but_can_be_reset() {
         }
         console.picture().to_vec()
     };
-    let mut console = Console::start(game("station/system/system")).unwrap();
+    let mut console = Console::start(game("station/hello")).unwrap();
     assert!(console.has_keyboard());
     assert_eq!((console.screen(), console.state_size()), ([640, 480], 0));
     assert_eq!(console.save_state(&mut []), Err(StateError::Missing));

@@ -207,6 +207,7 @@ impl Console {
                 ".reset",
                 ".rom",
                 ".sticks",
+                ".system",
                 ".title",
                 ".var",
                 ".vblank",

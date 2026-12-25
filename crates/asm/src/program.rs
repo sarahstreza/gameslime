@@ -120,8 +120,11 @@ pub struct Program<'a> {
     pub banks: BTreeMap<u8, Vec<Item>>,
     /// The address of each item and of the end of each bank, once known.
     pub addresses: BTreeMap<u8, Vec<usize>>,
-    /// `.title` and `.id`, then `.reset`, `.vblank`, `.line`, `.sticks` and `.rom`, with their lines.
+    /// `.title`, `.id` and `.system`, then `.reset`, `.vblank`, `.line`, `.sticks` and `.rom`, with their
+    /// lines.
     pub settings: HashMap<&'static str, (usize, String)>,
+    /// How far from its usual place in work RAM the program is laid out.
+    pub moved: i64,
     pub constants: Memo<Number>,
     sizes: Memo<i64>,
     infos: Memo<Info>,
@@ -150,6 +153,7 @@ impl<'a> Program<'a> {
             banks: BTreeMap::from([(0, Vec::new())]),
             addresses: BTreeMap::new(),
             settings: HashMap::new(),
+            moved: 0,
             constants: Memo::default(),
             sizes: Memo::default(),
             infos: Memo::default(),
@@ -343,18 +347,19 @@ impl<'a> Program<'a> {
                 self.banks.entry(bank).or_default();
                 Ok(())
             }
-            ".title" | ".id" => {
+            ".title" | ".id" | ".system" => {
                 let [Token::Text(text)] = rest else {
                     return problem(format!("`{name}` needs one quoted text"), format!("write `{name} \"slime\"`"));
                 };
-                let key = if name == ".title" { ".title" } else { ".id" };
+                let key = [".title", ".id", ".system"].into_iter().find(|key| *key == name).expect("matched above");
                 if key == ".title" && (text.is_empty() || text.len() > 32 || text.contains('\0')) {
                     return problem(format!("the title is {} bytes", text.len()), "use 1 to 32 bytes of text");
                 }
                 let allowed = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"-_".contains(&c);
-                if key == ".id" && !((1..=8).contains(&text.len()) && text.bytes().all(allowed)) {
+                if key != ".title" && !((1..=8).contains(&text.len()) && text.bytes().all(allowed)) {
+                    let what = if key == ".id" { "a valid game ID" } else { "the name of an operating system" };
                     return problem(
-                        format!("{text:?} is not a valid game ID"),
+                        format!("{text:?} is not {what}"),
                         "use 1 to 8 lowercase letters, digits, `-` or `_`",
                     );
                 }

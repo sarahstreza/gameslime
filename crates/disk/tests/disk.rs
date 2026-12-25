@@ -119,10 +119,37 @@ fn damage_is_found_when_a_disk_is_opened() {
         (root + 8, 20_000, "has 20000 bytes in 8192"),
         (root, 3, "neither a file nor a folder"),
         (root + 16, 0, "is not a name"),
+        (52, 4, "has 4 changes to make"),
     ] {
         let mut data = good.clone();
         data[at..at + 4].copy_from_slice(&u32::to_le_bytes(value));
         let error = Disk::open(data).unwrap_err();
         assert!(error.contains(expected), "{expected}: {error}");
     }
+}
+
+#[test]
+fn what_a_power_cut_can_leave_is_no_damage() {
+    let mut disk = Disk::new(MB, "").unwrap();
+    disk.write("a", &[1; 5000], false, 0).unwrap();
+    let mut data = disk.data().to_vec();
+    let root = long(&disk, 16) as usize * 4096;
+    // More clusters than its bytes need.
+    data[root + 8..][..4].copy_from_slice(&100u32.to_le_bytes());
+    assert_eq!(Disk::open(data).unwrap().read("a").unwrap(), [1; 100]);
+    // Changes in the header: the entry goes to another place, under another name.
+    let mut data = disk.data().to_vec();
+    let mut entry = data[root..root + 128].to_vec();
+    entry[16] = b'b';
+    let mut changes = 2u32.to_le_bytes().to_vec();
+    for (at, entry) in [(128, entry), (0, vec![0; 128])] {
+        changes.extend(long(&disk, 16).to_le_bytes());
+        changes.extend(u32::to_le_bytes(at));
+        changes.extend(entry);
+    }
+    data[52..][..changes.len()].copy_from_slice(&changes);
+    let disk = Disk::open(data).unwrap();
+    assert_eq!(tree(&disk, ""), ["b: 5000"]);
+    assert_eq!(disk.read("b").unwrap(), [1; 5000]);
+    assert_eq!(long(&disk, 52), 0);
 }

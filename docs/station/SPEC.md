@@ -246,6 +246,16 @@ Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the ne
 
 A program is one file, the same on a cartridge and on a disk. Its header is that of a [Game Slime 2 cartridge](../2/SPEC.md#cartridge-and-tools), with 3 as the console. It is loaded, with its header, at `$1010000` in work RAM, and its variables come after it. A file whose start is in ROM is a ROM for the machine itself.
 
+A program can also be for an operating system, which loads several and puts each where there is room. Its header has more:
+
+| Offset | Size | Contents |
+|---|---|---|
+| `$44` | 4 | Where in the file its list of addresses starts. The program's variables take the same place, once the system has read the list |
+| `$48` | 4 | How many addresses the list has |
+| `$4C` | 8 | Name of the system that it needs, such as `ooze`, padded with zeros |
+
+Each entry of the list is 4 bytes and says where in the file an address is, counted from the start of the file. Those of the header are in it too. Every address there is right for a program at `$1010000`, so a system that loads it somewhere else adds the difference to each. The BIOS does not start such a program.
+
 ## BIOS
 
 The machine's ROM, written in its own assembly: [`games/station/bios`](../../games/station/bios/bios.asm). At power-on it counts the memory and lists what is in the ports. For 2 seconds it waits for the Delete key, which opens the setup, or for Enter, which goes on at once. Then it starts the first port that has something to start:
@@ -301,9 +311,9 @@ A Game Slime or Game Slime 2 cartridge in the reader starts like any other, with
 
 Programs for this computer come on a disk or on a cartridge. A cartridge can hold a program to run, an installer that puts one on a disk, or both.
 
-**The operating system is called Ooze.** It starts as text, with UNIX habits: a tree of files, a shell, `ls`, `cd`, `cp`, `mv`, `rm`, `mkdir`, `cat`, `more`, `ps`, `kill`, `date`, pipes, `>` and `<`, and `&` for the background. Several programs run at once, by turns that the timer gives them. A graphical system in the way of the Macintosh and the Amiga comes later, on the same kernel.
+**The operating system is called [Ooze](OOZE.md).** It starts as text, with UNIX habits: a tree of files, a shell, `ls`, `cd`, `cp`, `mv`, `rm`, `mkdir`, `cat`, `more`, `ps`, `kill`, `date`, pipes, `>` and `<`, and `&` for the background. Several programs run at once, by turns that the timer gives them. A graphical system in the way of the Macintosh and the Amiga comes later, on the same kernel.
 
-**Programs ask the kernel for things** by `call` through an address that it leaves at a fixed place.
+**Programs ask the kernel for things** by [`call`](OOZE.md#calls) to addresses at a fixed place.
 
 **A program can run anywhere in memory.** Jumps hold whole addresses, so the assembler lists where the addresses in a program are, and Ooze adjusts them when it loads the program.
 
@@ -346,13 +356,13 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first three are built. [`games/station/system`](../../games/station/system/system.asm) is what the disk starts until there is Ooze, and [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
+Each step is one pull request, ending in something that runs on the page. The first four are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. One thread draws them. On the server above that is too slow for Chrome and for some moments of others, which then fall back to enlarged pictures. Several workers come in step 6, which cannot do without them.
-4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
-5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.
+4. **The kernel of Ooze** (built): files, loading programs, running several, and system calls. A shell and a few programs show them.
+5. **The rest of the shell and the tools**, and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
 7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
 8. **The mouse and the graphical operating system**, with a design of its own first.

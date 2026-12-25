@@ -16,16 +16,18 @@ COLUMNS  = SCREEN_WIDTH / 8
 ROWS     = SCREEN_HEIGHT / 16 - 1       ; without the bar
 MAP_ROWS = 32                           ; in letters
 
-; Each ink has a paper in the palette too. `PAPER` is the same for all but the last.
-WHITE_INK  = 0
-GREEN_INK  = 1
-DIM_INK    = 2
+; Each ink has a paper in the palette too. `PAPER` is the same for all but the last. The first 16 are in the
+; order that terminals have, 8 colors and then brighter ones.
+BLACK_INK  = 0
+PINK_INK   = 1
+GREEN_INK  = 2
 YELLOW_INK = 3
-PINK_INK   = 4
-BLUE_INK   = 5
-ORANGE_INK = 6
-BAR_INK    = 7
-INKS       = 8
+BLUE_INK   = 4
+PURPLE_INK = 5
+CYAN_INK   = 6
+WHITE_INK  = 7
+DIM_INK    = 8
+BAR_INK    = 16
 
 PAPER = rgb(16, 20, 40)
 
@@ -39,19 +41,29 @@ FREE_VIDEO   = VIDEO + $10000           ; what this leaves to others
 
         .var column, 2                  ; where the next letter goes, 0 to COLUMNS
         .var row, 2                     ; and its row in the map
+        .var first_row, 2               ; the row of the map that is first on the screen
         .var used_rows, 2               ; rows on the screen that have been used, 1 to ROWS
         .var ink, 2
         .var cursor_since, 2            ; the frame when the cursor last moved, to blink from there
 
         .asset text_colors, palette
         .word 0
-        .word PAPER, rgb(232, 240, 232)
+        .word PAPER, rgb(0, 0, 0)
+        .word PAPER, rgb(255, 112, 136)
         .word PAPER, rgb(120, 232, 104)
+        .word PAPER, rgb(255, 208, 80)
+        .word PAPER, rgb(104, 168, 255)
+        .word PAPER, rgb(208, 136, 255)
+        .word PAPER, rgb(96, 224, 224)
+        .word PAPER, rgb(232, 240, 232)
         .word PAPER, rgb(128, 144, 168)
-        .word PAPER, rgb(255, 224, 96)
-        .word PAPER, rgb(255, 136, 168)
-        .word PAPER, rgb(112, 192, 255)
-        .word PAPER, rgb(255, 168, 80)
+        .word PAPER, rgb(255, 168, 184)
+        .word PAPER, rgb(176, 255, 160)
+        .word PAPER, rgb(255, 240, 152)
+        .word PAPER, rgb(168, 208, 255)
+        .word PAPER, rgb(232, 192, 255)
+        .word PAPER, rgb(176, 255, 248)
+        .word PAPER, rgb(255, 255, 255)
         .word rgb(96, 216, 88), rgb(8, 32, 24)
         .endasset
 
@@ -108,6 +120,7 @@ clear_screen:
         mov  r0, #0
         stw  [column], r0
         stw  [row], r0
+        stw  [first_row], r0
         mov  r0, #1
         stw  [used_rows], r0
         mov  r0, #-16                   ; the bar is above the first row
@@ -269,6 +282,10 @@ new_row:
         ldw  r0, [LAYER0_Y]
         add  r0, #16
         stw  [LAYER0_Y], r0
+        ldw  r0, [first_row]
+        add  r0, #1
+        and  r0, #MAP_ROWS - 1
+        stw  [first_row], r0
         ret
 
 ; Write text.

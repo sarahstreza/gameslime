@@ -57,6 +57,7 @@ on_keys:
 
 - **A program is loaded into work RAM**, from a cartridge or a disk, by the [BIOS](SPEC.md#bios). So it can change its own data, and `.var` is for what starts at 0 and takes no space in the file.
 - **`.rom`** makes the machine's ROM instead, for a BIOS: code and data from `$E00080`, up to 128 KB, and `.var` from `$1000000`.
+- **`.system "ooze"`** makes a program for [Ooze](OOZE.md#writing-a-program), or for another operating system with a name of up to 8 small letters. Such a system can load it anywhere in memory, so the file ends with [a list of the addresses in it](SPEC.md#programs). The assembler counts from `$1010000` all the same, and the `.map` file has those addresses. Whatever depends on the real place in another way is an error, such as `lo( )` of a label. `.vblank` and `.line` are errors too.
 - **`.vblank` and `.line`** set what `HANDLER_VBLANK` and `HANDLER_LINE` hold at first. Other handlers are only in registers.
 - **The assembler counts on the first model's 8 MB** for `.var`. A program that wants more memory than that asks `RAM_SIZE`.
 
@@ -105,9 +106,11 @@ A program is in port 2, as a cartridge, and the [BIOS](SPEC.md#bios) starts it a
 
 ```sh
 slime disk new my.disk "My disk"
-slime disk put my.disk station/system/system.slime system/start
+slime disk put my.disk my-system.slime system/start
 slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 ```
+
+`scripts/build-disk.sh my.disk` makes the disk of a new computer, with [Ooze](OOZE.md).
 
 `--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.
 

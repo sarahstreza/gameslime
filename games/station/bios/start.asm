@@ -162,6 +162,10 @@ check_program:
         ldp  p0, [PROGRAM]              ; a ROM starts somewhere else
         cmpp p0, #PROGRAM + CART_HEADER
         jltu @problem
+        movp p2, #@needs_system
+        ldb  r0, [PROGRAM + CART_SYSTEM]
+        test r0, r0
+        jne  @problem
         movp p2, #too_large
         ldp  p1, [RAM_SIZE]
         addp p1, #WORK_RAM - STACK_SIZE
@@ -179,6 +183,8 @@ check_program:
         stp  [problem], p2
         movp p0, #0
         ret
+@needs_system:
+        .byte " has a program that only an operating system can start.\n", 0
 not_a_program:
         .byte " has nothing that this computer can start.\n", 0
 too_large:

@@ -466,7 +466,7 @@ const startComputer = async (frames, cartridge) => {
 
 test("Slime Station 1 answers its keyboard", async () => {
   const start = async (events) => {
-    const computer = await startComputer(260);
+    const computer = await startComputer(300);
     assert.equal(computer.keyboard, true);
     for (const event of events) computer.addKey(event);
     for (let frame = 0; frame < 5; frame++) computer.runFrame();
@@ -489,11 +489,11 @@ test("the computer's disk goes in and out in pieces", async () => {
     }
     for (let frame = 0; frame < 20; frame++) computer.runFrame();
   };
-  const computer = await startComputer(260);
+  const computer = await startComputer(300);
   const before = computer.disk.slice();
   assert.equal(before.length, DISK_SIZE);
   assert.deepEqual(computer.takeDiskChanges(), []);
-  type(computer, "note Hello\n");
+  type(computer, "echo Hello > hello\n");
   const changes = computer.takeDiskChanges();
   assert.ok(changes.length > 0 && changes.length < 4);
   assert.deepEqual(computer.takeDiskChanges(), []);
@@ -515,7 +515,7 @@ test("the computer's disk goes in and out in pieces", async () => {
 });
 
 test("a cartridge starts before the computer's disk, and the settings are kept", async () => {
-  const [disk, cartridge] = await Promise.all([startComputer(260), startComputer(260, file("station/hello.slime"))]);
+  const [disk, cartridge] = await Promise.all([startComputer(300), startComputer(300, file("station/hello.slime"))]);
   assert.equal(cartridge.keyboard, true);
   assert.ok(!Buffer.from(disk.picture).equals(Buffer.from(cartridge.picture)));
   const computer = await Console.computer(wasm);
@@ -526,11 +526,11 @@ test("a cartridge starts before the computer's disk, and the settings are kept",
 
 test("the computer plays the games of the older consoles", async () => {
   for (const [name, sticks] of [["hop", false], ["2/squadron", true]]) {
-    const computer = await startComputer(260, file(`${name}.slime`));
+    const computer = await startComputer(300, file(`${name}.slime`));
     assert.deepEqual([computer.keyboard, computer.sticks], [false, sticks], name);
     assert.deepEqual([computer.width, computer.height], [640, 480]);
     const held = async (pad) => {
-      const computer = await startComputer(260, file(`${name}.slime`));
+      const computer = await startComputer(300, file(`${name}.slime`));
       computer.setPad(pad);
       for (let frame = 0; frame < 30; frame++) computer.runFrame();
       return Buffer.from(computer.picture);
@@ -559,7 +559,7 @@ test("a cartridge in the computer keeps its own save, which its own console can 
 });
 
 test("a slow device only enlarges the picture", async () => {
-  const [finer, enlarged] = await Promise.all([0, 1].map(() => startComputer(260, file("2/chrome.slime"))));
+  const [finer, enlarged] = await Promise.all([0, 1].map(() => startComputer(300, file("2/chrome.slime"))));
   assert.equal(enlarged.drawEnlarged(), true);
   assert.equal(enlarged.drawEnlarged(), false);
   for (const computer of [finer, enlarged]) for (let frame = 0; frame < 3; frame++) computer.runFrame();

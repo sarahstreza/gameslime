@@ -1,0 +1,209 @@
+# Ooze, the operating system of Slime Station 1
+
+Status: **the kernel, a shell and a few programs are built**. More tools and the cartridge that installs Ooze are next in the [plan](SPEC.md#plan).
+
+Ooze has UNIX habits: a tree of files, a shell, small programs that work together, and several of them at once. It is made of ordinary files on a [disk](DISK.md):
+
+| Path | Contents |
+|---|---|
+| `/system/start` | The kernel, which the [BIOS](SPEC.md#bios) starts. Source: [`games/station/ooze/kernel`](../../games/station/ooze/kernel/kernel.asm) |
+| `/system/shell` | The first program. When it ends, it starts again |
+| `/system/programs` | The programs that belong to Ooze |
+| `/programs` | Yours. The shell looks here first |
+
+## The shell
+
+It shows the folder that it is in, and waits for a command: the name of a program and its arguments. A name with `/` in it is a path. Any other is looked for in `/programs` and then in `/system/programs`.
+
+| Typed | Does |
+|---|---|
+| `'one word'` or `"one word"` | Spaces and signs between quotes are part of the word |
+| `a \| b` | `b` reads what `a` writes. Up to 7 programs can follow each other |
+| `a > file` | Writes to a file, which loses what it had |
+| `a >> file` | Writes at the end of a file |
+| `a < file` | Reads from a file |
+| `a & b` | Does not wait for `a`. The shell shows the number of its job, and says when it has ended |
+| `a ; b` | `b` comes after `a` |
+| `# text` | A comment, up to the end of the line |
+| `cd [folder]` | Goes to a folder, or to the outermost one. The shell does this itself |
+| `exit` | Ends the shell |
+
+While a line is typed, the arrows, Home, End, Delete and Backspace change it, and up and down bring back one of the last 16. Control-U empties it. A line has up to 240 characters. **Control-C** ends the programs in front, and **Control-D** at the start of a line ends their input.
+
+| Program | Does |
+|---|---|
+| `cat [files]` | Writes files, or its input |
+| `count [number]` | Counts to it, or for ever, a number each second |
+| `echo words` | Writes the words |
+| `help` | Lists what can be typed |
+| `kill numbers` | Ends processes |
+| `ls [-l] [paths]` | Lists folders, in order of their names. `-l` adds sizes and dates |
+| `ps` | Lists the processes: number, who started it, CPU time in seconds, memory, state and name |
+| `sleep seconds` | Does nothing for so long |
+
+## Files
+
+Paths have `/` between names, and those that start with it begin at the outermost folder. `.` is the folder itself and `..` the one around it. Small and capital letters are different.
+
+**Other disks** are folders in `/disks`, which only its own path leads to, under the numbers of their [ports](SPEC.md#ports): `/disks/3` is the disk in port 3. The one that Ooze started from is `/`, and in there too. A cartridge can also have a disk, which can only be read.
+
+**A file changes when it is closed.** Until then, a program that replaces it writes next to what it had, and after a [power cut](DISK.md#changing-a-disk-safely) the old file is still there. A file that is opened to be changed in place has no such protection.
+
+**One program writes, or several read.** Opening a file is an error while another program writes it, and so is writing one that is open.
+
+## Writing a program
+
+[`.system "ooze"`](ASM.md#differences) makes one. It starts with the number of its arguments in r0 and the address of a table in p1, which has the address of each. Each argument ends in 0. `ret` ends the program, with a result in r0: 0 if all went well.
+
+```asm
+        .console 3
+        .title  "greet"
+        .id     "greet"
+        .system "ooze"
+        .reset  start
+
+ooze_write = $1000060
+OUTPUT     = 1
+
+start:  mov  r0, #OUTPUT
+        movp p1, #greeting
+        movp p2, #greeting_end - greeting
+        call ooze_write
+        mov  r0, #0
+        ret
+
+greeting:
+        .byte "Hello from a program!\n"
+greeting_end:
+```
+
+[`shared/ooze.asm`](../../games/station/shared/ooze.asm) has the names on this page. [`shared/tool.asm`](../../games/station/shared/tool.asm) includes it, and has routines for arguments, text, numbers and mistakes. [`echo`](../../games/station/ooze/programs/echo.asm) shows how little a program is then.
+
+- **Memory:** the kernel puts a program where there is room, with its variables and a stack of 8 KB after it. More comes from `ooze_allocate`. All of it is given back when the program ends.
+- **Turns:** a hundred times a second, the next program that has something to do gets the CPU. A program that waits, for a key or a disk, takes no time.
+- **Nothing is protected.** A program can write over others and over the kernel, or use the hardware next to it. If it does what the CPU [does not allow](SPEC.md#faults), Ooze ends it, shows why and where, and goes on. The address is the one in the program's `.map` file.
+- **At most** 31 processes run at once, with 64 open streams in all and 16 each.
+
+## Calls
+
+A program calls an address at the start of work RAM. r0 to r7 change, and r8 to r15 stay. **The result is in p0, and one below 0 is an [error](#errors).** The other half of the pair is there too: a check of r0 alone is not enough. An address that this Ooze has no call for, up to `$10003F8`, gives `UNKNOWN_CALL`.
+
+### Processes
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$1000000` | `ooze_exit` | r0 result, 0–255 | Does not return |
+| `$1000008` | `ooze_run` | p0 address of a [`RUN` record](#records) | Number of the new process |
+| `$1000010` | `ooze_wait` | r0 number of a process that this one started, or 0 for any. r1 1 to only look | Its number once it has ended, with its own result in r2, or 0 if it still runs |
+| `$1000018` | `ooze_kill` | r0 number | 0. The process ends with result 255 |
+| `$1000020` | `ooze_sleep` | p0 hundredths of a second. 0 lets others go first | 0 |
+| `$1000028` | `ooze_time` | | Hundredths of a second since Ooze started. The date is in [`CLOCK`](SPEC.md#settings-and-clock) |
+| `$1000030` | `ooze_processes` | r0 which one, from 0. p1 room for a [`PROCESS` record](#records) | 1, or 0 after the last |
+
+A new process has the folder of the one that started it. If that one ends first, nobody asks for its result any more.
+
+### Memory
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$1000038` | `ooze_allocate` | p0 bytes | Address, a multiple of 16. The memory holds zeros |
+| `$1000040` | `ooze_free` | p0 address | 0 |
+
+### Files and streams
+
+A stream is a file, a folder, an end of a pipe, or the terminal. A program starts with `INPUT` 0, `OUTPUT` 1 and `ERRORS` 2.
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$1000048` | `ooze_open` | p0 path, r2 `OPEN_READ` 0, `OPEN_REPLACE` 1, `OPEN_APPEND` 2 or `OPEN_CHANGE` 3 | Number of a stream. `OPEN_REPLACE` and `OPEN_APPEND` make a file that is not there |
+| `$1000050` | `ooze_close` | r0 stream | 0 |
+| `$1000058` | `ooze_read` | r0 stream, p1 where to, p2 bytes | How many it was, and 0 only at the end. A pipe or the terminal gives what is there, and waits if that is nothing |
+| `$1000060` | `ooze_write` | r0 stream, p1 from where, p2 bytes | How many it was. Fewer only if the disk is full |
+| `$1000068` | `ooze_seek` | r0 stream of a file, p1 position, up to the end of the file | The position |
+| `$1000070` | `ooze_next` | r0 stream of a folder, p1 room for an [entry](DISK.md#folders) of 128 bytes | 1, or 0 after the last |
+| `$1000078` | `ooze_status` | p0 path, p1 room for its entry | 0 |
+| `$1000080` | `ooze_make_folder` | p0 path | 0 |
+| `$1000088` | `ooze_remove` | p0 path of a file, or of an empty folder | 0 |
+| `$1000090` | `ooze_rename` | p0 path, p1 new path, perhaps in another folder. A file that has that name goes, in the same moment | 0 |
+| `$1000098` | `ooze_mark` | p0 path, r2 1 if the file is a program, or 0 | 0 |
+| `$10000A0` | `ooze_set_folder` | p0 path of the folder where paths without `/` at the start begin | 0 |
+| `$10000A8` | `ooze_get_folder` | p0 room for `PATH_SIZE` 256 bytes | 0 |
+| `$10000B0` | `ooze_disk` | r0 port, 1–4. p1 room for a [`DISK` record](#records) | 0 |
+| `$10000B8` | `ooze_pipe` | | Two streams: what is written to r1 is read from r0. It holds 4 KB |
+
+Reading a pipe that nobody can write to any more is the end of it. **Writing to a pipe that nobody reads ends the program**, so that `count | echo` stops.
+
+### Terminal
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$10000C0` | `ooze_terminal` | r0 `TERMINAL_LINES` 0 or `TERMINAL_KEYS` 1 | What it was |
+| `$10000C8` | `ooze_foreground` | r0 job, or 0 for its own | 0. Only that job reads the terminal from now on, and Control-C ends it, except for the caller |
+| `$10000D0` | `ooze_error_text` | p0 error | Address of what it means, as text ending in 0 |
+
+As long as it gives lines, a person can change one until Enter. With `TERMINAL_KEYS`, each key is there at once as the bytes that terminals send, `ESC [ A` for the up arrow, and Control-C is only byte 3. That ends with the program that asked for it.
+
+What is written to the terminal is text in UTF-8, though its font has only the characters 32–126 so far. These have a meaning:
+
+| Bytes | Do |
+|---|---|
+| 7 | Ring |
+| 8, 9, 10, 13 | One back, to the next column that 8 divides, to the start of the next row, to the start of this one |
+| 11 | To the start of the next row, unless the cursor is at the start of one already |
+| `ESC [ n m` | Colors: 30–37 and 90–97 for the letters, 40–47 for the paper, 39 and 49 for the usual ones, 1 brighter, 7 and 27 swapped or not, 0 as at the start. Several with `;` between them |
+| `ESC [ y ; x H` | Go to a row and a column, from 1 |
+| `ESC [ n A`, `B`, `C`, `D` | Go up, down, right, left |
+| `ESC [ J`, `ESC [ 2 J` | Erase from the cursor on, or everything |
+| `ESC [ K` | Erase the rest of the row |
+| `ESC [ ? 25 l`, `h` | Hide the cursor, or show it |
+
+The screen has 29 rows of 80 letters under the bar.
+
+### Records
+
+| `RUN` | Bytes | |
+|---|---|---|
+| +0 | 4 | Address of the program's path |
+| +4 | 4 | Address of its arguments, one after another, each ending in 0 |
+| +8 | 2 | How many there are |
+| +10 | 2 | The job it belongs to, 0 for the caller's, or `NEW_JOB` `$FFFF` |
+| +12 | 6 | The caller's streams that are its input, output and errors, or `NO_STREAM` `$FFFF` |
+
+| `PROCESS` | Bytes | |
+|---|---|---|
+| +0 | 2 | Number |
+| +2 | 2 | Number of the one that started it, or 0 |
+| +4 | 2 | Job: the number of its first process |
+| +6 | 2 | 1 ready, 2 waiting, 3 ended, as long as nobody has asked for its result |
+| +8 | 4 | Hundredths of a second that it had the CPU |
+| +12 | 4 | Bytes of memory |
+| +16 | 32 | Name, ending in 0 |
+
+| `DISK` | Bytes | |
+|---|---|---|
+| +0 | 4 | Clusters of 4,096 bytes |
+| +4 | 4 | Free ones |
+| +8 | 2 | 1 if it can be changed |
+| +10 | 32 | Name, ending in 0 |
+
+### Errors
+
+| Number | Name | |
+|---|---|---|
+| −1 | `NOT_FOUND` | There is no such file or folder |
+| −2 | `IS_A_FOLDER` | |
+| −3 | `NOT_A_FOLDER` | |
+| −4 | `EXISTS` | That name is taken |
+| −5 | `NOT_EMPTY` | Only an empty folder can be removed |
+| −6 | `DISK_FULL` | |
+| −7 | `READ_ONLY` | The disk cannot be changed |
+| −8 | `IN_USE` | |
+| −9 | `NOT_A_PROGRAM` | Or one that is not for Ooze |
+| −10 | `NO_MEMORY` | |
+| −11 | `TOO_MANY` | Streams or processes |
+| −12 | `NO_SUCH_STREAM` | Or one that only goes the other way |
+| −13 | `NO_SUCH_PROCESS` | |
+| −14 | `BAD_NAME` | Or a path that is too long |
+| −15 | `BAD_ARGUMENT` | |
+| −16 | `OTHER_DISK` | A file cannot get a name on another disk. Copy it |
+| −17 | `UNKNOWN_CALL` | This Ooze is older than the program |
