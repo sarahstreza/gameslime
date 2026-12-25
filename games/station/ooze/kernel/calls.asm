@@ -7,7 +7,6 @@
         .endm
 
 SERVICE_SIZE = 18                       ; bytes in each of these
-SERVICES     = 27
 CALL_PLACES  = 128                      ; how many calls there can be
 
 services:
@@ -38,6 +37,8 @@ services:
         service do_terminal
         service do_foreground
         service do_error_text
+        service do_exchange
+        service do_format
 unknown_call:
         movp p0, #UNKNOWN_CALL
         ret

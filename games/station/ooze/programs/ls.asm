@@ -51,7 +51,7 @@ start:  mov  r8, #0                     ; the result
         movp p1, #entry
         call ooze_status
         cmpp p0, #0
-        jne  @wrong
+        jlts @wrong
         ldw  r0, [entry + ENTRY_KIND]
         cmp  r0, #IS_FOLDER
         jeq  @folder

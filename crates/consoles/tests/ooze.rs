@@ -10,7 +10,6 @@ use std::sync::OnceLock;
 
 const GAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/station");
 const DISK: usize = 0;
-const PROGRAMS: [&str; 7] = ["cat", "count", "echo", "kill", "ls", "ps", "sleep"];
 
 /// Assemble a file, or `source` as if it were a file in the folder `games/station`.
 fn build(name: &str, source: Option<&str>) -> Vec<u8> {
@@ -62,8 +61,11 @@ fn disk_of(size: usize, files: &[(&str, &[u8])]) -> Disk {
             (START.to_string(), kernel().rom.clone()),
             ("system/shell".to_string(), build("ooze/shell.asm", None)),
         ];
-        for name in PROGRAMS {
-            system.push((format!("system/programs/{name}"), build(&format!("ooze/programs/{name}.asm"), None)));
+        for source in std::fs::read_dir(format!("{GAMES}/ooze/programs")).unwrap() {
+            let source = source.unwrap().file_name().into_string().unwrap();
+            if let Some(name) = source.strip_suffix(".asm") {
+                system.push((format!("system/programs/{name}"), build(&format!("ooze/programs/{source}"), None)));
+            }
         }
         system
     });
@@ -385,7 +387,7 @@ start:  on folder, ooze_make_folder             ; 0
         movp p1, #buffer
         on b, ooze_status                       ; NOT_FOUND
         movp p1, #buffer
-        on outside, ooze_status                 ; 0
+        on outside, ooze_status                 ; 1
         movp p1, #inside
         on folder, ooze_rename                  ; BAD_ARGUMENT
         movp p1, #folder
@@ -478,7 +480,7 @@ fn the_calls_give_results_and_errors() {
         command(&mut m, "calls"),
         "0 -4 0 -1 -3 -5 0 -15 0\n\
          3 10 -8 -8 0 -12 3 4 2 4 -15 0\n6789\n\
-         0 0 -1 0 -15 -4 0 0 -3\noutside10\n\
+         0 0 -1 1 -15 -4 0 0 -3\noutside10\n\
          0 -1 -15 0 -15 -10 -15 -13 -13 -13 -17 0 /folder\n"
     );
     assert_eq!(now(&m).read("file").unwrap(), b"0123016789");
@@ -638,4 +640,80 @@ fn the_terminal_knows_codes() {
     assert_eq!(rows[3], "  up    .");
     assert_eq!(rows[4], "below");
     assert_eq!(rows[19], "red");
+}
+
+/// Lets two paths trade places, and says how that went.
+const EXCHANGE: &str = r#"
+start:  call take_arguments
+        call next_argument
+        movp p4, p0
+        call next_argument
+        movp p1, p0
+        movp p0, p4
+        call ooze_exchange
+        cmpp p0, #0
+        jeq  succeed
+        movp p1, p0
+        movp p0, p4
+        call complain
+        jmp  fail
+"#;
+
+#[test]
+fn two_folders_trade_places() {
+    let exchange = tool(EXCHANGE);
+    let files: &[(&str, &[u8])] =
+        &[("exchange", &exchange), ("a/one", b"1"), ("b/c/two", b"2"), ("b/c/three", b"3"), ("four", b"4")];
+    let mut m = computer(&small_disk(files));
+    assert_eq!(command(&mut m, "/exchange a b/c; ls a b/c"), "a:\nthree\ntwo\nb/c:\none\n");
+    assert_eq!(command(&mut m, "/exchange four b/c; cat b/c four/one; echo"), "41\n");
+    let wrong = "A number or an address makes no sense";
+    assert_eq!(
+        command(&mut m, "/exchange b b/c; /exchange b/c b; /exchange a a"),
+        format!("b: {wrong}\nb/c: {wrong}\na: {wrong}\n")
+    );
+    assert_eq!(
+        command(&mut m, "/exchange a none; /exchange / a"),
+        format!("a: There is no such file or folder\n/: {wrong}\n")
+    );
+    // Whenever the power is cut, all of it has happened or nothing.
+    cut_power(files, "/exchange a b/c", |left, at| {
+        let names = |path| left.list(path).unwrap().into_iter().map(|entry| entry.name).collect::<Vec<_>>();
+        let (a, c) = (names("a"), names("b/c"));
+        let (one, more) = (vec!["one"], vec!["three", "two"]);
+        assert!((a == one && c == more) || (a == more && c == one), "change {at}: {a:?} {c:?}");
+    });
+}
+
+#[test]
+fn formats_a_disk() {
+    let mut m = station(None);
+    m.plug(DISK, Some(Device::disk(small_disk(&[("file", b"x")]).data().to_vec())));
+    m.plug(2, Some(Device::disk(vec![0; 40 << 20])));
+    m.plug(3, Some(Device::disk(Disk::new(1 << 20, "Old").unwrap().data().to_vec())));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "df").lines().count(), 3);
+    type_keys(&mut m, "format 4 New\n");
+    until(&mut m, "do it: ");
+    assert!(screen(&m).contains("on the disk in port 4, which is called Old.\n"));
+    type_keys(&mut m, "no\n");
+    until(&mut m, "/> ");
+    assert!(screen(&m).ends_with("The disk stays as it is.\n/>\n"));
+    for (port, result) in
+        [("3", ""), ("4", ""), ("1", "format: It is in use\n"), ("2", "format: There is no such file or folder\n")]
+    {
+        type_keys(&mut m, &format!("format {port} \"New {port}\"\n"));
+        until(&mut m, "do it: ");
+        type_keys(&mut m, "yes\n");
+        until(&mut m, "/> ");
+        assert!(screen(&m).ends_with(&format!("do it: yes\n{result}/>\n")), "{}", screen(&m));
+    }
+    assert_eq!(command(&mut m, "cat file > /disks/3/copy; cat /disks/3/copy; echo"), "x\n");
+    // Every drive holds 40 MB, also one that had a smaller disk.
+    let new = |name: &str| Disk::new(40 << 20, name).unwrap();
+    assert!(m.device(3).unwrap().data() == new("New 4").data());
+    let copied = Disk::open(m.device(2).unwrap().data().to_vec()).unwrap();
+    assert_eq!(copied.read("copy").unwrap(), b"x");
+    assert_eq!(copied.free(), new("New 3").free() - 4096);
 }

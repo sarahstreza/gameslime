@@ -1250,7 +1250,8 @@ do_next:
         popp p4
         ret
 
-; In: p0 = path, p1 = where its entry goes. Out: p0 = 0 or an error.
+; In: p0 = path, p1 = where its entry goes. Out: p0 = the port of its disk, from 1, 0 for the folder with
+; all disks, or an error.
 do_status:
         pushp p4
         movp p4, p1
@@ -1263,7 +1264,15 @@ do_status:
         jne  @done
         movp p0, #found
         call copy_memory
-        movp p0, #0
+        ldp  p0, [found_cluster]
+        ldp  p1, [found + ENTRY_CLUSTER]
+        addp p0, p1
+        jeq  @done                      ; `/disks`, but also an empty file is in some folder
+        ldp  p0, [disk]
+        ldp  p0, [p0 + D_PORT]
+        subp p0, #DEVICE1
+        shrp p0, #6                     ; DEVICE_SIZE
+        addp p0, #1
 @done:  call unlock_files
         popp p4
         ret
@@ -1386,6 +1395,7 @@ clear_entry:
         .var moving_parent, 4
         .var moving_disk, 4
         .var moving_path, PATH_SIZE
+        .var buffer, PATH_SIZE
 
 ; Give something another name, perhaps in another folder. A file with that name goes, in one step.
 ; In: p0 = path, p1 = new path. Out: p0 = 0 or an error.
@@ -1490,6 +1500,63 @@ do_rename:
         stp  [found_cluster], p0
         ldw  r0, [moving_at]
         stw  [found_at], r0
+        ret
+
+; Let two files or folders on the same disk trade places, in one step. The names stay where they are.
+; In: p0 and p1 = paths. Out: p0 = 0 or an error.
+do_exchange:
+        pushp p4
+        movp p4, p1
+        call find_path
+        jne  @done
+        call can_go
+        jne  @done
+        copy_bytes found, moving, ENTRY_SIZE
+        copy_bytes path, moving_path, PATH_SIZE
+        ldp  p0, [found_cluster]
+        stp  [moving_cluster], p0
+        ldw  r0, [found_at]
+        stw  [moving_at], r0
+        ldp  p0, [disk]
+        stp  [moving_disk], p0
+        movp p0, p4
+        call make_path
+        cmpp p0, #0
+        jne  @done
+        call find
+        cmpp p0, #0
+        jne  @done
+        call can_go
+        jne  @done
+        ldp  p1, [moving_disk]
+        ldp  p2, [disk]
+        movp p0, #OTHER_DISK
+        cmpp p1, p2
+        jne  @done
+        movp p0, #moving_path           ; neither can be in the other
+        call starts_with
+        jeq  @wrong
+        copy_bytes path, buffer, PATH_SIZE
+        copy_bytes moving_path, path, PATH_SIZE
+        movp p0, #buffer
+        call starts_with
+        jeq  @wrong
+        copy_bytes found, buffer, ENTRY_SIZE
+        copy_bytes moving, found, ENTRY_NAME        ; all but the name
+        call add_change
+        copy_bytes moving + ENTRY_NAME, found + ENTRY_NAME, NAME_SIZE
+        copy_bytes buffer, found, ENTRY_NAME
+        ldp  p0, [moving_cluster]
+        stp  [found_cluster], p0
+        ldw  r0, [moving_at]
+        stw  [found_at], r0
+        call add_change
+        call write_changes
+        movp p0, #0
+        jmp  @done
+@wrong: movp p0, #BAD_ARGUMENT
+@done:  call unlock_files
+        popp p4
         ret
 
 ; Say whether a file is a program.

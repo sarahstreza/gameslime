@@ -34,7 +34,9 @@ While a line is typed, the arrows, Home, End, Delete and Backspace change it, an
 |---|---|
 | `cat [files]` | Writes files, or its input |
 | `count [number]` | Counts to it, or for ever, a number each second |
+| `df` | Lists the disks: port, size and room in KB, whether they can be changed, and name |
 | `echo words` | Writes the words |
+| `format port name` | Empties the disk in a port and gives it a name, once you have typed `yes` |
 | `help` | Lists what can be typed |
 | `kill numbers` | Ends processes |
 | `ls [-l] [paths]` | Lists folders, in order of their names. `-l` adds sizes and dates |
@@ -121,7 +123,7 @@ A stream is a file, a folder, an end of a pipe, or the terminal. A program start
 | `$1000060` | `ooze_write` | r0 stream, p1 from where, p2 bytes | How many it was. Fewer only if the disk is full |
 | `$1000068` | `ooze_seek` | r0 stream of a file, p1 position, up to the end of the file | The position |
 | `$1000070` | `ooze_next` | r0 stream of a folder, p1 room for an [entry](DISK.md#folders) of 128 bytes | 1, or 0 after the last |
-| `$1000078` | `ooze_status` | p0 path, p1 room for its entry | 0 |
+| `$1000078` | `ooze_status` | p0 path, p1 room for its entry | The port of the disk that it is on, 1–4, or 0 for `/disks` itself |
 | `$1000080` | `ooze_make_folder` | p0 path | 0 |
 | `$1000088` | `ooze_remove` | p0 path of a file, or of an empty folder | 0 |
 | `$1000090` | `ooze_rename` | p0 path, p1 new path, perhaps in another folder. A file that has that name goes, in the same moment | 0 |
@@ -130,6 +132,8 @@ A stream is a file, a folder, an end of a pipe, or the terminal. A program start
 | `$10000A8` | `ooze_get_folder` | p0 room for `PATH_SIZE` 256 bytes | 0 |
 | `$10000B0` | `ooze_disk` | r0 port, 1–4. p1 room for a [`DISK` record](#records) | 0 |
 | `$10000B8` | `ooze_pipe` | | Two streams: what is written to r1 is read from r0. It holds 4 KB |
+| `$10000D8` | `ooze_exchange` | p0 and p1 paths of two files or folders on the same disk, neither in the other | 0. Each has what the other had, and its own name. A power cut leaves both as they were, or both changed |
+| `$10000E0` | `ooze_format` | r0 port, p1 name of up to 31 bytes | 0. The disk is empty now. The one that Ooze started from, and one with open files, give `IN_USE` |
 
 Reading a pipe that nobody can write to any more is the end of it. **Writing to a pipe that nobody reads ends the program**, so that `count | echo` stops.
 

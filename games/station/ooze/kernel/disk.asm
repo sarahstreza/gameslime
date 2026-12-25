@@ -487,7 +487,7 @@ find_disk:
         jgeu @no
         call @read_header
 @look:  movp p0, #header
-        movp p1, #@magic
+        movp p1, #disk_magic
 @letter:
         ldw  r4, [p0]
         ldw  r5, [p1]
@@ -495,7 +495,7 @@ find_disk:
         jne  @no
         addp p0, #2
         addp p1, #2
-        cmpp p1, #@magic + 12
+        cmpp p1, #disk_magic + 12
         jne  @letter
         ldp  p0, [header + HEADER_CLUSTERS]
         stp  [p4 + D_CLUSTERS], p0
@@ -576,8 +576,153 @@ find_disk:
         mov  r5, #READ_BLOCKS
         jmp  move_blocks
 
-@magic: .byte "SLIMDISK"
+disk_magic:
+        .byte "SLIMDISK"
         .long DISK_FORMAT
+
+; Make a disk empty, with a name. What was on it is gone.
+; In: r0 = port, from 1, p1 = name. Out: p0 = 0 or an error.
+do_format:
+        pushp p4
+        pushp p5
+        pushp p6
+        pushp p7
+        call lock_files
+        sub  r0, #1
+        cmp  r0, #PORTS
+        jgeu @not_there
+        ext  p5, r0                     ; its registers
+        shlp p5, #6                     ; DEVICE_SIZE
+        addp p5, #DEVICE1
+        mov  r4, #D_SIZE
+        mul  p0, r0, r4
+        addp p0, #disks
+        movp p4, p0
+        ldw  r4, [p5 + DEVICE_TYPE]
+        cmp  r4, #TYPE_DISK
+        jne  @not_there
+        movp p0, #header + BLOCK_SIZE
+@zero:  subp p0, #2
+        mov  r4, #0
+        stw  [p0], r4
+        cmpp p0, #header
+        jne  @zero
+        movp p0, #header + HEADER_NAME  ; at most 31 bytes
+@name:  ldb  r4, [p1]
+        test r4, r4
+        jeq  @named
+        cmpp p0, #header + HEADER_NAME + 31
+        jeq  @bad_name
+        stb  [p0], r4
+        addp p0, #1
+        addp p1, #1
+        jmp  @name
+@named: ldp  p0, [root_disk]
+        cmpp p0, p4
+        jeq  @in_use
+        movp p1, #streams
+@stream:
+        ldw  r4, [p1 + S_KIND]
+        test r4, r4
+        jeq  @other
+        ldp  p0, [p1 + S_DISK]
+        cmpp p0, p4
+        jeq  @in_use
+@other: addp p1, #S_SIZE
+        cmpp p1, #streams + STREAMS * S_SIZE
+        jne  @stream
+
+        stp  [disk], p4                 ; forget what is known about it
+        ldp  p0, [p4 + D_TABLE]
+        mov  r2, #KERNEL
+        call free
+        ldp  p0, [p4 + D_CHANGED]
+        mov  r2, #KERNEL
+        call free
+        movp p1, #cache
+@cached:
+        ldp  p0, [p1 + C_DISK]
+        cmpp p0, p4
+        jne  @not_its
+        movp p0, #0
+        stp  [p1 + C_DISK], p0
+        stw  [p1 + C_CHANGED], r0
+@not_its:
+        addp p1, #C_SIZE
+        cmpp p1, #cache + CACHED * C_SIZE
+        jne  @cached
+        movp p0, p4
+        movp p1, #D_SIZE
+        call clear_memory
+        stp  [p4 + D_PORT], p5
+
+        ldp  p6, [p5 + DEVICE_BLOCKS]   ; clusters
+        shrp p6, #3
+        movp p0, p6                     ; the table's size, in whole clusters with the header
+        shlp p0, #2
+        addp p0, #BLOCK_SIZE + CLUSTER_SIZE - 1
+        shrp p0, #12
+        stp  [header + HEADER_ROOT], p0
+        stp  [header + HEADER_CLUSTERS], p6
+        addp p0, #1                     ; and the outermost folder
+        movp p7, p0
+        shlp p0, #12
+        mov  r2, #KERNEL
+        call allocate
+        cmpp p0, #0
+        jeq  @memory
+        movp p6, p0
+        addp p0, #BLOCK_SIZE            ; the clusters up to there are taken
+        movp p1, #LAST_CLUSTER
+        ldp  p2, [header + HEADER_ROOT]
+@taken: stp  [p0], p1
+        addp p0, #4
+        subp p2, #1
+        jges @taken
+        movp p0, #0                     ; first without its header, so that it is no disk until the end
+        movp p1, p6
+        mov  r4, r14
+        shl  r4, #3
+        mov  r5, #WRITE_BLOCKS
+        call move_blocks
+        movp p0, p6
+        mov  r2, #KERNEL
+        call free
+        movp p0, #disk_magic
+        movp p1, #header
+        movp p2, #12
+        call copy_memory
+        movp p0, #0
+        movp p1, #header
+        mov  r4, #1
+        mov  r5, #WRITE_BLOCKS
+        call move_blocks
+        movp p0, p4                     ; and find it like any other
+        movp p1, #D_SIZE
+        call clear_memory
+        movp p0, p5
+        subp p0, #DEVICE1
+        shrp p0, #6
+        call find_disk
+        movp p0, #0
+        jmp  @done
+@memory:
+        movp p0, #NO_MEMORY
+        jmp  @done
+@bad_name:
+        movp p0, #BAD_NAME
+        jmp  @done
+@in_use:
+        movp p0, #IN_USE
+        jmp  @done
+@not_there:
+        movp p0, #NOT_FOUND
+@done:  call unlock_files
+        popp p7
+        popp p6
+        popp p5
+        popp p4
+        ret
 
 ; Describe a disk.
 ; In: r0 = port, from 1, p1 = where the record goes. Out: p0 = 0 or an error.
