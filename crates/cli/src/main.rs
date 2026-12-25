@@ -6,6 +6,7 @@ mod input;
 use input::{Input, Script, Sockets};
 use slime_asm::Map;
 
+use slime_consoles::Console;
 use slime_core::sound::SAMPLE_RATE;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine, SAVE_SIZE};
@@ -26,6 +27,8 @@ const USAGE: &str = "usage:
     --wav <file>        save the sound
     --save-in <file>    start with this save RAM instead of zeros
     --save-out <file>   write the final save RAM
+    --station           play a cartridge of an older console on Slime Station 1, whose BIOS starts it
+                        after about 200 frames. So do the next two
     --disk <file>       the disk of Slime Station 1, which keeps what the program writes on it
     --time <time>       the time on its clock, such as \"1995-12-25 09:30\" (default: 1995 begins)
   slime disk new <file.disk> [name]             make an empty 40 MB disk for Slime Station 1
@@ -79,6 +82,8 @@ struct Options<'a> {
     wav: Option<&'a str>,
     save_in: Option<&'a str>,
     save_out: Option<&'a str>,
+    /// Use Slime Station 1 even if the cartridge does not need it.
+    station: bool,
     disk: Option<&'a str>,
     time: Option<u32>,
 }
@@ -88,7 +93,7 @@ impl<'a> Options<'a> {
         let (mut path, mut frames) = (None, 60);
         let (mut input, mut png, mut wav) = (None, None, None);
         let (mut save_in, mut save_out) = (None, None);
-        let (mut disk, mut time) = (None, None);
+        let (mut station, mut disk, mut time) = (false, None, None);
         let mut args = args.iter();
         while let Some(&arg) = args.next() {
             let mut value = || args.next().copied().ok_or(format!("`{arg}` needs a value\n{USAGE}"));
@@ -102,6 +107,7 @@ impl<'a> Options<'a> {
                 "--wav" => wav = Some(value()?),
                 "--save-in" => save_in = Some(value()?),
                 "--save-out" => save_out = Some(value()?),
+                "--station" => station = true,
                 "--disk" => disk = Some(value()?),
                 "--time" => time = Some(slime_disk::date::parse(value()?)?),
                 _ if arg.starts_with('-') => return Err(format!("there is no option `{arg}`\n{USAGE}")),
@@ -109,10 +115,10 @@ impl<'a> Options<'a> {
                 _ => path = Some(arg),
             }
         }
-        if path.is_none() && disk.is_none() {
+        if path.is_none() && disk.is_none() && !station {
             return Err(USAGE.into());
         }
-        Ok(Options { path, frames, input, png, wav, save_in, save_out, disk, time })
+        Ok(Options { path, frames, input, png, wav, save_in, save_out, station, disk, time })
     }
 }
 
@@ -179,10 +185,8 @@ fn run(options: &Options) -> Result<(), String> {
     if slime_core2::cart::is_for::<Station>(&rom) {
         return run_station(options, Machine2::station(rom).map_err(refused)?);
     }
-    if options.disk.is_some() || options.time.is_some() {
-        return Err(format!(
-            "{path}: error: only Slime Station 1 has a disk and a clock\n  fix: leave out `--disk` and `--time`"
-        ));
+    if options.station || options.disk.is_some() || options.time.is_some() {
+        return run_older(options, rom);
     }
     if slime_core2::cart::is_for::<Two>(&rom) {
         let cart = slime_core2::Cart::load(rom).map_err(refused)?;
@@ -237,6 +241,46 @@ fn run_station(options: &Options, mut machine: Machine2<Station>) -> Result<(), 
         let data = device.data();
         let end = data.iter().rposition(|byte| *byte != 0).map_or(0, |last| last + 1);
         disk::write(path, &data[..end])?;
+    }
+    result
+}
+
+/// The same for a cartridge of an older console in Slime Station 1. The save is the cartridge's.
+fn run_older(options: &Options, rom: Vec<u8>) -> Result<(), String> {
+    let mut computer = Console::computer(Some(rom));
+    computer.set_clock(options.time.unwrap_or(0));
+    if let Some(path) = options.disk {
+        computer.insert_disk(disk::read(path)?);
+    }
+    if let Some(path) = options.save_in {
+        computer.load_cartridge_save(disk::read(path)?);
+    }
+    computer.set_pad(0, Some(Pad::default()));
+    let script = read_script(options, Sockets { sticks: true, keyboard: true })?;
+    let mut sound = Vec::new();
+    let result = (0..options.frames).try_for_each(|frame| {
+        for input in script.changes(frame) {
+            match input {
+                Input::Pad(port, pad) => computer.set_pad(*port, Some(*pad)),
+                Input::Keys(events) => events.iter().for_each(|event| computer.add_key(*event)),
+            }
+        }
+        let result = computer.run_frame();
+        let new = computer.take_samples();
+        if options.wav.is_some() {
+            sound.extend(new);
+        }
+        result
+    });
+    println!("{}", String::from_utf8_lossy(computer.log()));
+    if let Some(path) = options.png {
+        write_png(path, computer.picture(), computer.screen())?;
+    }
+    if let Some(path) = options.wav {
+        write_wav(path, &sound)?;
+    }
+    if let Some(path) = options.save_out {
+        std::fs::write(path, computer.cartridge_save()).map_err(|error| format!("{path}: {error}"))?;
     }
     result
 }

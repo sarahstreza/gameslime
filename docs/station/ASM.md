@@ -111,6 +111,12 @@ slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 
 `--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.
 
+`--station` plays a cartridge of an [older console](SPEC.md#older-cartridges) on this computer. So do `--disk` and `--time`. Its save RAM is what `--save-in` and `--save-out` mean then:
+
+```sh
+slime run 2/wing.slime --station --frames 600 --png wing.png
+```
+
 A [script](../ASM.md#running-it) for `--input` can also use the keyboard:
 
 ```
