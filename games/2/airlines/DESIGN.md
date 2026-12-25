@@ -35,7 +35,7 @@ What was decided for the later ones:
 - **A crash is short.** One line says what went wrong, and A flies the same start again.
 - **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway. The logbook keeps how many there were, and the softest.
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
-- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it holds its height and heading meanwhile. It ends by itself close to the ground, in a steep turn, before a stall, and when the player takes the stick.
+- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it levels its wings, holds its heading, and stays as high as it is or goes on to climb or sink as it did. Its height then changes evenly, because 16 times as fast every nod would be a jump, and gusts would only shake it. It ends by itself close to the ground, before a stall, 8 km before the airport that was chosen on the map, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
 
 ## Pictures
@@ -65,7 +65,8 @@ What was decided for the later ones:
 - **It shows the land that the flight has**, from the same packs and the same hills, seen from above with the light from the west. From the closest zoom to the whole Earth, one pixel is 611 m to 156 km.
 - **It is a picture that repeats**, of 16 × 8 tiles in video RAM. A tile takes a while, so it gets a few large pixels first, and all of them later. Those in the middle come first.
 - **The cross takes the closest airport by itself**, because a stick is not a mouse. From far away only the larger airports have a dot.
-- **From the menu it chooses where a flight starts. From the pause it chooses where the panel leads to**, along the shortest way around the Earth. Such a place is green on the panel, and the closest airport, which it shows otherwise, is gold.
+- **From the menu it chooses where a flight starts. From the pause it chooses where the panel leads to**, along the shortest way around the Earth. Such a place is green on the panel, and the closest airport, which it shows otherwise, is gold. A green mark hangs over it in the window, or points to the side where it is, and another one goes around the compass.
+- **From a flight it opens on what is close**, 390 km from side to side, and the cross starts slowly, or it would be over the ocean in a second.
 - **The 3D unit rests while it is open**, and the flight waits.
 
 ## Sound

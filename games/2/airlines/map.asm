@@ -14,17 +14,22 @@ MAP_ROWS    = 8
 MAP_CLOSEST = 0                       ; a pixel is 2^zoom of the smallest cells
 MAP_WIDEST  = 8                       ; the whole Earth
 MAP_FIRST   = 5
-MAP_TOUCH   = 9                       ; pixels from the middle where an airport is taken
+MAP_FLIGHT  = 1                       ; and from a flight, for the airports close by
+MAP_SLOW    = 0.3
+MAP_TOUCH   = 16                      ; pixels from the middle where an airport is taken
 MAP_WORK    = 470                     ; lines of a picture's 640 after which no new piece of a tile is begun
 
         .var map_open, 2              ; 1 while the map is what one sees
         .var map_from, 2              ; 1 if it was opened during a flight
         .var map_zoom, 2
+        .var map_left, 4              ; the airport that was there when the last push began
+        .var map_rush, 4              ; how much of its speed it has
         .var map_lon, 4               ; its middle
         .var map_lat, 4
         .var map_port, 4              ; the airport in its middle, or 0
         .var map_shown_port, 4        ; the one whose name shows, or 1 if that has to be written again
         .var map_best, 4
+        .var goal_from, 2             ; where the flight started for which it was chosen
         .var goal, 4                  ; the airport that the panel leads to, or 0 for the closest one
 
         ; What each tile holds: its column and its row, and how well it is painted: 0 not at all, 1 a little, 2 all.
@@ -60,8 +65,16 @@ open_map:
         stp  [map_lat], p1
         mov  r0, #1
         stw  [map_open], r0
+        movp p0, #0
+        stp  [map_left], p0
+        movf p0, #MAP_SLOW
+        stp  [map_rush], p0
         mov  r0, #MAP_FIRST
-        stw  [map_zoom], r0
+        ldw  r1, [map_from]
+        test r1, r1
+        jeq  @wide
+        mov  r0, #MAP_FLIGHT
+@wide:  stw  [map_zoom], r0
         ; Nothing else is on the screen, and the 3D unit has a rest.
 @busy:  ldw  r0, [SCENE_BUSY]
         test r0, r0
@@ -183,6 +196,9 @@ map_stage:
         ext  p4, r0
         itof p4, p4
         mulf p4, #65536 * 5.0
+        ; It starts slowly, or it would jump over what is close.
+        ldp  p0, [map_rush]
+        mulf p4, p0
         movp p0, p5
         absf p0
         movp p1, p6
@@ -190,10 +206,15 @@ map_stage:
         addf p0, p1
         cmpf p0, #0
         jne  @move
+        movf p0, #MAP_SLOW
+        stp  [map_rush], p0
         ; Nobody pushes it, so it goes to the airport that is next to its middle.
         ldp  p7, [map_port]
         cmpp p7, #0
         jeq  @moved
+        ldp  p0, [map_left]
+        cmpp p0, p7
+        jeq  @moved                   ; not back to the one that it was pushed away from
         ldp  p0, [p7 + AIRPORT_LON]
         ldp  p1, [map_lon]
         subp p0, p1
@@ -207,7 +228,16 @@ map_stage:
         addp p0, p1
         stp  [map_lat], p0
         jmp  @moved
-@move:  mulf p5, p4
+@move:  ldp  p0, [map_rush]
+        cmpf p0, #MAP_SLOW
+        jne  @going
+        ldp  p1, [map_port]
+        stp  [map_left], p1
+@going:
+        addf p0, #0.03
+        limit p0, MAP_SLOW, 1.2
+        stp  [map_rush], p0
+        mulf p5, p4
         ftoi p5, p5
         ldp  p0, [map_lon]
         addp p0, p5
@@ -272,10 +302,15 @@ map_stage:
         jmp  close_map
 @lead:  ; The panel shows the way there. The same one again ends that.
         ldp  p0, [goal]
+        mov  r4, #240
         cmpp p0, p7
         jne  @new
         movp p7, #0
+        mov  r4, #0
 @new:   stp  [goal], p7
+        stw  [goal_new], r4
+        ldw  r0, [port_chosen]
+        stw  [goal_from], r0
         jmp  close_map
 @leave: effect sound_click
         jmp  close_map

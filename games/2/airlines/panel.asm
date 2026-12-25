@@ -24,6 +24,8 @@ SIGN_POWER   = 10
 SIGN_FLAPS   = 11
 SIGN_TRIM    = 12
 PANEL_SIGNS  = 13
+SIGN_GOAL    = 13                     ; these two only if there is a goal
+SIGN_WAY     = 14
 
 STILL = MODE_DIRECT | SPRITE_LAYER2
 TURNS = MODE_DIRECT | SPRITE_LAYER2 | MODE_TRANSFORM
@@ -50,6 +52,10 @@ SHOW_SPRITES = show + SHOW_SIGNS
 
 ; Work out how the sky and the signs go with the picture. The last part of `make_picture`.
 make_signs:
+        call place_signs
+        jmp  mark_goal
+
+place_signs:
         ; The horizon: how far it is below the middle of the picture.
         ldp  p0, [camera_ahead]
         mulf p0, p0
@@ -294,7 +300,15 @@ show_goal:
         movp p1, p7
         mov  r4, #GREEN_TEXT
         call print
-        pushp p7
+        ldp  p0, [goal_away]
+        call show_miles
+        ldw  r0, [goal_way]
+        ldw  r1, [p6 + AIRPORT_NORTH]
+        sub  r0, r1
+        jmp  show_bearing
+
+; Where is the goal? In: p6 = its record. Changes p0 to p5 and p7.
+find_goal:
         ldw  r8, [lat + 2]
         ldw  r9, [p6 + AIRPORT_LAT + 2]
         ldp  p0, [p6 + AIRPORT_LON]
@@ -326,31 +340,108 @@ show_goal:
         mulf p3, p7
         addf p2, p3
         atan2 r9, p0, p2
-        popp p7
-        push r11
+        stw  [goal_way], r11
         ext  p0, r9
         itof p0, p0
         mulf p0, #CELL_METERS
         ; That is only good to 600 m, so close by the map is flat.
         cmpf p0, #100000
         jges @far
-        pushp p7
-        pushp p6
         movp p7, p6
         call from_plane
+        atan2 r11, p0, p1
+        stw  [goal_way], r11
         mulf p0, p0
         mulf p1, p1
         addf p0, p1
         sqrt p0, p0
-        popp p6
-        popp p7
-@far:   pop  r11
-        ldw  r9, [p6 + AIRPORT_NORTH]
-        sub  r11, r9
-        push r11
-        call show_miles
-        pop  r0
-        jmp  show_bearing
+@far:   stp  [goal_away], p0
+        ret
+        .var goal_way, 2              ; the heading to it, from true north
+        .var goal_away, 4             ; and how many meters it is
+
+; The mark over the goal, or at the side where it is. The compass has one too. Changes everything.
+mark_goal:
+        ldp  p6, [goal]
+        cmpp p6, #0
+        jeq  @done
+        call find_goal
+        copy_bytes goal_signs, SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE, 2 * SPRITE_SIZE
+        ldw  r0, [goal_way]
+        ldw  r1, [plane_angles + 2]
+        sub  r0, r1
+        stw  [SHOW_SPRITES + SIGN_WAY * SPRITE_SIZE + SPRITE_ANGLE], r0
+        ldw  r0, [panel_shown]
+        test r0, r0
+        jne  @compass
+        stw  [SHOW_SPRITES + SIGN_WAY * SPRITE_SIZE + SPRITE_MODE], r0
+@compass:
+        ; Which way is it from the camera?
+        ldw  r8, [p6 + AIRPORT_FEET]
+        exts p1, r8
+        itof p1, p1
+        mulf p1, #FOOT
+        ldp  p2, [camera + CAMERA_Y]
+        subf p1, p2
+        ldp  p2, [goal_away]
+        addf p2, #1
+        divf p1, p2
+        limit p1, -20.0, 1.0
+        ldw  r8, [goal_way]
+        sin  p0, r8
+        cos  p2, r8
+        along p3, camera_right
+        along p4, camera_up
+        along p5, camera_ahead
+        cmpf p5, #0.1
+        jles @side
+        movp p0, p3
+        divf p0, p5
+        mulf p0, #ZOOM
+        movp p1, p0
+        absf p1
+        cmpf p1, #SCREEN_WIDTH / 2 - 10
+        jgts @side
+        addf p0, #SCREEN_WIDTH / 2 - 6
+        ftoi p0, p0
+        stw  [SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE + SPRITE_X], r0
+        ; Its tip is a little above the airport.
+        divf p4, p5
+        mulf p4, #-ZOOM
+        limit p4, -500.0, 500.0
+        ldw  r0, [camera + CAMERA_CENTER_Y]
+        ext  p0, r0
+        itof p0, p0
+        addf p0, p4
+        subf p0, #16
+        movp p1, p0
+        movf p0, #SCREEN_HEIGHT - 48
+        ldw  r8, [panel_shown]
+        test r8, r8
+        jeq  @low
+        movf p0, #PANEL_TOP - 16
+@low:   cmpf p1, p0
+        jgts @high
+        movp p0, p1
+@high:  limit p0, 36.0, 239.0
+        ftoi p0, p0
+        jmp  @put
+@side:  ; It is not in the picture, so point to where to turn.
+        mov  r1, #SCREEN_WIDTH - 16
+        mov  r2, #-$4000
+        cmpf p3, #0
+        jges @right
+        mov  r1, #3
+        mov  r2, #$4000
+@right: stw  [SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE + SPRITE_X], r1
+        stw  [SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE + SPRITE_ANGLE], r2
+        ldw  r0, [camera + CAMERA_CENTER_Y]
+        sub  r0, #6
+@put:   stw  [SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE + SPRITE_Y], r0
+@done:  ret
+goal_signs:
+        sign MARK_AT, 0, 0, 13, 13, TURNS
+        sign WAY_AT, TWO_X - 21, ROW2_Y - 21, 43, 43, TURNS
 
 ; Which airport is the closest, how far away in nautical miles, and where from here.
 ; In: p7 = where it goes. Changes p0 to p6.

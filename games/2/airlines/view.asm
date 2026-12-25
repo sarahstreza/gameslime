@@ -38,6 +38,8 @@ BROKEN_AT = SHEET_AT + count(cloud_sheet) * 2
 SUN_AT    = BROKEN_AT + count(cloud_broken) * 2
 MOON_AT   = SUN_AT + count(sun) * 2
 RAIN_AT   = MOON_AT + count(moon) * 2
+MARK_AT   = RAIN_AT + count(rain_drop) * 2
+WAY_AT    = MARK_AT + count(goal_mark) * 2
 ; map.asm has 256 KB from $1A0000 on.
 TILES     = VIDEO + $1F0000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
@@ -102,6 +104,8 @@ load_art:
         copy_asset logo, LOGO_AT
         copy_asset map_cross, CROSS_AT
         copy_asset map_ring, RING_AT
+        copy_asset goal_mark, MARK_AT
+        copy_asset goal_way_mark, WAY_AT
         copy_asset office_night, OFFICE_NIGHT_AT
         copy_asset suburb_night, SUBURB_NIGHT_AT
         copy_asset city_night, CITY_NIGHT_AT

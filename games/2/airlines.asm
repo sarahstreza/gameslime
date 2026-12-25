@@ -173,9 +173,13 @@ fly_on: ldw  r0, [steps]
 ; ---- Faster time ----
 
 FASTEST   = 16
+GOAL_CLOSE = 8000.0                   ; meters
+        .var goal_before, 4           ; how far the goal was in the last picture, or 0 without one
 FAST_ROOM = 300.0                     ; meters over the ground. Lower than this, time is as always
 FAST_TEXT = TEXT + (16 * 64 + 34) * 4
-        .var fast_height, 4           ; what it holds meanwhile, or 0 if it climbs
+        .var fast_wanted, 4           ; how fast it climbed when it began, in meters a second,
+        .var fast_climb, 4            ; and how fast it climbs meanwhile
+        .var fast_miss, 4             ; how much that was more than what it really did, in the last picture
 
 ; Y makes time faster, and then as always again. So does everything that needs a pilot. Changes everything.
 choose_rate:
@@ -191,22 +195,43 @@ choose_rate:
         push r8
         effect sound_click
         pop  r8
-        ; It stays as high as it is now, unless it is on its way up or down.
-        movf p0, #0
-        ldp  p1, [speed_y]
+        ; It stays as high as it is now, or goes on to climb or sink as it does.
+        cmp  r8, #2
+        jne  @high
+        ldp  p0, [speed_y]
+        limit p0, -5.0, 4.0
+        movp p1, p0
         absf p1
         cmpf p1, #1.5
-        jgts @height
-        ldp  p0, [plane_y]
-@height:
-        stp  [fast_height], p0
+        jges @climbs
+        movf p0, #0
+@climbs:
+        stp  [fast_wanted], p0
+        stp  [fast_climb], p0
+        ldp  p1, [speed_y]
+        subf p0, p1
+        stp  [fast_miss], p0
+@high:
         ldp  p0, [above_ground]
         cmpf p0, #FAST_ROOM
         jges @check
         mov  r0, #100
         stw  [too_low], r0
-@check: cmp  r8, #1
+@check: ; It also ends when the goal comes close, or one would fly past it.
+        ldp  p1, [goal_before]
+        ldp  p0, [goal]
+        cmpp p0, #0
+        movf p0, #0
+        jeq  @goal
+        ldp  p0, [goal_away]
+@goal:  stp  [goal_before], p0
+        cmp  r8, #1
         jeq  @set
+        cmpf p0, #GOAL_CLOSE
+        jges @away
+        cmpf p1, #GOAL_CLOSE
+        jges @slow
+@away:
         ldp  p0, [above_ground]
         cmpf p0, #FAST_ROOM
         jlts @slow
@@ -223,32 +248,44 @@ choose_rate:
         ldp  p0, [stalling]
         cmpf p0, #0
         jgts @slow
-        ldp  p0, [body_right + 4]
-        absf p0
-        cmpf p0, #0.35                ; 20 degrees
-        jgts @slow
-        ; With help it also holds its height. A real pilot would trim it.
+        ; With help it also holds its height, or how fast it climbs. A real pilot would trim it.
         ldw  r0, [helped]
         test r0, r0
-        jeq  @set
+        jeq  @alone
         movf p0, #0
         stp  [hold_roll], p0
-        ldp  p0, [fast_height]
-        cmpf p0, #0
-        jeq  @set
-        ldp  p1, [plane_y]
+        ; Without enough power for that it gets slow, and then it climbs less, or sinks.
+        ldp  p7, [plane]
+        ldp  p0, [knots]
+        mulf p0, #1 / 1.94384
+        ldp  p1, [p7 + P_APPROACH]
         subf p0, p1
-        mulf p0, #0.0004
-        limit p0, -0.02, 0.02
+        addf p0, #0.5
+        ldp  p1, [fast_wanted]
+        cmpf p0, p1
+        jles @able
+        movp p0, p1
+@able:  limit p0, -6.0, 4.0
+        ease fast_climb, 0.1
         ldp  p1, [speed_y]
-        mulf p1, #0.004
-        subf p0, p1
-        mulf p0, #0.06
+        subf p0, p1                   ; how much faster it should climb,
+        ldp  p1, [fast_miss]
+        stp  [fast_miss], p0
+        negf p1
+        addf p1, p0                   ; and how much that has changed
+        mulf p0, #0.0005
+        mulf p1, #0.012
+        addf p0, p1
+        limit p0, -0.004, 0.004
         ldp  p1, [hold_pitch]
         addf p0, p1
         limit p0, -0.15, 0.2
         stp  [hold_pitch], p0
         jmp  @set
+@alone: ldp  p0, [body_right + 4]
+        absf p0
+        cmpf p0, #0.35                ; nobody levels the wings, and they lean 20 degrees
+        jles @set
 @slow:  mov  r8, #1
 @set:   ldw  r0, [time_rate]
         stw  [time_rate], r8
@@ -275,6 +312,14 @@ show_rate:
 
 play_begins:
         call clear_text
+        ; A flight from somewhere else does not go to the same place.
+        ldw  r0, [port_chosen]
+        ldw  r1, [goal_from]
+        cmp  r0, r1
+        jeq  @same
+        movp p0, #0
+        stp  [goal], p0
+@same:
         mov  r0, #0
         stw  [readout], r0
         stw  [logo_shown], r0
@@ -365,7 +410,7 @@ show_pause:
         jmp  show_rate
 pause_text:  .byte "PAUSE", 0
 pause_start: .byte "START: FLY ON", 0
-pause_map:   .byte "X: MAP", 0
+pause_map:   .byte "X: MAP, TO FIND AN AIRPORT", 0
 pause_levers: .byte "B + STICK: FLAPS, TRIM", 0
 pause_again: .byte "A: FROM THE START AGAIN", 0
 pause_menu:  .byte "B: BACK TO THE MENU", 0

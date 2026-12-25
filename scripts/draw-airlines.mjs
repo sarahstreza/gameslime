@@ -811,6 +811,16 @@ const PANEL = { width: 320, height: 104 };
   ring.draw([0, 0, 13, 13], [20, 24, 40], (x, y) => abs(hypot(x - 6.5, y - 6.5) - 5) < 1.5);
   ring.draw([0, 0, 13, 13], [255, 150, 60], (x, y) => abs(hypot(x - 6.5, y - 6.5) - 5) < 0.75);
   ring.save("map_ring");
+  // The way to the airport that was chosen there: a mark over it, and one that goes around the compass.
+  const mark = new Sheet(13, 13);
+  const point = (sheet, x, tip, high, half, color) => sheet.draw([x - half, tip - high, x + half, tip], color, (a, b) => abs(a - x) < (tip - b) * (half / high));
+  point(mark, 6.5, 12.5, 11, 6.4, [12, 40, 28]);
+  point(mark, 6.5, 10.6, 7.6, 4.4, [120, 255, 130]);
+  mark.save("goal_mark");
+  const way = new Sheet(43, 43);
+  way.draw([16, 0, 27, 9], [12, 40, 28], (x, y) => abs(x - 21.5) < (y + 1) * 0.65);
+  way.draw([17, 0, 26, 8], [120, 255, 130], (x, y) => abs(x - 21.5) < (y - 0.5) * 0.6);
+  way.save("goal_way_mark");
 }
 paint("shade", 8, 8, () => [10, 16, 24]);
 
@@ -865,7 +875,7 @@ direct("clouds", 5);
 direct("cloud_sheet", 7);
 direct("cloud_broken", 7);
 for (const name of ["sun", "moon", "rain_drop"]) direct(name);
-for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring"]) direct(name);
+for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark"]) direct(name);
 lines.push("");
 const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);

@@ -565,6 +565,144 @@ fn time_can_run_faster() {
     assert_eq!(pilot.get("time_rate"), 1);
 }
 
+#[test]
+fn a_faster_clock_does_not_shake_it() {
+    // Level, up and down, with the power for that, level without enough of it, and right out of a turn.
+    let ways = [(0.0, 0.7, false), (2.5, 1.0, false), (-2.5, 0.4, false), (0.0, 0.3, false), (0.0, 0.8, true)];
+    let flights = ways.map(|way| std::thread::spawn(move || fly_fast(way)));
+    flights.into_iter().for_each(|flight| flight.join().unwrap());
+}
+
+/// Fly 16 times as fast. In: how fast it climbs before that, its power, and whether it turns.
+fn fly_fast((climb, power, turns): (f32, f32, bool)) {
+    let mut pilot = Pilot::flying(1, 1);
+    pilot.set_number("plane_y", 1_500.0);
+    let mut wanted = 1_500.0;
+    for _ in 0..200 {
+        wanted += climb * 4.0 / 60.0;
+        let up = 0.02 + (wanted - pilot.number("plane_y")) * 0.004 + (climb - pilot.number("speed_y")) * 0.02;
+        pilot.steer(up.clamp(-0.1, 0.15), if turns { 0.6 } else { 0.0 }, power, 4);
+    }
+    pilot.hold(0, [0, 0], 30);
+    for _ in 0..4 {
+        pilot.press(Y);
+    }
+    pilot.hold(0, [0, 0], if turns { 240 } else { 60 });
+    let name = format!("climb {climb}, power {power}, turns {turns}");
+    let mut seen = Vec::new();
+    for _ in 0..60 {
+        pilot.hold(0, [0, 0], 10);
+        assert_eq!(pilot.get("time_rate"), 16, "{name}");
+        seen.push(["plane_y", "knots"].map(|name| pilot.number(name)));
+    }
+    assert!(pilot.number("roll_now").abs() < 0.05, "{name}: it leans {}", pilot.number("roll_now"));
+    let steps: Vec<f32> = seen.windows(2).map(|pair| pair[1][0] - pair[0][0]).collect();
+    // Up or down, but never one after the other.
+    let [least, most] = [f32::min, f32::max].map(|pick| steps.iter().copied().reduce(pick).unwrap());
+    let shaken = if climb > 0.0 {
+        least < 0.0
+    } else if climb < 0.0 || power < 0.5 {
+        most > 0.0
+    } else {
+        most - least > 0.5
+    };
+    assert!(!shaken, "{name}: {seen:?}");
+    // The needle for the speed goes one way as well, and does not go back and forth.
+    let knots: Vec<f32> = seen.iter().map(|seen| seen[1]).collect();
+    let way: f32 = knots.windows(2).map(|pair| (pair[1] - pair[0]).abs()).sum();
+    let shaken = way - (knots[knots.len() - 1] - knots[0]).abs();
+    assert!(shaken < 6.0, "{name}: {shaken} knots back and forth, {knots:?}");
+    assert!(knots.iter().all(|knots| *knots > 58.0), "{name}: too slow, {knots:?}");
+}
+
+#[test]
+fn the_mark_leads_to_the_airport_from_the_map() {
+    let mut pilot = Pilot::flying(1, 1);
+    pilot.set_number("plane_y", 700.0);
+    pilot.press(START);
+    pilot.press(X);
+    assert_eq!([pilot.stage(), &pilot.shown(28, 4, 13)], ["map_stage", "LEAD ME THERE"]);
+    pilot.hold(RIGHT, [0, 0], 30);
+    pilot.hold(0, [0, 0], 20);
+    let port = pilot.long(pilot.at("map_port"));
+    assert_ne!(port, 0, "a short push on the cross does not lead to an airport close by");
+    pilot.press(A);
+    pilot.press(START);
+    pilot.hold(0, [0, 0], 8);
+    assert_eq!(pilot.long(pilot.at("goal")), port);
+    assert!(pilot.shown(1, 2, 14).starts_with("THE GREEN MARK"));
+    let away = pilot.number("goal_away");
+    assert!((5_000.0..80_000.0).contains(&away), "it is {away} m away");
+    // Follow the mark with the stick, and let time run whenever it is ahead.
+    let from = pilot.frames;
+    let mut slowed = false;
+    while pilot.number("goal_away") > 1_500.0 {
+        // The sign after those of the panel.
+        let x = pilot.word(pilot.at("show") + 12 + 13 * 32) as i16;
+        let side = f32::from(x + 6 - 160) / 150.0;
+        assert!(side.abs() < 1.05);
+        if side.abs() > 0.08 {
+            let up = 0.02 + (700.0 - pilot.number("plane_y")) * 0.002 - pilot.number("speed_y") * 0.02;
+            pilot.steer(up.clamp(-0.1, 0.1), side.clamp(-0.4, 0.4), 0.7, 4);
+        } else {
+            if pilot.get("time_rate") < 16 {
+                pilot.press(Y);
+            }
+            pilot.hold(0, [0, 0], 4);
+        }
+        if (7_000.0..8_000.0).contains(&pilot.number("goal_away")) {
+            slowed |= pilot.get("time_rate") == 1;
+        }
+        assert_eq!(pilot.broken(), "");
+        assert!(pilot.frames < from + 7_200, "after two minutes it is still {} m", pilot.number("goal_away"));
+    }
+    assert!(slowed, "time does not slow down when the airport comes close");
+    // A flight from somewhere else forgets it.
+    pilot.set("port_chosen", pilot.get("port_chosen") + 1);
+    pilot.again(0, 1);
+    assert_eq!(pilot.long(pilot.at("goal")), 0);
+}
+
+#[test]
+fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
+    let mut pilot = Pilot::flying(0, 1);
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..1_000 {
+        // It needs a while from 20 m to 220.
+        if (20.0..200.0).contains(&pilot.height()) {
+            pilot.set_number("plane_y", pilot.number("plane_y") + 220.0 - pilot.height());
+        }
+        // Each of the later tips stays for 300 pictures, and most of those are left out here.
+        let step = pilot.get("tip_step");
+        if step > 0 && (20..280).contains(&(step % 300)) {
+            pilot.set("tip_step", step / 300 * 300 + 280);
+        }
+        // Rolling, then up to 400 m, and level there.
+        let up = match pilot.number("knots") {
+            ..55.0 => 0.0,
+            _ if pilot.height() < 400.0 => 0.12,
+            _ => 0.02 + (400.0 - pilot.height()) * 0.002 - pilot.number("speed_y") * 0.02,
+        };
+        pilot.steer(up, 0.0, if pilot.height() < 400.0 { 1.0 } else { 0.7 }, 4);
+        let tip = pilot.shown(1, 2, 12);
+        if seen.last() != Some(&tip) {
+            seen.push(tip);
+        }
+        if seen.len() == 8 {
+            break;
+        }
+        for row in 4..19 {
+            assert_eq!(pilot.shown(row, 0, 64).trim(), "", "row {row}, {} m high, after {seen:?}", pilot.height());
+        }
+    }
+    assert_eq!(pilot.broken(), "");
+    let tips = ["HOLD R2", "STAY IN", "PULL BACK", "CLIMB WITH", "LET GO", "SELECT", "START, AND", ""];
+    assert!(
+        seen.len() == tips.len() && seen.iter().zip(tips).all(|(seen, tip)| seen.trim().starts_with(tip)),
+        "{seen:?}"
+    );
+}
+
 /// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.
 fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
     let mut pilot = Pilot::flying(0, 1);
