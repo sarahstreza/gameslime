@@ -37,6 +37,10 @@ const CLOCK: u32 = 0xFF_084C;
 const KEYS: u32 = 0xFF_0850;
 const KEYS_END: u32 = KEYS + keyboard::WORDS * 2;
 const KEY_NEXT: u32 = KEYS + keyboard::NEXT * 2;
+const HAND_OVER: u32 = 0xFF_0880;
+
+/// What is added to a port's number in `HAND_OVER`, to only enlarge the console's own picture.
+const ENLARGED: u16 = 0x100;
 
 /// Bytes in the record of a stack.
 const STACK_RECORD_SIZE: usize = 12;
@@ -62,6 +66,25 @@ pub struct Devices {
     /// What the host's clock said when the machine was switched on.
     started: u32,
     pub(crate) ports: [Port; PORTS],
+    hand_over: Option<HandOver>,
+}
+
+/// What a program wants when it writes to `HAND_OVER`: this computer becomes the console that a cartridge
+/// is for, until it is reset.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct HandOver {
+    /// The port with the cartridge, from 0.
+    pub port: usize,
+    /// Show the console's own picture enlarged, and draw nothing with more pixels.
+    pub enlarged: bool,
+}
+
+impl HandOver {
+    /// `None` if the value has no meaning.
+    fn read(value: u16) -> Option<HandOver> {
+        let port = usize::from(value & !ENLARGED).wrapping_sub(1);
+        (port < PORTS).then_some(HandOver { port, enlarged: value & ENLARGED != 0 })
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -110,7 +133,7 @@ impl Model for Station {
 
     fn check_load(address: u32) -> Option<Result<(), Stop>> {
         match address & !1 {
-            FAULT_DONE | STACK | KEY_NEXT => Some(Err(Stop::WriteOnly(address))),
+            FAULT_DONE | STACK | KEY_NEXT | HAND_OVER => Some(Err(Stop::WriteOnly(address))),
             0xFF_0846 => Some(Err(Stop::WriteOnly(address))),
             RAM_SIZE..HANDLERS_END | HANDLER_FAULT..KEY_NEXT => Some(Ok(())),
             _ if (KEYS + keyboard::DOWN * 2..KEYS_END).contains(&address) => Some(Ok(())),
@@ -152,6 +175,10 @@ impl Model for Station {
             TIMER => Some(Ok(())),
             FAULT_DONE | KEY_NEXT if value == 1 => Some(Ok(())),
             FAULT_DONE | KEY_NEXT => Some(Err(Stop::BadValue { address, value })),
+            HAND_OVER => Some(match HandOver::read(value) {
+                Some(HandOver { port, .. }) => device::check_cartridge(m, port),
+                None => Err(Stop::BadValue { address, value }),
+            }),
             _ => device::check_store(m, address, value)
                 .or_else(|| Station::check_load(address).map(|_| Err(Stop::ReadOnly(address)))),
         }
@@ -165,6 +192,7 @@ impl Model for Station {
                 m.devices.fault.text.clear();
             }
             KEY_NEXT => m.devices.keyboard.next(),
+            HAND_OVER => m.devices.hand_over = HandOver::read(value),
             _ => {
                 device::store(m, address, value);
             }
@@ -269,6 +297,12 @@ impl Machine<Station> {
     fn clock(&self) -> u32 {
         let ahead = self.save().first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
         self.host_clock().wrapping_add(ahead)
+    }
+
+    /// What the program wants to hand over to, if it has asked since the last call. Whoever runs this
+    /// machine makes the console, and runs that in its place. If they cannot, the program goes on.
+    pub fn take_hand_over(&mut self) -> Option<HandOver> {
+        self.devices.hand_over.take()
     }
 
     /// Switch the machine off and on. What is in the ports, the settings and the time stay.

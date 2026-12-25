@@ -159,6 +159,7 @@ Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers
 | `$FF0856` | Read | `KEY_MODIFIERS` | What was held with it |
 | `$FF0858` | Write | `KEY_NEXT` | 1 to remove the oldest |
 | `$FF0860` | Read | `KEYS_DOWN` | One bit for each key that is down, 32 bytes |
+| `$FF0880` | Write | `HAND_OVER` | A port from 1 to 4, to become the older console that [its cartridge](#older-cartridges) is for. With `HAND_OVER_ENLARGED`, `$100`, added, the picture is only enlarged |
 | `$FF0900` | Both | `DEVICE1` | The [device](#ports) in port 1. The others follow at `$FF0940`, `$FF0980` and `$FF09C0` |
 
 ## Keyboard

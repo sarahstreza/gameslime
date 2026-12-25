@@ -2,7 +2,7 @@
 
 use slime_core2::device::{BLOCK, PIECE, Speed, Type};
 use slime_core2::keyboard::{Action, KeyEvent};
-use slime_core2::station::{INT_DEVICES, INT_KEYS, INT_TIMER};
+use slime_core2::station::{HandOver, INT_DEVICES, INT_KEYS, INT_TIMER};
 use slime_core2::{CartError, Device, DeviceError, Machine, Report, Station, Stop, VideoError};
 
 const ROM: u32 = 0xE0_0000;
@@ -43,6 +43,7 @@ const KEY_CHAR: u32 = 0xFF_0854;
 const KEY_MODIFIERS: u32 = 0xFF_0856;
 const KEY_NEXT: u32 = 0xFF_0858;
 const KEYS_DOWN: u32 = 0xFF_0860;
+const HAND_OVER: u32 = 0xFF_0880;
 const DEVICES: u32 = 0xFF_0900;
 const PORT_2: u32 = DEVICES + 64;
 const DEVICE_TYPE: u32 = 0;
@@ -233,7 +234,7 @@ impl TryGet for Machine<Station> {
 #[test]
 fn registers_keep_their_rules() {
     let m = machine(&[]);
-    for address in [STACK, STACK + 2, FAULT_DONE, KEY_NEXT] {
+    for address in [STACK, STACK + 2, FAULT_DONE, KEY_NEXT, HAND_OVER] {
         assert_eq!(reason(m.clone().try_get(address)), Stop::WriteOnly(address));
     }
     let read_only =
@@ -255,7 +256,7 @@ fn registers_keep_their_rules() {
     for address in [FAULT_DONE, KEY_NEXT] {
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::BadValue { address, value: 0 });
     }
-    for address in [0xFF_0824, 0xFF_082E, 0xFF_085A, 0xFF_0880, 0xFF_0918, 0xFF_091E, 0xFF_0A00, 0xFF_FFFE] {
+    for address in [0xFF_0824, 0xFF_082E, 0xFF_085A, 0xFF_0882, 0xFF_0918, 0xFF_091E, 0xFF_0A00, 0xFF_FFFE] {
         assert_eq!(reason(m.clone().try_get(address)), Stop::Unmapped(address));
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::Unmapped(address));
     }
@@ -763,6 +764,31 @@ fn commands_that_make_no_sense_are_faults() {
     for offset in [DEVICE_BLOCK, DEVICE_ADDRESS] {
         assert_eq!(reason(try_set_long(&mut busy.clone(), PORT_2 + offset, 1)), device(DeviceError::Busy));
     }
+}
+
+#[test]
+fn a_program_can_hand_over_to_a_cartridge() {
+    let mut m = with_disk();
+    m.plug(1, Some(Device::cartridge(vec![1; 1000])));
+    assert_eq!(m.take_hand_over(), None);
+    for (value, enlarged) in [(2, false), (0x102, true)] {
+        set(&mut m, HAND_OVER, value);
+        assert_eq!(m.take_hand_over(), Some(HandOver { port: 1, enlarged }));
+        assert_eq!(m.take_hand_over(), None);
+    }
+    for value in [0, 5, 0x100, 0x202, 0x8002] {
+        let expected = Stop::BadValue { address: HAND_OVER, value };
+        assert_eq!(reason(try_set(&mut m.clone(), HAND_OVER, value)), expected);
+    }
+    // A disk is in port 1, and nothing in port 3.
+    for port in [1, 3] {
+        let expected = Stop::Device { port, error: DeviceError::NoCartridge };
+        assert_eq!(reason(try_set(&mut m.clone(), HAND_OVER, port.into())), expected);
+    }
+    // Switched off, it forgets.
+    set(&mut m, HAND_OVER, 2);
+    m.restart();
+    assert_eq!(m.take_hand_over(), None);
 }
 
 #[test]
