@@ -10,18 +10,19 @@
         .asset blast_sound, pcm, file="../shared/sounds/blast.wav"
         .asset big_blast_sound, pcm, file="../shared/sounds/big_blast.wav"
 
-; Four cylinders. A phone plays nothing of the lowest part, so the operators that move others add plenty
-; above it.
+; A low drone, as one hears it through a cabin and a headset. It never stops, so it must not tire anyone:
+; no noise, no saw, and little above 600 Hz. The two halves are slightly out of tune, which makes it throb.
+; A phone plays nothing of the lowest part, but does play the second one, an octave higher.
 engine_voice:
-        instrument 4, 6
-        operator WAVE_SINE, 0, 128, 0, 222, 0, 0, 255, 0, 200
-        operator WAVE_SAW, 0, 256, 0, 236, 60, 0, 255, 0, 400
-        operator WAVE_NOISE, 0, 1024, 0, 188, 0, 0, 255, 0, 200
-        operator WAVE_TRIANGLE, 0, 512, 5, 240, 60, 0, 255, 0, 400
+        instrument 4, 2
+        operator WAVE_SINE, 0, 256, 0, 194, 0, 0, 255, 0, 200
+        operator WAVE_SINE, 0, 256, 0, 240, 60, 0, 255, 0, 400
+        operator WAVE_SINE, 0, 256, 3, 184, 0, 0, 255, 0, 200
+        operator WAVE_SINE, 0, 512, 3, 226, 60, 0, 255, 0, 400
 wind_voice:
         instrument 7, 0
-        operator WAVE_NOISE, 0, 1024, 0, 232, 100, 0, 255, 0, 300
-        operator WAVE_NOISE, 0, 700, 0, 226, 100, 0, 255, 0, 300
+        operator WAVE_NOISE, 0, 512, 0, 228, 100, 0, 255, 0, 300
+        operator WAVE_NOISE, 0, 300, 0, 230, 100, 0, 255, 0, 300
         no_operator
         no_operator
 horn_voice:
@@ -102,20 +103,36 @@ set_volume:
         stw  [MASTER_RIGHT], r1
         ret
 
+        .var rpm_known, 4             ; the turns of the engine that the ear has got used to
+
 ; Set the sounds that never stop, once for each picture. Changes p0 to p3.
 hear_plane:
         ldp  p0, [broken]
         cmpp p0, #0
         jne  hush_plane
-        ; The engine: higher and louder with its turns, and with more of a growl under power.
+        ; The engine: a little higher and louder with its turns.
         ldp  p0, [rpm]
-        mulf p0, #2.1
+        movp p2, p0
+        mulf p0, #1.05
         ftoi p0, p0
         add  r0, #30 * 256
         stw  [ENGINE + SYNTH_PITCH], r0
+        ; What does not change, one stops hearing. So it is loud while its turns change, and then steps back.
+        ldp  p1, [rpm_known]
+        movp p3, p2
+        subf p3, p1
+        movp p0, p3
+        mulf p0, #0.012
+        addf p1, p0
+        stp  [rpm_known], p1
+        absf p3
+        mulf p3, #0.001
+        limit p3, 0.0, 0.5
+        addf p3, #0.5
         ldp  p0, [power]
-        mulf p0, #58
-        addf p0, #44
+        mulf p0, #44
+        addf p0, #34
+        mulf p0, p3
         ldw  r2, [view]
         test r2, r2
         jeq  @inside
@@ -129,13 +146,13 @@ hear_plane:
         limit p0, 0.0, 110.0
         movp p1, p0
         mulf p1, p0
-        mulf p1, #0.011
+        mulf p1, #0.008
         ftoi p1, p1
         stw  [WIND + SYNTH_LEFT], r2
         stw  [WIND + SYNTH_RIGHT], r2
         mulf p0, #60
         ftoi p0, p0
-        add  r0, #56 * 256
+        add  r0, #50 * 256
         stw  [WIND + SYNTH_PITCH], r0
         mov  r2, #1
         stw  [ENGINE + SYNTH_GATE], r2

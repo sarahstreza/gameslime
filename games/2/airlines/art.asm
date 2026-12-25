@@ -17,10 +17,8 @@
         .asset land_downtown, direct, file="art/land_downtown.png", levels=7
         .asset land_airfield, direct, file="art/land_airfield.png", levels=7
         .asset strip, direct, file="art/strip.png", levels=6
-        .asset strip_end, direct, file="art/strip_end.png", levels=6
         .asset runway_digits, direct, file="art/runway_digits.png", levels=3
         .asset concrete, direct, file="art/concrete.png", levels=6
-        .asset taxi, direct, file="art/taxi.png", levels=5
         .asset trees, direct, file="art/trees.png", levels=4
         .asset office, direct, file="art/office.png", levels=5
         .asset glow, direct, file="art/glow.png"
@@ -54,6 +52,11 @@
         .asset red_lamp, mesh, file="art/red_lamp.obj"
         .asset strip_mesh, mesh, file="art/strip_mesh.obj"
         .asset strip_end_mesh, mesh, file="art/strip_end_mesh.obj"
+        .asset far_strip_mesh, mesh, file="art/far_strip_mesh.obj"
+        .asset strip_marks, mesh, file="art/strip_marks.obj"
+        .asset strip_end_marks, mesh, file="art/strip_end_marks.obj"
+        .asset small_strip_marks, mesh, file="art/small_strip_marks.obj"
+        .asset small_end_marks, mesh, file="art/small_end_marks.obj"
         .asset apron_mesh, mesh, file="art/apron_mesh.obj"
         .asset taxiway_mesh, mesh, file="art/taxiway_mesh.obj"
         .asset digit_0, mesh, file="art/digit_0.obj"

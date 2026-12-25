@@ -135,23 +135,11 @@ for (const name of NAMES) paint(`land_${name}`, LAND, LAND, LOOKS[name]);
 
 const asphalt = (x, y, seed) => shade([74, 76, 80], 0.9 + 0.2 * random(x, y, seed));
 const WHITE = [232, 232, 226];
-// 61 m of a runway: a dash of 36 m in the middle, lines at the sides, and marks of tires.
-paint("strip", 64, 128, (x, y) => {
-  if (x === 1 || x === 62) return WHITE;
-  if ((x === 31 || x === 32) && y >= 26 && y < 102) return WHITE;
-  return shade(asphalt(x, y, 201), abs(abs(x - 31.5) - 9) < 5 ? 0.92 : 1);
-});
-// The first 330 m, with the threshold at the bottom. The number is a mesh of its own on top.
-paint("strip_end", 64, 256, (x, y) => {
-  const meters = ((255.5 - y) / 256) * 330;
-  if (x === 1 || x === 62) return WHITE;
-  if (meters < 3) return WHITE;
-  const side = abs(x - 31.5);
-  if (meters > 7 && meters < 50 && side > 3 && side < 27 && floor((side - 3) / 3) % 2 === 0) return WHITE;
-  if (meters > 262 && meters < 308 && side > 10 && side < 18) return WHITE;
-  if (meters > 150 && meters < 174 && side > 10 && side < 20 && floor((side - 10) / 2.5) % 2 === 0) return WHITE;
-  if (side < 1 && ((meters > 98 && meters < 134) || (meters > 182 && meters < 218))) return WHITE;
-  return shade(asphalt(x, y, 202), meters > 120 && side < 14 ? 0.82 + 0.1 * random(x, 0, 203) : 1);
+// Only the ground. What is painted on it is made of shapes, further below, so that its edges stay sharp.
+paint("strip", 64, 64, (x, y) => {
+  // Slabs, with a dark seam between them, and patches of other ages.
+  const seam = x === 0 || y === 0 ? 0.86 : 1;
+  return shade(asphalt(x, y, 201), seam * (0.94 + 0.12 * rough(x, y, 64, 4, 202)));
 });
 // 0 to 9, L, C and R, in 8 columns each.
 const GLYPHS = {
@@ -168,7 +156,6 @@ paint("runway_digits", 128, 16, (x, y) => {
   return glyph?.[floor((y - 1) / 2)]?.[floor((x % 8) / 2)] === "1" ? WHITE : undefined;
 });
 paint("concrete", 64, 64, (x, y) => (x % 16 === 0 || y % 16 === 0 ? [138, 138, 134] : shade([166, 166, 160], 0.95 + 0.1 * random(x, y, 211) - (rough(x, y, 64, 4, 212) > 0.62 ? 0.06 : 0))));
-paint("taxi", 32, 32, (x, y) => (x === 15 || x === 16 ? [222, 180, 40] : asphalt(x, y, 213)));
 
 // ---- Trees and buildings ----
 
@@ -357,10 +344,62 @@ function flat(name, material, pieces) {
   write(shape, name);
 }
 const whole = [-0.5, -0.5, 0.5, 0.5];
-flat("strip_mesh", "STRIP_PAINT", [[whole, [0, 0, 1, 7]]]);
-flat("strip_end_mesh", "STRIP_END_PAINT", [[whole, [0, 0, 1, 1]]]);
+/** Ground of asphalt, with these columns from left to right and how light each edge is at the near and the far end. */
+function asphaltMesh(columns, segments, across, along) {
+  const shape = model();
+  shape.material("STRIP_PAINT");
+  for (let k = 0; k < segments; k++) {
+    // The texture starts again in each segment, since it can only repeat a few times.
+    const corner = ([x, near, far], end) => {
+      const part = (k + end) / segments;
+      const light = 255 * (near + (far - near) * min(1, part * 1.6));
+      return shape.corner([x, 0, part - 0.5], { place: [(x + 0.5) * across, (1 - end) * along], normal: [0, 1, 0], color: [light, light, light] });
+    };
+    for (let i = 1; i < columns.length; i++) shape.face(corner(columns[i - 1], 1), corner(columns[i], 1), corner(columns[i], 0), corner(columns[i - 1], 0));
+  }
+  return shape;
+}
+write(asphaltMesh([[-0.5, 1, 1], [0.5, 1, 1]], 2, 3, 7), "strip_mesh");
+write(asphaltMesh([[-0.5, 0.96, 0.96], [0.5, 0.96, 0.96]], 1, 1, 7), "far_strip_mesh");
+// Where planes touch down, their tires leave the middle dark.
+write(asphaltMesh([[-0.5, 1, 1], [-0.22, 1, 0.94], [0, 1, 0.62], [0.22, 1, 0.94], [0.5, 1, 1]], 2, 3, 7), "strip_end_mesh");
+
+/** What is painted on the ground, 1 above it, as rectangles: left and right as parts of the width, near and far in meters. */
+function marks(name, long, boxes, color = WHITE) {
+  const shape = model();
+  shape.material("FLAT_PAINT");
+  for (const [left, right, near, far] of boxes) {
+    const at = (x, meters) => shape.corner([x, 1, meters / long - 0.5], { normal: [0, 1, 0], color });
+    shape.face(at(left, far), at(right, far), at(right, near), at(left, near));
+  }
+  write(shape, name);
+}
+const both = ([left, right, near, far]) => [[left, right, near, far], [-right, -left, near, far]];
+const dashes = (first, count) => Array.from({ length: count }, (_, i) => [-0.01, 0.01, first + i * 61, first + i * 61 + 36]);
+const sides = (long) => both([0.465, 0.485, 0, long]);
+marks("strip_marks", 427, [...dashes(12, 7), ...sides(427)]);
+marks("small_strip_marks", 427, dashes(12, 7));
+marks("small_end_marks", 330, dashes(110, 4).map(([left, right, near, far]) => [left, right, near, min(far, 330)]));
+marks("strip_end_marks", 330, [
+  ...dashes(110, 4).map(([left, right, near, far]) => [left, right, near, min(far, 330)]), ...sides(330),
+  [-0.465, 0.465, 0, 3], // where it starts
+  ...[0.07, 0.17, 0.27, 0.37].flatMap((x) => both([x, x + 0.055, 7, 47])),
+  ...[0.17, 0.23, 0.29].flatMap((x) => both([x, x + 0.035, 152, 174])),
+  ...both([0.17, 0.29, 262, 308]), // to aim for
+]);
 flat("apron_mesh", "CONCRETE_PAINT", [[whole, [0, 0, 5, 7]]]);
-flat("taxiway_mesh", "TAXI_PAINT", [[whole, [0, 0, 1, 7]]]);
+{
+  // The yellow line lies between two halves of asphalt.
+  const shape = asphaltMesh([[-0.5, 1, 1], [-0.025, 1, 1]], 1, 1, 7);
+  const add = (x, x2, place, color) => {
+    const at = (x, z) => shape.corner([x, 0, z], { place: place && [x + 0.5, (0.5 - z) * 7], normal: [0, 1, 0], color });
+    shape.face(at(x, 0.5), at(x2, 0.5), at(x2, -0.5), at(x, -0.5));
+  };
+  add(0.025, 0.5, true, [255, 255, 255]);
+  shape.material("FLAT_PAINT");
+  add(-0.025, 0.025, false, [222, 180, 40]);
+  write(shape, "taxiway_mesh");
+}
 for (let i = 0; i < 13; i++) flat(`digit_${"0123456789LCR"[i].toLowerCase()}`, "DIGIT_PAINT", [[whole, [i / 16, 0, (i + 1) / 16, 1]]]);
 {
   // A lamp that is seen from every side.
@@ -716,16 +755,14 @@ const lines = ["; The art of Slime Airlines. Written by scripts/draw-airlines.mj
 const direct = (name, levels) => lines.push(`        .asset ${name}, direct, file="art/${name}.png"${levels ? `, levels=${levels}` : ""}`);
 for (const name of NAMES) direct(`land_${name}`, 7);
 direct("strip", 6);
-direct("strip_end", 6);
 direct("runway_digits", 3);
 direct("concrete", 6);
-direct("taxi", 5);
 direct("trees", 4);
 direct("office", 5);
 for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo"]) direct(name);
 lines.push("");
 const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
-for (const name of ["strip_mesh", "strip_end_mesh", "apron_mesh", "taxiway_mesh", ...[..."0123456789lcr"].map((digit) => `digit_${digit}`)]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
+for (const name of ["strip_mesh", "strip_end_mesh", "far_strip_mesh", "strip_marks", "strip_end_marks", "small_strip_marks", "small_end_marks", "apron_mesh", "taxiway_mesh", ...[..."0123456789lcr"].map((digit) => `digit_${digit}`)]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 lines.push(`        .asset sessile, mesh, file="art/sessile.obj", parts=1, radius=6.5`, "");
 writeFileSync(`${HOME}/art.asm`, lines.join("\n"));

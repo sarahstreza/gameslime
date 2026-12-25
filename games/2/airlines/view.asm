@@ -10,11 +10,9 @@ SKY_ROWS  = 1024                      ; the horizon is in the middle
 LANDS_AT  = SKY_AT + SKY_WIDE * SKY_ROWS * 2
 ONE_LAND  = count(land_water) * 2
 STRIP_AT  = LANDS_AT + KINDS * ONE_LAND
-END_AT    = STRIP_AT + count(strip) * 2
-DIGITS_AT = END_AT + count(strip_end) * 2
+DIGITS_AT = STRIP_AT + count(strip) * 2
 STONE_AT  = DIGITS_AT + count(runway_digits) * 2
-TAXI_AT   = STONE_AT + count(concrete) * 2
-TREES_AT  = TAXI_AT + count(taxi) * 2
+TREES_AT  = STONE_AT + count(concrete) * 2
 OFFICE_AT = TREES_AT + count(trees) * 2
 GLOW_AT   = OFFICE_AT + count(office) * 2
 PANEL_AT  = GLOW_AT + count(glow) * 2
@@ -74,10 +72,8 @@ load_art:
         copy_asset land_downtown, LANDS_AT + DOWNTOWN * ONE_LAND
         copy_asset land_airfield, LANDS_AT + AIRFIELD * ONE_LAND
         copy_asset strip, STRIP_AT
-        copy_asset strip_end, END_AT
         copy_asset runway_digits, DIGITS_AT
         copy_asset concrete, STONE_AT
-        copy_asset taxi, TAXI_AT
         copy_asset trees, TREES_AT
         copy_asset office, OFFICE_AT
         copy_asset glow, GLOW_AT
@@ -256,10 +252,8 @@ SOFT_PAINT      = 1
 DISC_PAINT      = 2
 SHADOW_PAINT    = 3
 STRIP_PAINT     = 4
-STRIP_END_PAINT = 5
 DIGIT_PAINT     = 6
 CONCRETE_PAINT  = 7
-TAXI_PAINT      = 8
 TREE_PAINT      = 9
 OFFICE_PAINT    = 10
 LAMP_PAINT      = 11
@@ -285,10 +279,10 @@ paints: plain MATERIAL_FLAT, 0, 0
         plain BLEND_MIX | MATERIAL_BOTH_SIDES, 60, 128
         plain BLEND_MIX | MATERIAL_BOTH_SIDES, 120, 0
         texture MATERIAL_SMOOTH, STRIP_AT, strip
-        texture MATERIAL_SMOOTH, END_AT, strip_end
+        plain 0, 0, 0
         texture 0, DIGITS_AT, runway_digits
         texture MATERIAL_SMOOTH, STONE_AT, concrete
-        texture MATERIAL_SMOOTH, TAXI_AT, taxi
+        plain 0, 0, 0
         texture MATERIAL_BOTH_SIDES, TREES_AT, trees
         texture MATERIAL_FLAT, OFFICE_AT, office
         plain 0, 0, 256
@@ -412,6 +406,7 @@ make_picture:
         mov  r0, #HAZE
         stw  [haze + FOG_COLOR], r0
         command SCENE_FOG, 1, haze
+        call spare_time
         call draw_land
         call draw_airports
         call draw_landmarks
