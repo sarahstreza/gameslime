@@ -1,288 +1,11 @@
 //! Checks `games/2/airlines.asm`: that every picture is ready in time, that the Sessile flies as such a
-//! plane does, and that one can take off, land and crash. A small pilot in this file reads the game's
-//! memory to decide what to do with the sticks.
+//! plane does, and that one can take off, land and crash. A small pilot reads the game's memory to
+//! decide what to do with the sticks.
 
-use slime_asm::{Map, assemble};
-use slime_core2::input::Pad;
-use slime_core2::memory::VIDEO;
-use slime_core2::{Cart, Machine};
+mod pilot;
+mod radio;
 
-const DOWN: u16 = 2;
-const LEFT: u16 = 4;
-const RIGHT: u16 = 8;
-const A: u16 = 16;
-const B: u16 = 32;
-const X: u16 = 64;
-const Y: u16 = 128;
-const L: u16 = 256;
-const R: u16 = 512;
-const START: u16 = 1024;
-const SELECT: u16 = 2048;
-const L2: u16 = 4096;
-const R2: u16 = 8192;
-
-const FOOT: f32 = 0.3048;
-/// Degrees in one step of a longitude or a latitude.
-const STEP: f64 = 360.0 / 4_294_967_296.0;
-
-/// The map of the letters.
-const TEXT: u32 = VIDEO + 0x1F_4000;
-
-struct Pilot {
-    machine: Machine,
-    map: Map,
-    /// Every change of the pad, and the frame it took effect.
-    changes: Vec<(u64, Pad)>,
-    frames: u64,
-}
-
-impl Pilot {
-    /// Turn the console on.
-    fn new() -> Pilot {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/2/airlines.asm");
-        let output = assemble(path, &|path: &str| std::fs::read(path).map_err(|error| error.to_string()))
-            .unwrap_or_else(|errors| {
-                panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
-            });
-        let machine = Machine::new(Cart::load(output.rom).unwrap());
-        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0 }
-    }
-
-    /// Begin a flight: 0 is ready to take off, and 1 in the air, about to land.
-    fn flying(start: u16, helped: u16) -> Pilot {
-        let mut pilot = Pilot::new();
-        pilot.hold(0, [0, 0], 20);
-        pilot.press(START);
-        assert_eq!(pilot.stage(), "menu");
-        // From where it starts down to the third and the sixth line.
-        pilot.press(DOWN);
-        pilot.press(DOWN);
-        if start == 1 {
-            pilot.press(RIGHT);
-        }
-        for _ in 0..3 {
-            pilot.press(DOWN);
-        }
-        if helped == 0 {
-            pilot.press(LEFT);
-        }
-        assert_eq!([pilot.get("start_chosen"), pilot.get("helped")], [start, helped]);
-        pilot.press(A);
-        assert_eq!(pilot.stage(), "play");
-        pilot
-    }
-
-    fn press(&mut self, button: u16) {
-        self.hold(button, [0, 0], 4);
-        self.hold(0, [0, 0], 8);
-    }
-
-    /// Do one thing for some frames.
-    fn hold(&mut self, held: u16, left: [i16; 2], frames: u64) {
-        let pad = Pad { held, left, right: [0, 0] };
-        if self.changes.last().unwrap().1 != pad {
-            self.changes.push((self.frames, pad));
-        }
-        self.machine.set_pad(0, Some(pad));
-        for _ in 0..frames {
-            self.machine.run_frames(1).unwrap_or_else(|report| panic!("frame {}: {report}", self.frames));
-            self.machine.take_samples();
-            self.frames += 1;
-        }
-    }
-
-    /// What was done, in the form that `slime run --input` reads.
-    fn script(&self) -> String {
-        let mut script = String::new();
-        for pair in self.changes.windows(2) {
-            let ((_, before), (frame, now)) = (pair[0], pair[1]);
-            script += &format!("{frame} port1");
-            let names = ["up", "down", "left", "right", "a", "b", "x", "y", "l", "r", "start", "select", "l2", "r2"];
-            for (bit, name) in names.into_iter().enumerate() {
-                let button = 1 << bit;
-                if (before.held ^ now.held) & button != 0 {
-                    script += if now.held & button != 0 { " +" } else { " -" };
-                    script += name;
-                }
-            }
-            if before.left != now.left {
-                script += &format!(" left={},{}", now.left[0], now.left[1]);
-            }
-            script += "\n";
-        }
-        script
-    }
-
-    fn word(&self, address: u32) -> u16 {
-        u16::from_le_bytes([0, 1].map(|i| self.machine.peek(address + i).unwrap()))
-    }
-
-    fn long(&self, address: u32) -> u32 {
-        u32::from(self.word(address)) | u32::from(self.word(address + 2)) << 16
-    }
-
-    fn at(&self, name: &str) -> u32 {
-        self.map.variable(name).unwrap_or_else(|| panic!("there is no variable {name}"))
-    }
-
-    fn get(&self, name: &str) -> u16 {
-        self.word(self.at(name))
-    }
-
-    fn number(&self, name: &str) -> f32 {
-        self.number_at(name, 0)
-    }
-
-    /// The number so many bytes after the start of a variable.
-    fn number_at(&self, name: &str, offset: u32) -> f32 {
-        f32::from_bits(self.long(self.at(name) + offset))
-    }
-
-    fn set(&mut self, name: &str, value: u16) {
-        (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
-    }
-
-    /// Some letters on the screen.
-    fn shown(&self, row: u32, column: u32, letters: u32) -> String {
-        let tile = |at| self.word(TEXT + (row * 64 + column + at) * 4) as u8;
-        (0..letters).map(|at| if tile(at) == 0 { ' ' } else { char::from(tile(at)) }).collect()
-    }
-
-    fn set_number(&mut self, name: &str, value: f32) {
-        (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
-    }
-
-    /// Start the flight again, at a time and in a weather by their numbers in the menu.
-    fn again(&mut self, time: u16, weather: u16) {
-        self.set("time_chosen", time);
-        self.set("weather_chosen", weather);
-        self.press(START);
-        self.press(A);
-        assert_eq!([self.stage(), &self.broken()], ["play", ""]);
-    }
-
-    fn stage(&self) -> &str {
-        let address = self.long(self.at("stage"));
-        self.map.labels.iter().find(|(_, at, _)| *at == address).map_or("", |(_, _, name)| name)
-    }
-
-    /// One of the texts in ROM.
-    fn text(&self, address: u32) -> String {
-        (address..).map(|at| self.machine.peek(at).unwrap()).take_while(|byte| *byte != 0).map(char::from).collect()
-    }
-
-    /// Meters from the wheels to the ground.
-    fn height(&self) -> f32 {
-        self.number("above_ground") - 1.3
-    }
-
-    /// Where the plane is from the middle of the chosen runway: meters ahead of it and to its right, for who
-    /// lands there.
-    fn on_course(&self) -> [f32; 2] {
-        let strip = self.strip();
-        let away = |name, at| self.long(self.at(name)).wrapping_sub(self.long(strip + at)).cast_signed() as f64 * STEP;
-        let latitude = f64::from(self.long(strip + 4).cast_signed()) * STEP;
-        let north = away("lat", 4) * 111_194.0;
-        let east = away("lon", 0) * 111_194.0 * latitude.to_radians().cos();
-        let (sin, cos) = self.course().sin_cos();
-        [(east * sin + north * cos) as f32, (east * cos - north * sin) as f32]
-    }
-
-    /// Push the stick so that the nose goes to an angle and the wings to a bank, both in radians, and set the
-    /// power for a speed.
-    fn steer(&mut self, up: f32, bank: f32, power: f32, frames: u64) {
-        let push = |by: f32| (by * 256.0).clamp(-256.0, 256.0) as i16;
-        let y = push((up - self.number("pitch_now")) * 5.0 - self.number("spin_pitch") * 1.5);
-        let x = push((bank - self.number("roll_now")) * 1.6 - self.number("spin_roll") * 0.5);
-        let throttle = self.number("throttle");
-        let levers = if throttle < power - 0.02 {
-            R2
-        } else if throttle > power + 0.02 {
-            L2
-        } else {
-            0
-        };
-        // A stick this close to its middle does nothing.
-        let quiet = |by: i16| if by.abs() < 24 { 0 } else { by };
-        self.hold(levers, [quiet(x), quiet(y)], frames);
-    }
-
-    /// Take off, and climb to a height in meters.
-    fn climb_to(&mut self, height: f32) {
-        while self.number("knots") < 55.0 {
-            self.steer(0.0, 0.0, 1.0, 4);
-            assert!(self.frames < 4_000, "it does not get fast enough: {} knots", self.number("knots"));
-        }
-        while self.height() < height {
-            let up = (0.11 + (self.number("knots") - 74.0) * 0.012).clamp(0.02, 0.2);
-            self.steer(up, 0.0, 1.0, 4);
-            assert!(self.frames < 9_000, "it does not climb: {} m", self.height());
-        }
-    }
-
-    /// Follow the glide path down to the runway, land and brake until the plane stands.
-    fn land(&mut self) {
-        // The lamps are for touching down 300 m behind the start of the runway.
-        let half = f32::from_bits(self.long(self.strip() + 8)) - 300.0;
-        while self.get("wheels_down") == 0 {
-            let [ahead, right] = self.on_course();
-            let to_go = -ahead - half;
-            let path = (to_go * 0.0524).max(0.0);
-            let height = self.height();
-            let speed = self.number("speed_y");
-            let (sink, power) = if height > 7.0 {
-                let knots = self.number("knots");
-                (-1.75 + ((path - height) * 0.12).clamp(-1.5, 1.5), 0.32 + (66.0 - knots) * 0.04)
-            } else {
-                (-0.35 - height * 0.22, 0.0)
-            };
-            let up = (0.03 + (sink - speed) * 0.05).clamp(-0.08, 0.16);
-            let drift = self.drift();
-            let bank = (-right * 0.01 - drift * 0.1).clamp(-0.3, 0.3);
-            self.steer(up, bank, power.clamp(0.0, 1.0), 4);
-            assert!(self.frames < 12_000, "it never comes down: {height} m, {to_go} m to go");
-            assert_eq!(self.broken(), "");
-        }
-        while self.number("speed_x").hypot(self.number("speed_z")) > 1.0 {
-            self.hold(A, [0, 0], 4);
-            assert!(self.frames < 14_000, "it does not stop");
-        }
-        self.hold(0, [0, 0], 8);
-    }
-
-    /// Meters a second to the right of the runway's direction.
-    fn drift(&self) -> f32 {
-        let (sin, cos) = (self.course() as f32).sin_cos();
-        self.number("speed_x") * cos - self.number("speed_z") * sin
-    }
-
-    /// The record of the chosen runway.
-    fn strip(&self) -> u32 {
-        self.port() - self.port_offset() + self.long(self.port() + 16) + u32::from(self.get("strip_chosen") / 2) * 32
-    }
-
-    /// The record of the chosen airport.
-    fn port(&self) -> u32 {
-        self.long(self.at("ports")) + self.port_offset()
-    }
-
-    fn port_offset(&self) -> u32 {
-        24 + u32::from(self.get("port_chosen")) * 64
-    }
-
-    /// Where one lands on the chosen end of the runway, in radians from true north.
-    fn course(&self) -> f64 {
-        let turned = f64::from(self.word(self.strip() + 16)) / 65_536.0 + f64::from(self.get("strip_chosen") % 2) / 2.0;
-        turned * std::f64::consts::TAU
-    }
-
-    fn broken(&self) -> String {
-        match self.long(self.at("broken")) {
-            0 => String::new(),
-            text => self.text(text),
-        }
-    }
-}
+use pilot::*;
 
 /// What a list may take of the 640 lines that a picture has.
 const LINES: u16 = 625;
@@ -666,6 +389,12 @@ fn the_mark_leads_to_the_airport_from_the_map() {
 #[test]
 fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
     let mut pilot = Pilot::flying(0, 1);
+    // They wait while the tower talks.
+    pilot.hold(0, [0, 0], 120);
+    while pilot.get("speech_on") != 0 {
+        pilot.hold(0, [0, 0], 4);
+    }
+    pilot.hold(0, [0, 0], 8);
     let mut seen: Vec<String> = Vec::new();
     for _ in 0..1_000 {
         // It needs a while from 20 m to 220.
@@ -688,7 +417,7 @@ fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
         if seen.last() != Some(&tip) {
             seen.push(tip);
         }
-        if seen.len() == 8 {
+        if seen.len() == 9 {
             break;
         }
         for row in 4..19 {
@@ -696,7 +425,7 @@ fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
         }
     }
     assert_eq!(pilot.broken(), "");
-    let tips = ["HOLD R2", "STAY IN", "PULL BACK", "CLIMB WITH", "LET GO", "SELECT", "START, AND", ""];
+    let tips = ["HOLD R2", "STAY IN", "PULL BACK", "CLIMB WITH", "LET GO", "SELECT", "X OPENS", "START, AND", ""];
     assert!(
         seen.len() == tips.len() && seen.iter().zip(tips).all(|(seen, tip)| seen.trim().starts_with(tip)),
         "{seen:?}"
@@ -762,7 +491,7 @@ fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
 /// Where an airport is, in degrees to the east and north.
 fn place(pilot: &Pilot, port: u16) -> [f64; 2] {
     let list = pilot.long(pilot.at("ports")) + 24;
-    [0, 4].map(|at| f64::from(pilot.long(list + u32::from(port) * 64 + at).cast_signed()) * STEP)
+    [0, 4].map(|at| f64::from(pilot.long(list + u32::from(port) * PORT_SIZE + at).cast_signed()) * STEP)
 }
 
 #[test]
@@ -776,8 +505,9 @@ fn a_flight_can_start_where_the_game_begins() {
 
 #[test]
 fn the_airport_with_the_most_lamps_has_room_for_all() {
-    let wrong =
-        start_at(|pilot, port| pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28) == "KORD");
+    let wrong = start_at(|pilot, port| {
+        pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * PORT_SIZE + 28) == "KORD"
+    });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -792,7 +522,7 @@ fn a_flight_can_start_at_every_runway() {
             let codes = codes.clone();
             std::thread::spawn(move || {
                 start_at(|pilot, port| {
-                    let code = pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28);
+                    let code = pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * PORT_SIZE + 28);
                     port % 4 == part && (codes.is_empty() || codes.split(',').any(|wanted| wanted == code))
                 })
             })

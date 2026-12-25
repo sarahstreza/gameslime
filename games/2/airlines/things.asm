@@ -186,7 +186,14 @@ GROUP_SIZE    = 28
         .float \reach, \right, -\behind, \scale, \high
         .word \heading, 0
         .endm
+        ; Pavement, which lies on the ground. Its depth is where others have their height, but negative.
+        .macro paved wide, deep, behind
+        .long apron_mesh
+        .float 12000.0, 0.0, -\behind, \wide, -\deep
+        .word 0, 0
+        .endm
 small_airport:
+        paved 180.0, 72.0, 34.0
         stands tower, 12000.0, 71.0, 95.0, 0.7, 0.6, 0
         stands hangar, 9000.0, -71.0, 88.0, 0.8, 0.8, 0
         stands hangar, 9000.0, -44.0, 88.0, 0.8, 0.8, 0
@@ -195,6 +202,7 @@ small_airport:
         stands parked, 2600.0, 43.0, 43.0, 1.0, 1.0, $8000
         .long 0
 medium_airport:
+        paved 340.0, 112.0, 48.0
         stands tower, 12000.0, 134.0, 135.0, 1.0, 1.2, 0
         stands terminal, 14000.0, 16.0, 124.0, 0.6, 0.55, 0
         stands hangar, 9000.0, -134.0, 128.0, 1.3, 1.2, 0
@@ -207,6 +215,7 @@ medium_airport:
         stands parked, 2600.0, 115.0, 68.0, 1.0, 1.0, $8000
         .long 0
 large_airport:
+        paved 1000.0, 180.0, 80.0
         stands tower, 14000.0, 378.0, 205.0, 1.5, 2.2, 0
         stands terminal, 14000.0, -270.0, 190.0, 1.6, 1.0, 0
         stands terminal, 14000.0, 0.0, 190.0, 1.6, 1.0, 0
@@ -267,6 +276,18 @@ draw_group:
         stp  [p5 + PLACE_SCALE_Z], p0
         ldp  p0, [p7 + GROUP_HIGH]
         stp  [p5 + PLACE_SCALE_Y], p0
+        cmpf p0, #0
+        jges @stands
+        negf p0
+        stp  [p5 + PLACE_SCALE_Z], p0
+        movf p0, #1
+        stp  [p5 + PLACE_SCALE_Y], p0
+        ldp  p0, [lift]
+        mulf p0, #0.4
+        ldp  p1, [thing_height]
+        addf p0, p1
+        stp  [p5 + PLACE_Y], p0
+@stands:
         ldw  r0, [p7 + GROUP_HEADING]
         ldw  r1, [group_heading]
         add  r0, r1

@@ -231,9 +231,12 @@ wrap:   cmp  r0, #-1
 
 choose_start:
         ldw  r0, [start_chosen]
-        xor  r0, #1
+        add  r0, r8
+        mov  r1, #STARTS
+        call wrap
         stw  [start_chosen], r0
         ret
+STARTS = 3
 ; The sky behind the menu shows both of these.
 choose_time:
         ldw  r0, [time_chosen]
@@ -317,15 +320,20 @@ show_menu:
         ldw  r0, [landings]
         test r0, r0
         jeq  @done
-        print_at logbook_text, 3, MENU_ROW + 16, WHITE_TEXT
+        print_at logbook_text, 1, MENU_ROW + 16, WHITE_TEXT
         ldw  r0, [landings]
-        ext  p0, r0
-        movp p1, #TEXT + ((MENU_ROW + 16) * 64 + 13) * 4
-        mov  r8, #4
-        call print_value
+        mov  r1, #10
+        call @kept
+        ldw  r0, [book_landings]
+        mov  r1, #24
+        call @kept
         ldw  r0, [best_touch]
+        mov  r1, #35
+; In: r0 = a number, r1 = the column for it.
+@kept:  ext  p1, r1
+        shlp p1, #2
+        addp p1, #TEXT + (MENU_ROW + 16) * 64 * 4
         ext  p0, r0
-        movp p1, #TEXT + ((MENU_ROW + 16) * 64 + 24) * 4
         mov  r8, #4
         jmp  print_value
 @done:  ret
@@ -351,8 +359,10 @@ show_choices:
         ldp  p0, [p0]
         mov  r4, #WHITE_TEXT
         jmp  print
-@start: one_of start_chosen, ready_text, final_text, 2
-        ret
+@start: ldw  r0, [start_chosen]
+        movp p1, #TEXT + ((MENU_ROW + 4) * 64 + VALUE_AT) * 4
+        movp p2, #start_names
+        jmp  @name
 @help:  one_of helped, alone_text, help_text, 5
         ret
 from_word:    .byte "FROM", 0
@@ -364,6 +374,8 @@ help_word:    .byte "HELP", 0
 stick_word:   .byte "STICK", 0
 ready_text:   .byte "READY TO TAKE OFF", 0
 final_text:   .byte "IN THE AIR, ABOUT TO LAND", 0
+parked_start: .byte "PARKED, BEFORE TAXIING", 0
+start_names:  .long ready_text, final_text, parked_start
 alone_text:   .byte "OFF: ALL BY HAND", 0
 help_text:    .byte "ON: IT HOLDS ITSELF", 0
 pull_text:    .byte "PULL BACK TO CLIMB", 0
@@ -384,7 +396,7 @@ fog_text:     .byte "FOG", 0
 changing_text: .byte "CHANGING", 0
 fly_text:     .byte "A: FLY   X: MAP", 0
 credit_text:  .byte "LAND: ESA WORLDCOVER, CC BY 4.0", 0 ; its license asks for this
-logbook_text: .byte "LANDINGS          BEST      FT/MIN", 0
+logbook_text: .byte "LANDINGS       CLEARED       BEST", 0 ; the last one in feet a minute
 
 ; ---- What is kept ----
 
@@ -402,6 +414,7 @@ KEPT_CODE     = 12                    ; of the airport, because its number can c
 KEPT_STRIP    = 16
 KEPT_TIME     = 18
 KEPT_WEATHER  = 20
+KEPT_BOOK     = 22
 
 load_save:
         movp p4, #home_code
@@ -414,12 +427,17 @@ load_save:
         ldw  r0, [kept + KEPT_HELP]
         stw  [helped], r0
         ldw  r0, [kept + KEPT_START]
+        cmp  r0, #STARTS
+        jgeu @start
         stw  [start_chosen], r0
+@start:
         ldw  r0, [kept + KEPT_LANDINGS]
         stw  [landings], r0
         ldw  r0, [kept + KEPT_BEST]
         stw  [best_touch], r0
         ; Older ones have zeros here, which are the first of each.
+        ldw  r0, [kept + KEPT_BOOK]
+        stw  [book_landings], r0
         ldw  r0, [kept + KEPT_TIME]
         cmp  r0, #HOURS
         jgeu @sky
@@ -478,6 +496,8 @@ save_all:
         stw  [kept + KEPT_TIME], r0
         ldw  r0, [weather_chosen]
         stw  [kept + KEPT_WEATHER], r0
+        ldw  r0, [book_landings]
+        stw  [kept + KEPT_BOOK], r0
         ldw  r0, [port_chosen]
         call airport_at
         ldp  p1, [p0 + AIRPORT_CODE]

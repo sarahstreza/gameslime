@@ -1,11 +1,13 @@
 // Fetches real land and airports for Slime Airlines, and writes them as files that people can edit:
 // for each region in `games/2/airlines/world/regions.json`, a picture of its heights and one of its kinds
-// of land, and `airports.json`. Then run make-world.mjs, which turns them into what the game reads.
+// of land, and `airports.json`, `radio.json` and `beacons.json`. Then run make-world.mjs, which turns them into what
+// the game reads.
 //
 // It needs the internet, and overwrites those files. Changes that should last belong in `edits.json`.
 //
 //     node scripts/fetch-world.mjs                everything
 //     node scripts/fetch-world.mjs airports       only the airports
+//     node scripts/fetch-world.mjs radio          only their radio frequencies, and the beacons
 //     node scripts/fetch-world.mjs london paris   only these regions
 //
 // Behind a proxy, set NODE_USE_ENV_PROXY=1. The sources, which README.md in that folder credits:
@@ -234,9 +236,13 @@ function ends(airport, runway, variation) {
   return { from: end(-1), to: end(1) };
 }
 
+/** What people call an airport: some only have a number of the list's own, which nobody would say on the radio. */
+const codeOf = (airport) => [airport.ident, airport.icao_code, airport.gps_code, airport.iata_code, airport.local_code].find((code) => /^[A-Z0-9]{3,4}$/.test(code ?? ""));
+const readCsvs = (...names) => Promise.all(names.map(async (name) => readCsv((await get(`${AIRPORTS}/${name}.csv`)).toString())));
+
 /** All airports of the world with a runway for airliners, and the small ones where the game begins. */
 async function fetchAirports() {
-  const [airports, runways, beacons] = await Promise.all(["airports", "runways", "navaids"].map(async (name) => readCsv((await get(`${AIRPORTS}/${name}.csv`)).toString())));
+  const [airports, runways, beacons] = await readCsvs("airports", "runways", "navaids");
   const [first] = read("regions.json");
   const inside = (lat, lon) => {
     const edge = 0.03;
@@ -252,8 +258,7 @@ async function fetchAirports() {
     if (!size || (size === "small" && !inside(+airport.latitude_deg, +airport.longitude_deg))) continue;
     const strips = (byAirport.get(airport.ident) ?? []).filter((runway) => runway.closed === "0"
       && runway.le_latitude_deg && runway.he_latitude_deg && +runway.length_ft >= 1900 && (size !== "small" || /^(ASP|CON|BIT|PEM)/i.test(runway.surface)));
-    // Some only have a number of the list's own, which nobody would say on the radio.
-    const code = [airport.ident, airport.icao_code, airport.gps_code, airport.iata_code, airport.local_code].find((code) => /^[A-Z0-9]{3,4}$/.test(code ?? ""));
+    const code = codeOf(airport);
     // At the poles themselves there is no east or west to fly to.
     if (!strips.length || !code || Math.abs(airport.latitude_deg) > 84) continue;
     // How far magnetic north is to the east of true north, from the closest radio beacon that says so.
@@ -279,8 +284,68 @@ async function fetchAirports() {
   console.log(`${found.length} airports`);
 }
 
+// ---- Radio ----
+
+/** Which of the list's many types stand for a station of the game. The first one that an airport has counts. */
+const STATIONS = {
+  atis: ["ATIS", "D-ATIS", "ATIS-D", "ATIS DEP", "ATIS-A", "ATIS ARR", "AWOS", "ASOS"],
+  delivery: ["CLD", "CLR", "DEL"],
+  ground: ["GND"],
+  tower: ["TWR"],
+  traffic: ["CTAF", "ATF", "MF", "AFIS", "UNIC", "UNICOM", "INFO", "Info", "A/G", "RADIO", "Radio", "TRAFFIC"],
+  approach: ["A/D", "APP", "ARR", "RDR", "TCA", "DIR", "DEP"],
+  center: ["CNTR", "ACC", "CTR", "CTL", "CAC", "FIS"],
+};
+/** The name in a description such as "BOEING TOWER (Rwy 14L/32R)", if it has one. */
+function nameIn(text) {
+  const name = text.normalize("NFD").replace(/[^A-Za-z '.-]/g, "|").match(/^([A-Za-z][A-Za-z '.-]+?) (TOWER|TWR|GROUND|GND|APP|APPROACH|DEP|RADAR|CNTR|CENTER|CENTRE|CONTROL|ACC|ATIS|TRAFFIC|DEL|DELIVERY)\b/i)?.[1].toUpperCase().trim();
+  return name && !/\b(CLNC|CLEARANCE|APN|APRON|NORTH|SOUTH|EAST|WEST|LCL|RWY|MAIN|INITIAL|PRIMARY|CITY|FINAL|TWR|TOWER|DIGITAL|LOCAL|ACFT|ALL|ALT|AREA|ZONE|INFO|GND|APP|MIL|CIV|NON|USAF|ARMY|NAVY|VFR|IFR)\b/.test(name) ? name : undefined;
+}
+
+/** On which frequencies one talks to whom, and the beacons to fly by. */
+async function fetchRadio() {
+  const [airports, frequencies, navaids] = await readCsvs("airports", "airport-frequencies", "navaids");
+  const known = new Set(read("airports.json").map((airport) => airport.code));
+  const byAirport = Map.groupBy(frequencies, (entry) => entry.airport_ident);
+  const lines = [];
+  for (const airport of airports) {
+    const code = codeOf(airport);
+    if (!known.delete(code)) continue;
+    const entry = { code, country: airport.iso_country, city: airport.municipality.replace(/\s*[(,/].*$/, "") };
+    const list = byAirport.get(airport.ident) ?? [];
+    for (const [station, types] of Object.entries(STATIONS)) {
+      // Civil ones are between 118 and 137 MHz.
+      const fits = types.flatMap((type) => list.filter((one) => one.type === type && +one.frequency_mhz >= 118 && +one.frequency_mhz < 137));
+      // One that serves all, or the main runway, is better than one for a part. So is one with a name.
+      const best = fits.find((one) => /all/i.test(one.description)) ?? fits.find((one) => one.type === fits[0].type && nameIn(one.description)) ?? fits[0];
+      if (!best) continue;
+      entry[station] = Math.round(+best.frequency_mhz * 1000) / 1000;
+      const name = fits.map((one) => nameIn(one.description)).find((name) => name);
+      if (name && ["ground", "tower", "approach", "center"].includes(station)) entry[`${station}Name`] = name;
+    }
+    lines.push(entry);
+  }
+  lines.sort((a, b) => (a.code < b.code ? -1 : 1));
+  const write = (name, list) => writeFileSync(new URL(name, HOME), `[\n${list.map((entry) => `  ${JSON.stringify(entry)}`).join(",\n")}\n]\n`);
+  write("radio.json", lines);
+  const beacons = navaids.filter((one) => /^(VOR|VOR-DME|VORTAC)$/.test(one.type) && /^[A-Z0-9]{2,3}$/.test(one.ident) && +one.frequency_khz >= 108_000 && +one.frequency_khz < 118_000 && Math.abs(one.latitude_deg) < 84).map((one) => ({
+    code: one.ident,
+    name: one.name,
+    frequency: +one.frequency_khz / 1000,
+    at: [+(+one.latitude_deg).toFixed(6), +(+one.longitude_deg).toFixed(6)],
+    feet: Math.round(+one.elevation_ft),
+    // Its north is the magnetic one of the year when it was set up.
+    variation: +(+(one.slaved_variation_deg || one.magnetic_variation_deg)).toFixed(1),
+    distance: one.type !== "VOR",
+  }));
+  beacons.sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : a.at[0] - b.at[0]));
+  write("beacons.json", beacons);
+  console.log(`${lines.length} airports with a radio, ${beacons.length} beacons`);
+}
+
 const wanted = process.argv.slice(2);
 if (!wanted.length || wanted.includes("airports")) await fetchAirports();
+if (!wanted.length || wanted.includes("radio")) await fetchRadio();
 for (const region of withTiles(read("regions.json"), read("airports.json"))) {
   if (!wanted.length || wanted.includes(region.name)) await fetchRegion(region);
 }
