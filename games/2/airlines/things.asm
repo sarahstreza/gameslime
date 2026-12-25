@@ -83,6 +83,8 @@ draw_airports:
         itof p0, p0
         mulf p0, #FOOT
         stp  [port_height], p0
+        ldw  r0, [p6 + AIRPORT_CLASS]
+        stw  [port_class], r0
         ; Its runways.
         ldp  p7, [p6 + AIRPORT_STRIP]
         ldp  p0, [ports]
@@ -118,6 +120,7 @@ draw_airports:
 @done:  ret
         .var port_away, 4
         .var port_height, 4
+        .var port_class, 2
 
 draw_landmarks:
         ldp  p7, [ports]
@@ -252,6 +255,17 @@ draw_strip:
         movf p5, #1
         stp  [piece_lift], p5
         call put_piece
+        call is_near
+        jgts @far
+        movp p0, #strip_marks
+        ldw  r4, [port_class]
+        test r4, r4
+        jne  @marks
+        movp p0, #small_strip_marks
+@marks: call add_mesh
+        jmp  @next
+@far:   call simplify
+@next:
         popp p5
         addf p4, p5
         subp p6, #1
@@ -277,6 +291,26 @@ turn_strip:
 
         .var piece_mesh, 4
         .var piece_lift, 4
+
+; Is a piece of runway so close that one sees what is painted on it? Those marks are a mesh of their own in
+; the same place, and 1 unit above it, which is a part of `lift` there.
+; In: p5 = its place. Out: the flags, for `jgts` if it is far away. Changes p1 and p2.
+is_near:
+        ldp  p1, [p5 + PLACE_X]
+        mulf p1, p1
+        ldp  p2, [p5 + PLACE_Z]
+        mulf p2, p2
+        addf p1, p2
+        cmpf p1, #MARKS_REACH * MARKS_REACH
+        ret
+MARKS_REACH = 2200.0                  ; meters from the plane
+
+; Give the piece that was put last a mesh with only two triangles. Changes p1 and p2.
+simplify:
+        ldp  p2, [list_end]
+        movp p1, #far_strip_mesh
+        stp  [p2 + COMMAND_RECORD - COMMAND_SIZE], p1
+        ret
 
 ; Put a mesh on the runway.
 ; In: p0 and p1 = how far it is ahead of the middle and to the right, p2 and p3 = its width and length,
@@ -304,6 +338,9 @@ put_piece:
         addf p0, p1
         stp  [p5 + PLACE_Z], p0
         ldp  p0, [lift]
+        movp p1, p0
+        mulf p1, #0.4
+        stp  [p5 + PLACE_SCALE_Y], p1
         ldp  p1, [piece_lift]
         mulf p0, p1
         ldp  p1, [port_height]
@@ -331,6 +368,17 @@ draw_end:
         addf p2, p2
         movf p1, #0
         call put_piece
+        call is_near
+        jgts @far
+        movp p0, #strip_end_marks
+        ldw  r4, [port_class]
+        test r4, r4
+        jne  @marks
+        movp p0, #small_end_marks
+@marks: call add_mesh
+        jmp  @lamps
+@far:   call simplify
+@lamps:
         ldp  p0, [port_away]
         cmpf p0, #12000
         jgts @done
@@ -476,6 +524,7 @@ SCENERY_REACH = 2500.0
 SCENERY_RINGS = 6
 MOST_SCENERY  = 100                   ; what is closest comes first
 LEAST_SCENERY = 20
+ENOUGH_SCENERY = 60                   ; the land gets finer again only when there is this much
 FIRST_SCENERY = 40                    ; in a new place, where nobody knows yet how heavy a picture is
 HEAVY         = 575                   ; lines for a picture, of the 640 that it has. Above that there is less
         .var scenery_most, 2          ; how many there are now
@@ -490,25 +539,44 @@ HEAVY         = 575                   ; lines for a picture, of the 640 that it 
         .var scenery_dice, 2
         .var scenery_lines, 2
 
+MOST_DETAIL  = 2.1                    ; how many times its half side away a chunk of land is split
+LEAST_DETAIL = 1.3
+FIRST_DETAIL = 1.8
+        .var land_detail, 4
+
+; Look at how long the last picture took. If it was too long, the next one has less scenery, and then
+; coarser land. Changes r0, r4 and p1.
+spare_time:
+        ldw  r0, [scenery_most]
+        ldp  p1, [land_detail]
+        ldw  r4, [SCENE_TIME]
+        cmp  r4, #HEAVY
+        jgtu @fewer
+        cmp  r0, #MOST_SCENERY
+        jeq  @finer
+        add  r0, #1
+        cmp  r0, #ENOUGH_SCENERY
+        jltu @done
+@finer: cmp  r4, #HEAVY - 60
+        jgtu @done
+        addf p1, #0.01
+        jmp  @done
+@fewer: sub  r0, #8
+        cmp  r0, #LEAST_SCENERY
+        jges @done
+        mov  r0, #LEAST_SCENERY
+        subf p1, #0.05
+@done:  stw  [scenery_most], r0
+        limit p1, LEAST_DETAIL, MOST_DETAIL
+        stp  [land_detail], p1
+        ret
+
 ; What the kinds of land around the plane bring. It is always the same in the same place.
 draw_scenery:
         ldp  p0, [above_ground]
         cmpf p0, #1500
         jgts @done
         ldw  r0, [scenery_most]
-        ldw  r1, [SCENE_TIME]
-        cmp  r1, #HEAVY
-        jgtu @fewer
-        add  r0, #1
-        cmp  r0, #MOST_SCENERY
-        jleu @count
-        mov  r0, #MOST_SCENERY
-        jmp  @count
-@fewer: sub  r0, #8
-        cmp  r0, #LEAST_SCENERY
-        jges @count
-        mov  r0, #LEAST_SCENERY
-@count: stw  [scenery_most], r0
         stw  [scenery_left], r0
         ldp  p0, [across]
         mulf p0, #CELL_METERS
