@@ -276,8 +276,8 @@ lead_teammate:
         mulf p3, p2
         addf p1, p3
         ; Not over the line.
-        limit p0, -LONG_HALF + 1.0, LONG_HALF - 1.0
-        limit p1, -WIDE_HALF + 1.0, WIDE_HALF - 1.0
+        limit p0, -LONG_HALF + 2.0, LONG_HALF - 2.0
+        limit p1, -WIDE_HALF + 2.5, WIDE_HALF - 2.5
         ret
 
 ; The teammate that a kick means who goes in some direction.

@@ -5,6 +5,7 @@ use slime_asm::{Map, assemble};
 use slime_core2::input::Pad;
 use slime_core2::{Cart, Machine};
 
+const UP: u16 = 1;
 const DOWN: u16 = 2;
 const LEFT: u16 = 4;
 const RIGHT: u16 = 8;
@@ -482,6 +483,24 @@ fn the_pad_runs_with_a_keeper_who_has_the_ball_at_their_feet() {
     game.hold(if way > 0.0 { RIGHT } else { LEFT }, 60);
     assert_eq!(game.team(0, T_CONTROL), 0, "the pad has the keeper");
     assert!((game.place(0)[0] + way * 48.0) * way > 2.0, "the keeper does not run");
+}
+
+#[test]
+fn a_pass_is_met_wherever_the_stick_points() {
+    for stick in [LEFT, RIGHT, UP, DOWN] {
+        let mut game = Game::alone(6, &[0, 6, 9, 11]);
+        game.put(6, -9.0, 0.0);
+        game.put(9, 9.0, 4.0);
+        game.kick([-8.0, 0.11, 0.0], [14.0, 0.0, 3.0], 6);
+        game.set("ball_to", 9);
+        for _ in 0..150 {
+            if game.get("ball_owner") != NOBODY {
+                break;
+            }
+            game.hold(stick, 1);
+        }
+        assert_eq!(game.get("ball_owner"), 9, "with the stick at {stick}");
+    }
 }
 
 // Where things are in what a season saves, as in `season.asm`.

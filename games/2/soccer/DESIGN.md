@@ -50,6 +50,7 @@ A season in which the players change. It has its own save, next to that of a sea
 - **Halves of 3 minutes**, which count as 45. Settings offer 2, 5 and 10.
 - **All the rules are on, and the referee is lenient.** Offside, fouls and cards can each be turned off. Injuries belong to the manager.
 - **Passes help.** Of whoever stands about where the stick points, the pass goes to the one with the freest way. Shots go between the posts unless the player shoots badly. Settings turn both down in two steps.
+- **Whoever a pass is for goes to meet it**, wherever the stick points, because it still points where the pass went. The stick has them again with the first touch.
 - **B defends by itself.** Held, it brings the player between the ball and the goal, and takes the ball when it is near enough. That is enough to defend. A and Y do more, and risk fouls.
 - **The keeper thinks alone**, except that X sends them out, and that the pad plays them while they have the ball at their feet.
 - **A keeper stops what a keeper should.** Nearly every ball from beyond 25 meters, chips over their head too, about seven of ten from 16 to 20, and half of those into a corner. When you change them, count over shots from many places, at both sides.
