@@ -86,6 +86,13 @@ const POSES = {
     { blades: 1, lean: -5, near: [-6, -14], far: [14, 2], arms: [[-52, 38], [50, -34]], smile: 1 },
     { blades: 1, lean: 0, near: [4, -6], far: [-2, -10], arms: [[-52, 38], [50, -34]], smile: 1, blink: 1 },
   ],
+  // On her hands, which the game turns upside down: first with her blades and then without. Slime stretches.
+  hands: [
+    { blades: 1, lean: 0, near: [24, -30], far: [-20, -34], arms: [[-138, -178], [138, 178]], stretch: 2.5, smile: 1 },
+    { blades: 1, lean: 0, near: [-16, -40], far: [28, -20], arms: [[-138, -178], [138, 178]], stretch: 2.5, smile: 1 },
+    { lean: 0, near: [24, -30], far: [-20, -34], arms: [[-138, -178], [138, 178]], stretch: 2.5, smile: 1 },
+    { lean: 0, near: [-16, -40], far: [28, -20], arms: [[-138, -178], [138, 178]], stretch: 2.5, smile: 1, blink: 1 },
+  ],
   glide: [
     { blades: 1, lean: 20, near: [38, -20], far: [14, -48], arms: [[-50, -30], [40, 80]] },
     { blades: 1, lean: 22, near: [42, -22], far: [10, -52], arms: [[-56, -36], [44, 84]] },
@@ -111,7 +118,7 @@ const LOWER_LEG = 7;
 const BACK = 9;
 
 /** Paint a pose, and return where the ends of her hair hang from, as steps from the middle of the image. */
-function miri(c, { lean = 0, near, far, arms, blades = 0, lift = 0, drop = 0, smile = 0, hurt = 0, blink = 0 }) {
+function miri(c, { lean = 0, near, far, arms, blades = 0, lift = 0, drop = 0, smile = 0, hurt = 0, blink = 0, stretch = 1 }) {
   const leg = ([upper, lower]) => {
     const knee = reach([0, 0], upper, UPPER_LEG);
     return [[0, 0], knee, reach(knee, lower, LOWER_LEG)];
@@ -141,8 +148,8 @@ function miri(c, { lean = 0, near, far, arms, blades = 0, lift = 0, drop = 0, sm
   };
   const shoulder = reach(hip, 180 - lean, BACK - 1.6);
   const drawArm = ([upper, lower], dark) => {
-    const elbow = reach(shoulder, upper, 6);
-    c.fill(line(3.4, shoulder, elbow, reach(elbow, lower, 6.4)), dark ? SKIN_DARK : SKIN);
+    const elbow = reach(shoulder, upper, 6 * stretch);
+    c.fill(line(3.4, shoulder, elbow, reach(elbow, lower, 6.4 * stretch)), dark ? SKIN_DARK : SKIN);
     c.fill(line(4.8, shoulder, reach(shoulder, upper, 2.6)), dark ? "#1c1440" : SHIRT);
   };
 
@@ -210,14 +217,15 @@ const strand = actor(16, 16, (c, i) => {
   c.fill(oval(8 - size * 0.3, 8 - size * 0.45, size * 0.3), HAIR_LIGHT);
 }, { count: 10, outline: null });
 
-// ---- Small things: three drops of slime, a spark, a piece of a crate, and a white block for bars
+// ---- Small things: three drops of slime, a spark, a piece of a crate, a white block for bars, and a blade
 
 const bits = actor(8, 8, (c, i) => {
   if (i < 3) return void c.fill(oval(4, 4, 3.4 - i * 0.8), HAIR_LIGHT).fill(oval(3.2, 3.2, 1), WHITE);
   if (i === 3) return void c.fill(poly([4, 0], [5, 3], [8, 4], [5, 5], [4, 8], [3, 5], [0, 4], [3, 3]), YELLOW);
   if (i === 4) return void c.fill(poly([1, 2], [6, 0], [8, 5], [3, 8]), "#b87c3c");
+  if (i === 6) return void c.fill(box(0, 0, 4, 3), PINK).fill(box(0, 3, 8, 5), PINK).fill(box(0, 5, 8, 6), DARK).fill(box(0, 6, 2, 8), YELLOW).fill(box(3, 6, 5, 8), YELLOW).fill(box(6, 6, 8, 8), YELLOW);
   c.fill(box(0, 0, 8, 8), WHITE);
-}, { count: 6, outline: null });
+}, { count: 7, outline: null });
 
 /** A piece of a rail, which the game turns and stretches. */
 const rail = actor(16, 6, (c) => c.fill(box(0, 0, 16, 6), DARK).fill(box(0, 1, 16, 2), WHITE).fill(box(0, 2, 16, 4), PINK).fill(box(0, 4, 16, 5), "#a02c98"), { outline: null });
@@ -329,7 +337,7 @@ for (const [name, images] of Object.entries(POSES)) {
   written.push(`POSE_${name.toUpperCase()}${" ".repeat(Math.max(1, 8 - name.length))}= ${first}`);
   first += images.length;
 }
-written.push(`POSES        = ${first}`, `BALLS        = ${ball.count}`, "", "; Where her hair hangs from in each pose: x and y from the middle of the image.", "hair_roots:");
+written.push(`POSES        = ${first}`, `BALLS        = ${ball.count}`, `BIT_KINDS    = ${bits.count}`, "", "; Where her hair hangs from in each pose: x and y from the middle of the image.", "hair_roots:");
 for (let i = 0; i < anchors.length; i += 8) written.push(`        .word ${anchors.slice(i, i + 8).map((place) => place.join(", ")).join(",  ")}`);
 writeFileSync(join(folder, "art.asm"), `${written.join("\n")}\n`);
 console.log(`${poses.length} poses, ${BLOCKS.length} blocks, ${colors.length} colors`);

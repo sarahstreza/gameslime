@@ -1,58 +1,62 @@
 ; Up to the rails home, played by the bot in crates/asm/tests/miri.rs.
 5 port1 +right
-52 port1 +a
-76 port1 -a
-120 port1 +a
-144 port1 -a
-161 port1 -right
-181 port1 +right +a
-205 port1 -a
-220 port1 +down
-371 port1 +left -right
-399 port1 -down -left +right
-473 port1 +left -right
-488 port1 -left
-498 port1 +a
-506 port1 +right -a
-572 port1 +b
-573 port1 -b
-719 port1 +a
-720 port1 +up +b
-721 port1 -up -b
-790 port1 -a
-1035 port1 +a
-1051 port1 -a
-1337 port1 +a
-1361 port1 -a
-1476 port1 +left -right
-1507 port1 -left
-1642 port1 +a
-1662 port1 -a
-1691 port1 +right +a
-1711 port1 -a
-1724 port1 -right
-1740 port1 +left +a
-1760 port1 -a
-1774 port1 -left
-1789 port1 +right +a
-1809 port1 -a
-1822 port1 -right
-1838 port1 +left +a
-1858 port1 -a
-1872 port1 -left
-1887 port1 +right +a
-1907 port1 -a
-1920 port1 -right
-1941 port1 +right +a
-1965 port1 -a
-2016 port1 -right
-2026 port1 +left +b
-2027 port1 -b
-2195 port1 +a
-2196 port1 +b
-2197 port1 -b
-2257 port1 -a
-2300 port1 +a
-2301 port1 +b
-2302 port1 -b
-2362 port1 -a
+49 port1 +a
+73 port1 -a
+110 port1 +a
+134 port1 -a
+150 port1 -right
+170 port1 +right +a
+194 port1 -a
+223 port1 +down
+361 port1 +left -right
+389 port1 -down -left +right
+458 port1 +left -right
+467 port1 -left
+477 port1 +a
+485 port1 +right -a
+548 port1 +b
+549 port1 -b
+695 port1 +a
+696 port1 +up +b
+697 port1 -up -b
+766 port1 -a
+938 port1 +a
+954 port1 -a
+1154 port1 +a
+1178 port1 -a
+1293 port1 +left -right
+1313 port1 -left
+1433 port1 +right
+1452 port1 -right
+1467 port1 +a
+1487 port1 -a
+1516 port1 +right +a
+1536 port1 -a
+1545 port1 -right
+1565 port1 +left +a
+1585 port1 -a
+1599 port1 -left
+1614 port1 +right +a
+1634 port1 -a
+1643 port1 -right
+1663 port1 +left +a
+1683 port1 -a
+1697 port1 -left
+1712 port1 +right +a
+1732 port1 -a
+1741 port1 -right
+1746 port1 +left
+1751 port1 -left
+1766 port1 +right +a
+1790 port1 -a
+1838 port1 -right
+1848 port1 +left +b
+1849 port1 -b
+2000 port1 +a
+2001 port1 +b
+2002 port1 -b
+2064 port1 -a
+2105 port1 +a
+2106 port1 +up -left +b
+2107 port1 -up +left -b
+2167 port1 -a

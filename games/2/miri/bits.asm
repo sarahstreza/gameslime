@@ -11,6 +11,7 @@ BIT_SIZE = 20
 DROP     = 0                          ; three sizes
 SPARK    = 3
 SPLINTER = 4
+BLADE    = 6                          ; 5 is what bars are made of
 
         .var bits, BITS * BIT_SIZE
         .var next_bit, 2              ; the one to use next, so that the oldest goes first
@@ -60,7 +61,7 @@ throw_bit:
 ; Slime splashes off her. In: r0 = how many drops.
 splash: push r8
         mov  r8, r0
-        call @here
+        call here
 @next:  mov  r4, r8
 @size:  cmp  r4, #3
         jltu @sized
@@ -73,7 +74,7 @@ splash: push r8
         jne  @next
         pop  r8
         ret
-@here:  ldp  p0, [hero_x]
+here:   ldp  p0, [hero_x]
         stp  [throw_x], p0
         ldp  p0, [hero_y]
         subf p0, #18
@@ -97,6 +98,24 @@ sparkle:
         jne  @next
         pop  r8
         ret
+
+; Her blades fly off, one after the other.
+throw_blades:
+        call here
+        ldw  r0, [flourish]
+        test r0, r0
+        jeq  @feet
+        ldp  p0, [throw_y]            ; her feet are up in the air
+        subf p0, #28
+        stp  [throw_y], p0
+@feet:  mov  r4, #BLADE
+        mov  r5, #50
+        mov  r6, #360
+        call throw_bit
+        mov  r4, #BLADE
+        mov  r5, #50
+        mov  r6, #460
+        jmp  throw_bit
 
 ; Sparks from her wheels.
 spark:  ldp  p0, [hero_x]

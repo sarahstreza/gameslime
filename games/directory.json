@@ -55,10 +55,10 @@
     "about": "Miri the Slime Girl runs, melts into a ball, and skates on rails and through loops. So far this is a room to try out how she moves, with stand-in art, before her game gets its stages. For Game Slime 2.",
     "controls": [
       ["◀ ▶", "Move"], ["A", "Jump"], ["▼", "Be a ball"], ["B", "Blades, or a trick in the air"],
-      ["◀ ▶ + B", "Longer trick, against the way you go"], ["▲ + B", "Flip"], ["START", "Pause"],
+      ["◀ ▶ + B", "Longer trick, against the way you go"], ["▲ + B", "Flip"], ["Hold B", "Blades off"], ["START", "Pause"],
       ["SELECT", "Back to the start"]
     ],
-    "pictureFrame": 2385
+    "pictureFrame": 2178
   },
   {
     "game": "2/airlines",

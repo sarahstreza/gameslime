@@ -43,8 +43,8 @@ room_rails:
         lay  6, 0, 16
         lay  32, -2048, 11
         lay  6, 0, 16
-        ; Over the spikes, up and down once.
-        rail 2576, 400, 0
+        ; Over the spikes, up and down once. It starts on the ground, so skating gets her onto it.
+        rail 2592, 432, 0
         lay  8, -400, 13
         lay  16, 400, 13
         lay  8, -400, 13
@@ -54,21 +54,21 @@ room_rails:
         rail 4367, 115, 3200
         lay  8, -400, 24
         lay  8, 0, 24
-        rail 3877, 147, 3200
+        rail 3877, 163, 3200
         lay  16, -400, 24
-        rail 3387, 147, 3200
+        rail 3387, 163, 3200
         lay  16, -400, 24
-        rail 2897, 147, 3200
+        rail 2897, 163, 3200
         lay  16, -400, 24
-        rail 2407, 147, 3200
+        rail 2407, 163, 3200
         lay  16, -400, 24
-        rail 1917, 147, 3200
+        rail 1917, 163, 3200
         lay  16, -400, 24
-        rail 1427, 147, 3200
+        rail 1427, 163, 3200
         lay  16, -400, 24
-        rail 937, 147, 3200
+        rail 937, 163, 3200
         lay  16, -400, 24
-        rail 447, 147, 3200
+        rail 447, 163, 3200
         lay  16, -400, 24
         rails_end
 
@@ -89,6 +89,7 @@ hints:  hint_at 0, hint_run
         hint_at 155, hint_rail
         hint_at 190, hint_flow
         hint_at 253, hint_glen
+        hint_at 266, hint_off
         hint_at 278, hint_home
         .word $FFFF
 
@@ -98,12 +99,13 @@ hint_grate:  .byte "ROLL SLOWLY ONTO THE GRATE", 0
 hint_blades: .byte "B PUTS ON YOUR BLADES", 0
 hint_ramp:   .byte "DOWN THE SLOPE AND OFF THE RAMP", 0
 hint_trick:  .byte "IN THE AIR B IS A TRICK", 0
-hint_flip:   .byte "UP AND B IS A FLIP FOR LONG JUMPS", 0
-hint_crates: .byte "FLOW OR A FAST BALL BREAKS CRATES", 0
-hint_loop:   .byte "THE LOOP NEEDS SPEED", 0
-hint_rail:   .byte "JUMP ONTO THE RAIL", 0
-hint_flow:   .byte "LAND TRICKS TO STAY IN FLOW", 0
+hint_flip:   .byte "UP AND B IS A FLIP", 0
+hint_crates: .byte "SKATE OR ROLL THROUGH CRATES", 0
+hint_loop:   .byte "RIDE THE LOOP OR JUMP PAST IT", 0
+hint_rail:   .byte "SKATE OR JUMP ONTO THE RAIL", 0
+hint_flow:   .byte "DIFFERENT TRICKS PAY DOUBLE", 0
 hint_glen:   .byte "A GLEN FILLS YOU UP", 0
+hint_off:    .byte "HOLD B TO TAKE THE BLADES OFF", 0
 hint_home:   .byte "CLIMB UP AND JUMP FROM RAIL TO RAIL", 0
 
         .asset room_1, data

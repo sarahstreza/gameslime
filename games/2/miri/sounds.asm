@@ -42,6 +42,7 @@ sound_trick:      tone 8, air_voice, 72 * 256, $0100, 10, 130, 50
 sound_melt:       tone 8, goo_voice, 66 * 256, -$0140, 10, 140, 60
 sound_hurt:       tone 9, goo_voice, 70 * 256, -$01A0, 16, 200, 60
 sound_splat:      tone 9, goo_voice, 55 * 256, -$0100, 18, 220, 60
+sound_stumble:    tone 9, goo_voice, 62 * 256, -$0060, 8, 150, 40
 sound_gone:       tone 9, goo_voice, 76 * 256, -$0080, 60, 220, 120
 sound_pay:        tone 10, chime_voice, 76 * 256, $0100, 8, 150, 110
 sound_flow:       tone 10, chime_voice, 64 * 256, $00C0, 20, 150, 140
