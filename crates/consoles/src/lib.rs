@@ -63,7 +63,7 @@ impl Console {
 
     /// Go back to the moment when the console was switched on, but keep save RAM. Memory stays in
     /// the same place, so what [`Console::memory`] gave is still where it was. Slime Station 1 is an
-    /// exception, because it has no save states.
+    /// exception, because it has no save states. It keeps what is in its ports.
     pub fn reset(&mut self) {
         /// Load the state of a new machine.
         macro_rules! reset {
@@ -78,7 +78,7 @@ impl Console {
         match self {
             Console::One(m) => reset!(m),
             Console::Two(m) => reset!(m),
-            Console::Station(m) => **m = m.switched_on(),
+            Console::Station(m) => m.restart(),
         }
     }
 

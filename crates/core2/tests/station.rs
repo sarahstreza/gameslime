@@ -1,8 +1,9 @@
 //! What Slime Station 1 has and the console does not.
 
+use slime_core2::device::{BLOCK, PIECE, Speed, Type};
 use slime_core2::keyboard::{Action, KeyEvent};
-use slime_core2::station::{INT_KEYS, INT_TIMER};
-use slime_core2::{CartError, Machine, Report, Station, Stop, VideoError};
+use slime_core2::station::{INT_DEVICES, INT_KEYS, INT_TIMER};
+use slime_core2::{CartError, Device, DeviceError, Machine, Report, Station, Stop, VideoError};
 
 const ROM: u32 = 0xE0_0000;
 const START: u32 = ROM + 0x80;
@@ -26,20 +27,35 @@ const HANDLER_VBLANK: u32 = 0xFF_0810;
 const HANDLER_LINE: u32 = 0xFF_0814;
 const HANDLER_TIMER: u32 = 0xFF_0818;
 const HANDLER_KEYS: u32 = 0xFF_081C;
-const HANDLER_FAULT: u32 = 0xFF_0820;
-const FAULT_STACK: u32 = 0xFF_0824;
-const FAULT_PC: u32 = 0xFF_0828;
-const FAULT_SP: u32 = 0xFF_082C;
-const FAULT_TEXT: u32 = 0xFF_0830;
-const FAULT_DONE: u32 = 0xFF_0832;
-const STACK: u32 = 0xFF_0834;
-const STACK_POINTER: u32 = 0xFF_0838;
-const KEY_COUNT: u32 = 0xFF_0840;
-const KEY_CODE: u32 = 0xFF_0842;
-const KEY_CHAR: u32 = 0xFF_0844;
-const KEY_MODIFIERS: u32 = 0xFF_0846;
-const KEY_NEXT: u32 = 0xFF_0848;
-const KEYS_DOWN: u32 = 0xFF_0850;
+const HANDLER_DEVICES: u32 = 0xFF_0820;
+const HANDLER_FAULT: u32 = 0xFF_0830;
+const FAULT_STACK: u32 = 0xFF_0834;
+const FAULT_PC: u32 = 0xFF_0838;
+const FAULT_SP: u32 = 0xFF_083C;
+const FAULT_TEXT: u32 = 0xFF_0840;
+const FAULT_DONE: u32 = 0xFF_0842;
+const STACK: u32 = 0xFF_0844;
+const STACK_POINTER: u32 = 0xFF_0848;
+const CLOCK: u32 = 0xFF_084C;
+const KEY_COUNT: u32 = 0xFF_0850;
+const KEY_CODE: u32 = 0xFF_0852;
+const KEY_CHAR: u32 = 0xFF_0854;
+const KEY_MODIFIERS: u32 = 0xFF_0856;
+const KEY_NEXT: u32 = 0xFF_0858;
+const KEYS_DOWN: u32 = 0xFF_0860;
+const DEVICES: u32 = 0xFF_0900;
+const PORT_2: u32 = DEVICES + 64;
+const DEVICE_TYPE: u32 = 0;
+const DEVICE_BUSY: u32 = 2;
+const DEVICE_BLOCKS: u32 = 4;
+const DEVICE_DELAY: u32 = 8;
+const DEVICE_RATE: u32 = 10;
+const DEVICE_BLOCK: u32 = 12;
+const DEVICE_ADDRESS: u32 = 16;
+const DEVICE_COUNT: u32 = 20;
+const DEVICE_COMMAND: u32 = 22;
+const DEVICE_NAME: u32 = 32;
+const SETTINGS: u32 = 0xC0_0000;
 
 const NOP: [u8; 2] = [0x01, 0];
 const BRK: [u8; 2] = [0x02, 0];
@@ -187,12 +203,12 @@ fn a_cartridge_for_another_machine_is_refused() {
 #[test]
 fn memory_is_where_the_map_says() {
     let mut m = machine(&[]);
-    for address in [RAM, RAM_END - 2, 0x800_0000, 0x83F_FFFE, 0xD0_0000, 0xD0_5FFE] {
+    for address in [RAM, RAM_END - 2, 0x800_0000, 0x83F_FFFE, SETTINGS, SETTINGS + 254, 0xD0_0000, 0xD0_5FFE] {
         set(&mut m, address, 0x1234);
         assert_eq!(get(&mut m, address), 0x1234, "${address:06X}");
     }
-    // Nothing is at 0, between the memories, after them or where the console has its save RAM.
-    for address in [0, 0x80_0000, 0xC0_0000, 0xE0_2000, RAM_END, 0x840_0000, 0xFFF_FFFE] {
+    // Nothing is at 0, between the memories, after them or after the settings.
+    for address in [0, 0x80_0000, SETTINGS + 256, 0xE0_2000, RAM_END, 0x840_0000, 0xFFF_FFFE] {
         assert_eq!(reason(m.clone().try_get(address)), Stop::Unmapped(address));
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::Unmapped(address));
     }
@@ -239,7 +255,7 @@ fn registers_keep_their_rules() {
     for address in [FAULT_DONE, KEY_NEXT] {
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::BadValue { address, value: 0 });
     }
-    for address in [0xFF_083C, 0xFF_084A, 0xFF_0870, 0xFF_FFFE] {
+    for address in [0xFF_0824, 0xFF_082E, 0xFF_085A, 0xFF_0880, 0xFF_0918, 0xFF_091E, 0xFF_0A00, 0xFF_FFFE] {
         assert_eq!(reason(m.clone().try_get(address)), Stop::Unmapped(address));
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::Unmapped(address));
     }
@@ -252,8 +268,18 @@ fn registers_keep_their_rules() {
         assert_eq!(reason(try_set_long(&mut m.clone(), HANDLER_TIMER, value)), expected);
         assert_eq!(reason(try_set_long(&mut m.clone(), HANDLER_FAULT, value)), expected);
     }
-    // 16 is not an interrupt.
-    assert_eq!(reason(try_set(&mut m.clone(), INT_ENABLE, 16)), Stop::BadValue { address: INT_ENABLE, value: 16 });
+    // 32 is not an interrupt.
+    assert_eq!(reason(try_set(&mut m.clone(), INT_ENABLE, 32)), Stop::BadValue { address: INT_ENABLE, value: 32 });
+    for (address, name) in [(PORT_2 + DEVICE_BLOCK, "DEVICE_BLOCK"), (PORT_2 + DEVICE_ADDRESS + 2, "DEVICE_ADDRESS")] {
+        assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::HalfOf(name));
+    }
+    for offset in
+        [DEVICE_TYPE, DEVICE_BUSY, DEVICE_BLOCKS + 2, DEVICE_DELAY, DEVICE_RATE, DEVICE_NAME, DEVICE_NAME + 30]
+    {
+        assert_eq!(reason(try_set(&mut m.clone(), PORT_2 + offset, 0)), Stop::ReadOnly(PORT_2 + offset));
+    }
+    assert_eq!(reason(try_set(&mut m.clone(), CLOCK, 0)), Stop::ReadOnly(CLOCK));
+    assert_eq!(reason(m.clone().try_get(PORT_2 + DEVICE_COMMAND)), Stop::WriteOnly(PORT_2 + DEVICE_COMMAND));
 }
 
 #[test]
@@ -602,4 +628,172 @@ fn characters_have_their_keys_on_an_american_keyboard() {
     assert_eq!(keys("-=[]\\;'`,./"), [45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56].map(|key| (key, 0)));
     assert_eq!(keys("_+{}|:\"~<>?"), [45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56].map(|key| (key, 1)));
     assert_eq!(keys("é"), [(0, 0)]);
+}
+
+/// Blocks that are all different.
+fn blocks(count: usize) -> Vec<u8> {
+    (0..count * BLOCK).map(|at| (at / BLOCK * 7 + at) as u8).collect()
+}
+
+const FAST: Speed = Speed { delay: 2, rate: 256 };
+
+/// A machine with a disk of 4 blocks in port 2, that moves half a block on a line after 2 lines.
+fn with_disk() -> Machine<Station> {
+    let mut m = machine(&NOP);
+    m.plug(1, Some(Device::new(Type::Disk, "Test", FAST, blocks(4))));
+    m
+}
+
+/// Tell the device in port 2 what to do with memory at an address.
+fn try_command(m: &mut Machine<Station>, command: u16, first: u32, address: u32, count: u16) -> Result<(), Report> {
+    set_long(m, PORT_2 + DEVICE_BLOCK, first);
+    set_long(m, PORT_2 + DEVICE_ADDRESS, address);
+    set(m, PORT_2 + DEVICE_COUNT, count);
+    try_set(m, PORT_2 + DEVICE_COMMAND, command)
+}
+
+#[test]
+fn ports_say_what_is_in_them() {
+    let mut m = with_disk();
+    for offset in (0..22).step_by(2).chain((32..64).step_by(2)) {
+        assert_eq!(get(&mut m, DEVICES + offset), 0, "port 1 is empty, at {offset}");
+    }
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_TYPE), 1);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_BUSY), 0);
+    assert_eq!(get_long(&mut m, PORT_2 + DEVICE_BLOCKS), 4);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_DELAY), 2);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_RATE), 256);
+    assert_eq!(get_long(&mut m, PORT_2 + DEVICE_NAME), u32::from_le_bytes(*b"Test"));
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_NAME + 4), 0);
+    m.plug(1, None);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_TYPE), 0);
+    m.plug(3, Some(Device::cartridge(vec![1; 513])));
+    assert_eq!(get(&mut m, PORT_2 + 2 * 64), 2);
+    assert_eq!(get_long(&mut m, PORT_2 + 2 * 64 + DEVICE_BLOCKS), 2, "it is made longer to whole blocks");
+}
+
+#[test]
+fn the_first_disk_has_40_megabytes() {
+    let disk = Device::disk(vec![7]);
+    assert_eq!((disk.data().len(), disk.data()[0], disk.data()[1]), (40 * 1024 * 1024, 7, 0));
+}
+
+#[test]
+fn a_disk_reads_while_the_cpu_goes_on() {
+    let mut m = with_disk();
+    let to = RAM + 0x2000;
+    let all = blocks(4);
+    let read = |m: &Machine<Station>| (0..1024).map(|at| m.peek(to + at).unwrap()).collect::<Vec<_>>();
+    try_command(&mut m, 1, 2, to, 2).unwrap();
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_BUSY), 1);
+    // 2 lines of delay, then 2 lines for each block.
+    pass_lines(&mut m, 3);
+    assert_eq!(read(&m), [0; 1024]);
+    pass_lines(&mut m, 1);
+    assert_eq!(read(&m), [&all[1024..1536], &[0; 512]].concat());
+    pass_lines(&mut m, 1);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_BUSY), 1);
+    pass_lines(&mut m, 1);
+    assert_eq!(read(&m), all[1024..]);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_BUSY), 0);
+    assert_eq!(m.device_mut(1).unwrap().take_change(), None);
+}
+
+#[test]
+fn a_disk_writes_and_says_what_changed() {
+    let mut m = machine(&NOP);
+    m.plug(1, Some(Device::new(Type::Disk, "Test", FAST, vec![0; 3 * PIECE])));
+    poke(&mut m, RAM + 0x2000, &blocks(2));
+    // One block at the end of the second piece and one at the start of the third.
+    try_command(&mut m, 2, 255, RAM + 0x2000, 2).unwrap();
+    pass_lines(&mut m, 6);
+    let disk = m.device_mut(1).unwrap();
+    assert_eq!(disk.data()[2 * PIECE - 512..][..1024], blocks(2));
+    assert!(disk.data()[..2 * PIECE - 512].iter().all(|&byte| byte == 0));
+    assert_eq!([disk.take_change(), disk.take_change(), disk.take_change()], [Some(1), Some(2), None]);
+}
+
+#[test]
+fn a_device_interrupts_when_it_has_finished() {
+    let mut m = with_disk();
+    set_long(&mut m, HANDLER_DEVICES, START + 0x40);
+    set(&mut m, INT_ENABLE, INT_DEVICES);
+    try_command(&mut m, 1, 0, RAM + 0x2000, 1).unwrap();
+    m.cpu.interrupts = true;
+    pass_lines(&mut m, 3);
+    assert_ne!(m.cpu.pc, START + 0x40);
+    // `pass_lines` ends at the line that brings the interrupt.
+    pass_lines(&mut m, 1);
+    m.step().unwrap();
+    assert_eq!(m.cpu.pc, START + 0x40);
+}
+
+#[test]
+fn commands_that_make_no_sense_are_faults() {
+    let device = |error| Stop::Device { port: 2, error };
+    let (ram, m) = (RAM + 0x2000, with_disk());
+    let fails = |m: &Machine<Station>, command, first, address, count| {
+        let mut m = m.clone();
+        let reason = reason(try_command(&mut m, command, first, address, count));
+        assert_eq!(m.devices_busy(), [false; 4]);
+        reason
+    };
+    let past = |first, end| device(DeviceError::PastEnd { first, end, blocks: 4 });
+    assert_eq!(fails(&m, 1, 3, ram, 2), past(3, 5));
+    assert_eq!(fails(&m, 1, u32::MAX, ram, 1), past(u32::MAX, 0x1_0000_0000));
+    assert_eq!(fails(&m, 1, 0, ram, 0), device(DeviceError::NoBlocks));
+    for address in [ram + 1, RAM_END - 512, 0, START, 0xD0_0000] {
+        assert_eq!(fails(&m, 1, 0, address, 2), device(DeviceError::Memory(address)), "{address:X}");
+    }
+    let address = PORT_2 + DEVICE_COMMAND;
+    for value in [0, 3] {
+        assert_eq!(fails(&m, value, 0, ram, 1), Stop::BadValue { address, value });
+    }
+    let mut other = m.clone();
+    other.plug(1, None);
+    assert_eq!(fails(&other, 1, 0, ram, 1), device(DeviceError::Empty));
+    other.plug(1, Some(Device::cartridge(blocks(4))));
+    assert_eq!(fails(&other, 2, 0, ram, 1), device(DeviceError::OnlyReads));
+    // Until it has finished, nothing about the command can change.
+    let mut busy = m;
+    try_command(&mut busy, 1, 0, ram, 1).unwrap();
+    for offset in [DEVICE_COUNT, DEVICE_COMMAND] {
+        assert_eq!(reason(try_set(&mut busy.clone(), PORT_2 + offset, 1)), device(DeviceError::Busy));
+    }
+    for offset in [DEVICE_BLOCK, DEVICE_ADDRESS] {
+        assert_eq!(reason(try_set_long(&mut busy.clone(), PORT_2 + offset, 1)), device(DeviceError::Busy));
+    }
+}
+
+#[test]
+fn the_clock_starts_from_the_hosts_and_the_settings_move_it() {
+    let mut m = machine(&NOP);
+    m.set_clock(1000);
+    assert_eq!(get_long(&mut m, CLOCK), 1000);
+    m.run_frames(59).unwrap_err(); // the ROM is one `nop`, then `brk`
+    let mut m = machine(&with_address(0xC0, 0, START)); // jmp START
+    m.set_clock(1000);
+    m.run_frames(59).unwrap();
+    assert_eq!(get_long(&mut m, CLOCK), 1000);
+    m.cpu.pc = START;
+    m.run_frames(1).unwrap();
+    assert_eq!(get_long(&mut m, CLOCK), 1001);
+    set_long(&mut m, SETTINGS, (-10_i32) as u32);
+    assert_eq!(get_long(&mut m, CLOCK), 991);
+}
+
+#[test]
+fn settings_are_kept_and_the_ports_stay_full_when_it_restarts() {
+    let mut m = with_disk();
+    m.set_clock(1000);
+    set(&mut m, SETTINGS + 254, 0x1234);
+    assert!(m.take_save_changed());
+    assert_eq!(m.save()[254..], [0x34, 0x12]);
+    assert_eq!(reason(try_set(&mut m.clone(), SETTINGS + 256, 1)), Stop::Unmapped(SETTINGS + 256));
+    try_command(&mut m, 1, 0, RAM + 0x2000, 1).unwrap();
+    m.restart();
+    assert_eq!((m.cycles(), m.cpu.pc, m.save()[254]), (0, START, 0x34));
+    assert_eq!(m.device(1).unwrap().data(), blocks(4));
+    assert_eq!(m.devices_busy(), [false; 4]);
+    assert_eq!(get_long(&mut m, CLOCK), 1000);
 }

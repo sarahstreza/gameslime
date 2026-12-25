@@ -253,6 +253,8 @@ impl Console {
         ];
         if self == Console::Two {
             kinds.push(("save RAM", SAVE.into()..SAVE_END.into()));
+        } else {
+            kinds.push(("the settings", SAVE.into()..i64::from(SAVE) + Station::SAVE_SIZE as i64));
         }
         kinds
     }

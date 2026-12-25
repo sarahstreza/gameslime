@@ -52,7 +52,7 @@ on_keys:
 | Addresses | Up to `$FFFFFF` | Up to `$FFFFFFF` |
 | Code and data | From `$000080`, 8 MB | From `$E00080`, 128 KB of ROM |
 | `.var` | From `$800000`, 512 KB | From `$1000000`, 8 MB |
-| `SAVE` | Save RAM | Does not exist |
+| `SAVE` | Save RAM | Does not exist. `SETTINGS` is in its place |
 | `VIDEO`, `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `$900000`, 320, 240 | `$8000000`, 640, 480 |
 
 - **`.vblank` and `.line`** set what `HANDLER_VBLANK` and `HANDLER_LINE` hold at first. Other handlers are only in registers.
@@ -63,9 +63,12 @@ on_keys:
 All of [Game Slime 2's](../2/ASM.md#built-in-names) but `SAVE`, and:
 
 - The registers in the [SPEC](SPEC.md#registers)
-- `INT_TIMER` and `INT_KEYS`, for `INT_ENABLE`
+- `INT_TIMER`, `INT_KEYS` and `INT_DEVICES`, for `INT_ENABLE`
 - `LINES_PER_SECOND`, which is 38,400, to work out a `TIMER`: 10 ms is `LINES_PER_SECOND / 100`
 - The fields of a [stack's record](SPEC.md#stacks), and its size, `STACK_RECORD_SIZE`
+- `DEVICE1` to `DEVICE4`, the addresses of the registers of each [port](SPEC.md#ports). `DEVICE1_TYPE` and the like are the address of one register, and `DEVICE_TYPE` and the like its offset in the port. `DEVICE_SIZE` is 64, from one port's registers to the next
+- `TYPE_DISK` and `TYPE_CARTRIDGE`, for `DEVICE_TYPE`, and `READ_BLOCKS` and `WRITE_BLOCKS`, for `DEVICE_COMMAND`
+- `BLOCK_SIZE`, which is 512, and `SETTINGS` and `SETTINGS_SIZE`, for the [settings](SPEC.md#settings-and-clock)
 - Parts of `KEY_CODE`: `KEY_NUMBER` has the bits of the key's number, and `KEY_REPEATED` and `KEY_RELEASED` say what happened
 - `MODIFIER_SHIFT`, `MODIFIER_CONTROL`, `MODIFIER_ALT` and `MODIFIER_COMMAND`, for `KEY_MODIFIERS`
 

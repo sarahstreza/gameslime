@@ -1,9 +1,10 @@
 //! Slime Station 1: the parts of Game Slime 2 as a computer.
 //!
 //! What it has besides them is here: the timer, stacks that can change, faults that go to the
-//! operating system, and a keyboard. `docs/station/SPEC.md` describes all of it.
+//! operating system, a keyboard, a clock and ports for disks and cartridges. `docs/station/SPEC.md` describes all of it.
 
 use crate::cart::{Cart, CartError};
+use crate::device::{self, Device, PORTS, Port};
 use crate::keyboard::{self, KeyEvent, Keyboard};
 use crate::machine::{Machine, Stack};
 use crate::model::{Model, Specs};
@@ -14,6 +15,7 @@ use core::ops::Range;
 
 pub const INT_TIMER: u16 = 4;
 pub const INT_KEYS: u16 = 8;
+pub const INT_DEVICES: u16 = 16;
 
 const RAM_SIZE: u32 = 0xFF_0800;
 const VIDEO_SIZE: u32 = 0xFF_0804;
@@ -22,15 +24,17 @@ const SCENE_SPEED: u32 = 0xFF_080C;
 const TIMER: u32 = 0xFF_080E;
 /// The handler of the first interrupt. Those of the others follow, 4 bytes each.
 const HANDLERS: u32 = 0xFF_0810;
-const HANDLER_FAULT: u32 = 0xFF_0820;
-const FAULT_STACK: u32 = 0xFF_0824;
-const FAULT_PC: u32 = 0xFF_0828;
-const FAULT_SP: u32 = 0xFF_082C;
-const FAULT_TEXT: u32 = 0xFF_0830;
-const FAULT_DONE: u32 = 0xFF_0832;
-const STACK: u32 = 0xFF_0834;
-const STACK_POINTER: u32 = 0xFF_0838;
-const KEYS: u32 = 0xFF_0840;
+const HANDLERS_END: u32 = 0xFF_0824;
+const HANDLER_FAULT: u32 = 0xFF_0830;
+const FAULT_STACK: u32 = 0xFF_0834;
+const FAULT_PC: u32 = 0xFF_0838;
+const FAULT_SP: u32 = 0xFF_083C;
+const FAULT_TEXT: u32 = 0xFF_0840;
+const FAULT_DONE: u32 = 0xFF_0842;
+const STACK: u32 = 0xFF_0844;
+const STACK_POINTER: u32 = 0xFF_0848;
+const CLOCK: u32 = 0xFF_084C;
+const KEYS: u32 = 0xFF_0850;
 const KEYS_END: u32 = KEYS + keyboard::WORDS * 2;
 const KEY_NEXT: u32 = KEYS + keyboard::NEXT * 2;
 
@@ -53,6 +57,9 @@ pub struct Devices {
     timer_left: u16,
     fault: Fault,
     keyboard: Keyboard,
+    /// What the host's clock said when the machine was switched on.
+    started: u32,
+    pub(crate) ports: [Port; PORTS],
 }
 
 #[derive(Clone, Default, Debug)]
@@ -75,6 +82,7 @@ fn long_register(address: u32) -> Option<&'static str> {
         0xFF_0814 => "HANDLER_LINE",
         0xFF_0818 => "HANDLER_TIMER",
         0xFF_081C => "HANDLER_KEYS",
+        0xFF_0820 => "HANDLER_DEVICES",
         HANDLER_FAULT => "HANDLER_FAULT",
         FAULT_STACK => "FAULT_STACK",
         STACK => "STACK",
@@ -93,17 +101,18 @@ impl Model for Station {
     const ROM: Range<u32> = 0xE0_0000..0xE2_0000;
     const RAM: Range<u32> = 0x100_0000..0x800_0000;
     const VIDEO: Range<u32> = 0x800_0000..0x1000_0000;
-    const SAVE_SIZE: usize = 0;
-    const INTERRUPTS: u16 = 15;
+    /// The settings, which stay when the machine is off.
+    const SAVE_SIZE: usize = 256;
+    const INTERRUPTS: u16 = 31;
     type Devices = Devices;
 
     fn check_load(address: u32) -> Option<Result<(), Stop>> {
         match address & !1 {
             FAULT_DONE | STACK | KEY_NEXT => Some(Err(Stop::WriteOnly(address))),
-            0xFF_0836 => Some(Err(Stop::WriteOnly(address))),
-            RAM_SIZE..0xFF_083C | KEYS..KEY_NEXT => Some(Ok(())),
+            0xFF_0846 => Some(Err(Stop::WriteOnly(address))),
+            RAM_SIZE..HANDLERS_END | HANDLER_FAULT..KEY_NEXT => Some(Ok(())),
             _ if (KEYS + keyboard::DOWN * 2..KEYS_END).contains(&address) => Some(Ok(())),
-            _ => None,
+            _ => device::check_load(address),
         }
     }
 
@@ -111,25 +120,29 @@ impl Model for Station {
         if (KEYS..KEYS_END).contains(&address) {
             return m.devices.keyboard.load((address - KEYS) / 2);
         }
+        if let Some(value) = device::load(m, address) {
+            return value;
+        }
         let fault = &mut m.devices.fault;
         let long = match address & !3 {
             RAM_SIZE => m.specs.ram,
             VIDEO_SIZE => m.specs.video,
             CPU_SPEED => m.specs.cycles_per_line * Station::LINES as u32 * 60,
             SCENE_SPEED => m.specs.scene_pixels | u32::from(m.devices.timer) << 16,
-            HANDLERS..HANDLER_FAULT => m.handlers[((address - HANDLERS) / 4) as usize],
+            HANDLERS..HANDLERS_END => m.handlers[((address - HANDLERS) / 4) as usize],
             HANDLER_FAULT => fault.handler,
             FAULT_STACK => fault.stack,
             FAULT_PC => fault.pc,
             FAULT_SP => fault.sp,
             FAULT_TEXT => fault.text.pop().unwrap_or(0).into(),
             STACK_POINTER => m.cpu.sp,
+            CLOCK => m.clock(),
             _ => 0,
         };
         (long >> (address % 4 * 8)) as u16
     }
 
-    fn check_store(_: &Machine<Station>, address: u32, value: u16) -> Option<Result<(), Stop>> {
+    fn check_store(m: &Machine<Station>, address: u32, value: u16) -> Option<Result<(), Stop>> {
         if let Some(name) = long_register(address) {
             return Some(Err(Stop::HalfOf(name)));
         }
@@ -137,7 +150,8 @@ impl Model for Station {
             TIMER => Some(Ok(())),
             FAULT_DONE | KEY_NEXT if value == 1 => Some(Ok(())),
             FAULT_DONE | KEY_NEXT => Some(Err(Stop::BadValue { address, value })),
-            _ => Station::check_load(address).map(|_| Err(Stop::ReadOnly(address))),
+            _ => device::check_store(m, address, value)
+                .or_else(|| Station::check_load(address).map(|_| Err(Stop::ReadOnly(address)))),
         }
     }
 
@@ -149,16 +163,23 @@ impl Model for Station {
                 m.devices.fault.text.clear();
             }
             KEY_NEXT => m.devices.keyboard.next(),
-            _ => {}
+            _ => {
+                device::store(m, address, value);
+            }
         }
     }
 
     fn store_long(m: &mut Machine<Station>, address: u32, value: u32) -> Option<Result<(), Stop>> {
-        long_register(address).filter(|_| address.is_multiple_of(4))?;
-        Some(m.store_long_register(address, value))
+        if long_register(address).is_some() && address.is_multiple_of(4) {
+            return Some(m.store_long_register(address, value));
+        }
+        device::store_long(m, address, value)
     }
 
     fn start_line(m: &mut Machine<Station>, line: u16) {
+        if m.run_devices() {
+            m.pending |= m.int_enable & INT_DEVICES;
+        }
         let devices = &mut m.devices;
         if usize::from(line) == Station::HEIGHT && devices.keyboard.update() {
             m.pending |= m.int_enable & INT_KEYS;
@@ -206,6 +227,54 @@ impl Machine<Station> {
     /// input update.
     pub fn add_key(&mut self, event: KeyEvent) {
         self.devices.keyboard.add(event);
+    }
+
+    /// Put a device in a port, from 0, or take out what is there. Do it before the machine starts.
+    pub fn plug(&mut self, port: usize, device: Option<Device>) {
+        self.devices.ports[port] = Port::new(device);
+    }
+
+    /// The device in a port, from 0.
+    pub fn device(&self, port: usize) -> Option<&Device> {
+        self.devices.ports[port].device.as_ref()
+    }
+
+    pub fn device_mut(&mut self, port: usize) -> Option<&mut Device> {
+        self.devices.ports[port].device.as_mut()
+    }
+
+    /// Which ports have a device that has not finished its command.
+    pub fn devices_busy(&self) -> [bool; PORTS] {
+        self.devices.ports.each_ref().map(Port::is_busy)
+    }
+
+    /// Say what the host's clock shows as the machine is switched on: seconds since the start of 1995,
+    /// in the person's own time.
+    pub fn set_clock(&mut self, seconds: u32) {
+        self.devices.started = seconds;
+    }
+
+    /// The host's clock, which goes on by counting cycles.
+    fn host_clock(&self) -> u32 {
+        self.devices.started.wrapping_add((self.cycles() / (self.cycles_per_frame() * 60)) as u32)
+    }
+
+    /// The machine's own clock. The first 4 bytes of the settings are how far it is ahead of the host's.
+    fn clock(&self) -> u32 {
+        let ahead = self.save().first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
+        self.host_clock().wrapping_add(ahead)
+    }
+
+    /// Switch the machine off and on. What is in the ports, the settings and the time stay.
+    pub fn restart(&mut self) {
+        let mut next: Machine<Station> = Machine::with_specs(self.cart.clone(), self.specs);
+        next.devices.started = self.host_clock();
+        next.load_save(self.save());
+        next.save_changed = self.save_changed;
+        for (new, old) in next.devices.ports.iter_mut().zip(&mut self.devices.ports) {
+            new.device = old.device.take();
+        }
+        *self = next;
     }
 
     #[cold]

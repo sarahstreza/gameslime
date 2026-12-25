@@ -62,8 +62,8 @@ fn errors_name_the_addresses_of_the_machine() {
         ("ldb r0, [KEY_CODE]", "`ldb` uses one byte, but the hardware's registers are whole words\n  fix: use `ldw`"),
         ("stw [start], r0", "this writes to ROM, which cannot change"),
         (
-            "copy_bytes start, $C00000, 2",
-            "this would write $C00000, where there is no memory for a copy\n  fix: use an address in work RAM, `VIDEO` or `PALETTES`",
+            "copy_bytes start, $C00100, 2",
+            "this would write $C00100, where there is no memory for a copy\n  fix: use an address in work RAM, `VIDEO`, `SETTINGS` or `PALETTES`",
         ),
         ("ldw r0, [SAVE]", "`SAVE`"),
         (".fill 130944, 0", "the cartridge is full: this goes 6 bytes past the end of 128 KB"),

@@ -78,7 +78,7 @@ fn check_range(program: &Program, action: &str, start: i64, size: i64) -> Result
             if console == Console::Two {
                 "use an address in work RAM, `VIDEO`, `SAVE` or `PALETTES`"
             } else {
-                "use an address in work RAM, `VIDEO` or `PALETTES`"
+                "use an address in work RAM, `VIDEO`, `SETTINGS` or `PALETTES`"
             },
         );
     };

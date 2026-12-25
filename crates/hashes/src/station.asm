@@ -1,10 +1,12 @@
 ; The program of the hash for Slime Station 1. `station.rs` holds what it assembles to, so that this
 ; crate needs no assembler, and a test checks that they agree. Its keyboard handler fails for most
-; keys, and the handler for faults starts again.
+; keys, and the handler for faults starts again. Each block that the disk reads into the picture is
+; written back somewhere else.
         .console 3
         .title "Hash"
         .id    "hash"
         .reset start
+        .var disk_command, 2
 start:  copy_bytes $1000000, PALETTES, 512
         movp p0, #records
         stp  [FAULT_STACK], p0
@@ -14,6 +16,8 @@ start:  copy_bytes $1000000, PALETTES, 512
         stp  [HANDLER_TIMER], p0
         movp p0, #on_keys
         stp  [HANDLER_KEYS], p0
+        movp p0, #on_devices
+        stp  [HANDLER_DEVICES], p0
         mov  r0, #77
         stw  [TIMER], r0
         movp p0, #VIDEO
@@ -24,9 +28,14 @@ start:  copy_bytes $1000000, PALETTES, 512
         stw  [LAYER0_HEIGHT], r0
         mov  r0, #MODE_INDEXED + MODE_WRAP
         stw  [LAYER0_MODE], r0
-        mov  r0, #INT_TIMER + INT_KEYS
+        mov  r0, #INT_TIMER + INT_KEYS + INT_DEVICES
         stw  [INT_ENABLE], r0
-        ei
+        ldw  r0, [DEVICE2_BUSY]         ; still, if a fault came in between
+        test r0, r0
+        jne  @busy
+        mov  r2, #READ_BLOCKS
+        call use_disk
+@busy:  ei
 @loop:  ldw  r1, [RANDOM]
         stw  [BACKDROP], r1
         addp p7, p0
@@ -39,6 +48,34 @@ on_timer:
         stw  [LAYER0_X], r2
         pop  r2
         reti
+
+on_devices:
+        push r2
+        ldw  r2, [disk_command]
+        xor  r2, #READ_BLOCKS ^ WRITE_BLOCKS
+        call use_disk
+        pop  r2
+        reti
+
+; In: r2 = command.
+use_disk:
+        pushp p0
+        stw  [disk_command], r2
+        ldp  p0, [CLOCK]
+        ldw  r1, [LINE]
+        and  r0, #15
+        and  r1, #15
+        add  r0, r1
+        mov  r1, #0
+        stp  [DEVICE2_BLOCK], p0
+        shlp p0, #11
+        addp p0, #VIDEO
+        stp  [DEVICE2_ADDRESS], p0
+        mov  r0, #2
+        stw  [DEVICE2_COUNT], r0
+        stw  [DEVICE2_COMMAND], r2
+        popp p0
+        ret
 
 on_keys:
         ldw  r0, [KEY_COUNT]
