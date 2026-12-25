@@ -20,26 +20,31 @@ Deep Slime already is a game about exploring with a slime that squeezes through 
 
 ## Story
 
-Miri grew up as a little slime in a forest full of magic. Then **Grubbly Industries** came to bulldoze it and make products out of its energy. The attack fails, and in what it leaves behind Miri finds a pair of roller blades from the company's own factory. They become the way she gets around, and she sets out from the forest to the company's headquarters.
+Miri grew up as a little slime in a forest full of magic. Then **Grubbly Industries** came to bulldoze it and make products out of its energy. The attack fails, and in what it leaves behind Miri finds a pair of roller blades from the company's own factory. They become the way she gets around, and she sets out from the forest to the company's megafactory.
 
 **Maximillion Grubbly** leads the company. He has built a machine that fills him with the energy of the forest. It keeps him young and makes him look wicked, and it is driving him mad. He has all the energy of a cartoon supervillain, and enjoys it. The game ends with him beaten and the megafactory destroyed.
 
 - **It is a world of its own**, with no salt and nobody from the other games.
-- **She has the blades from the first stage on**, because she finds them in the opening.
+- **She has the blades from the first stage on.** She finds them in the opening, or some 20 seconds into a short first lesson.
+- **The forest is on her side.** What haunts it is not a foe, because it is her home.
 - **Short cutscenes between stages** tell most of it. One or two longer talks come at turning points inside stages.
 
 ## Miri
 
-Young, spunky and very fashionable. There is a picture of her that sets the look:
+Young, spunky and very fashionable. [`miri.webp`](miri.webp) is the picture of her that sets the look:
+
+<img src="miri.webp" width="320" alt="Miri, smiling with two peace signs, in front of a dark grid with neon hearts and speech bubbles">
+
 
 | | |
 |---|---|
-| Skin | Mint green, shiny, with drops running down |
-| Hair | Long, wavy and made of slime. Teal, turning violet at the ends, which drip. One lock falls between her eyes, and one curls up from the top of her head |
-| In her hair | A violet pixel heart, a pink clip, yellow stars and a violet pixel skull |
-| Face | Large violet eyes with a pink heart in each, one small fang, a very wide smile |
-| Clothes | A loose black shirt that leaves her shoulders bare, with a pixel slime and hearts on it, and a black choker with a smiley |
-| Around her | Dark blue and violet, with neon outlines in pink and teal, pixel hearts and stars, and speech like `:3` |
+| Skin | Mint green, shiny, with drops running down her neck and arms, and hatched violet blush under each eye |
+| Hair | Long, wavy and made of slime. Teal, turning violet at the ends, which drip. One lock falls between her eyes with a violet tip, one curls up from the top of her head like a hook, and thick strands stick out to both sides and end in heavy drops |
+| In her hair | On her right a violet pixel heart, a pink clip and a yellow star, on her left a violet pixel skull and another star. These are pixels even in the picture |
+| Face | Large violet eyes with a pink heart in each, dark lashes, one small fang, and a very wide open smile that is violet inside |
+| Clothes | A loose black shirt that leaves her shoulders bare, with a teal pixel slime between two pink hearts, and a black choker with a round violet smiley |
+| How she stands | Head tilted, two peace signs |
+| Around her | Dark blue and violet, with neon outlines in pink and teal, a thin grid, pixel hearts and stars, and speech in bubbles and small windows: `:3`, `uwu`, `slime life`, `hewo >:3c`. Her outline is dark, with a pink one around that |
 
 As a ball she is the slime on her shirt.
 
@@ -101,16 +106,16 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 - **Size:** up to 1,024 by 64 blocks of 16×16 pixels, one byte each in work RAM. That is 45 seconds at 6 pixels per frame, and some minutes for someone who looks around.
 - **Text again.** A stage is made of pieces, one character for each block, as in Deep Slime's rooms. Edges get their tiles from their neighbors. Rails are lines and curves beside the text.
 
-The worlds are a proposal, for the story to correct:
+The worlds, from her home to the machine:
 
 | World | Place | Glens |
 |---|---|---|
-| 1 | The forest | Everywhere |
-| 2 | Its edge, where the bulldozers are | Many |
-| 3 | Pipes and dams that carry the energy away | Some |
-| 4 | The company's town, over its roofs | Few |
-| 5 | The megafactory | One in each stage |
-| 6 | The headquarters, and Maximillion on top | Almost none |
+| 1 | **The forest.** One part goes through an old library, abandoned and grown over, at full speed. Ghosts wander in it, and they help: they carry her flow on, and slow down or confuse whoever is after her | Everywhere |
+| 2 | **The bulldozed edge.** Heavy machines at work, and plenty to ride on. It is a building site and not a graveyard: never bleak | Many |
+| 3 | **Pipes and dams.** It is the 90s, so there is a sewer level. Four turtles who are very good at martial arts may live there, as a wink and with names and looks of their own | Some |
+| 4 | **The company's town.** Industry, not offices or homes: towers of workshops, markets full of parts, cables, signs and neon, as in Shenzhen today | Few |
+| 5 | **The refinery**, where minerals, trees and oil are ground down and boiled | One in each stage |
+| 6 | **The megafactory.** Maximillion Grubbly waits at its end with the machine that drinks the forest's magic | Almost none |
 
 ## Drawing
 
