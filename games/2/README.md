@@ -19,6 +19,7 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 | A | Fire. The sight turns red when it locks on a target |
 | B | Shoot a missile at what is marked |
 | L, R | Roll, which throws shots back |
+| L + R, in open missions | Barrel roll, which lets whatever is behind fly past. It needs a full afterburner and empties it |
 | R2, L2 | Afterburner and brake |
 | X | See from the cockpit |
 | Y, on the title | Choose whether up climbs or dives |

@@ -44,6 +44,7 @@ Nobody says real words. The voice sings each vowel of the text as it appears, so
 ## Open missions
 
 - **The ship flies where it points**, and turns by leaning. Braking makes the turns tighter. Beyond the edge of the map it turns around by itself.
+- **A barrel roll clears the tail.** With L and R together the ship brakes and flies once around a big circle. Every hunter within 38 degrees of straight behind speeds up, passes, and ends up about 50 units ahead, where it flies straight on for almost 2 seconds. It always works, because being followed should be a chance and not a chore. The price is a full afterburner, which it empties, so it cannot follow another one for about 3 seconds. [`barrel.asm`](barrel.asm) has the numbers.
 - **Hills never hurt.** The ship glides over them, so flying low is fun and not a risk.
 - **There is always a next step.** The gold mark points to the closest goal, at the edge of the screen if that is somewhere else, with the distance below the radar. The radar shows goals in gold, foes in red and the carrier in green.
 - **Goals leave a crate of missiles behind, and every third foe a ring.** They fly to a ship that comes close.

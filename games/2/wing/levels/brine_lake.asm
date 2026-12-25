@@ -58,6 +58,8 @@ brine_lake:
         place hunter_kind, 300.0, 60.0, 0.0, 1.3
         place ace_kind, -300.0, 60.0, 0.0, 1.15
         place hunter_kind, 0.0, 60.0, 300.0, 1.3
+        after 420
+        say_on_radio WHO_DOLLOP, @tail
         goals_left 1
         after 60
         say_on_radio WHO_DOLLOP, @last
@@ -82,6 +84,9 @@ brine_lake:
         .byte "BELOW THE PANTRY.", 0
 @two:   .byte "COMPANY. L2 BRAKES, AND MAKES", 10
         .byte "YOUR TURNS TIGHTER.", 0
+@tail:  .byte "ONE ON YOUR TAIL? WITH A FULL", 10
+        .byte "AFTERBURNER, PRESS L1 AND R1.", 10
+        .byte "OLDEST TRICK IN THE JAR.", 0
 @last:  .byte "LAST ONE. EVERYBODY WILL", 10
         .byte "WANT TO SAVE IT.", 0
 @shaft: .byte "THE WATER WENT DOWN A SHAFT,", 10

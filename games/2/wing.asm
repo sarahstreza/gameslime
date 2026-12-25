@@ -21,6 +21,7 @@
         .include "wing/wingmates.asm"
         .include "wing/foes.asm"
         .include "wing/free.asm"
+        .include "wing/barrel.asm"
         .include "wing/mill.asm"
         .include "wing/script.asm"
         .include "wing/levels.asm"

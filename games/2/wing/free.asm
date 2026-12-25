@@ -40,7 +40,45 @@ eye_kind:      kind eye_mesh, move_eye, touch_foe, DRAIN_HEALTH, 3000, HITTABLE 
         stw  [p7 + \field], r1
         .endm
 
+; It flies past a ship that does a barrel roll, and then ahead of it for a while.
+pass_ship:
+        sub  r0, #1
+        stw  [p7 + THING_PASS], r0
+        cmp  r0, #COAST_TIME
+        jlts @coast
+        ldp  p0, [p7 + THING_SPEED_X]
+        ldp  p2, [p7 + THING_SPEED_Z]
+        atan2 r0, p0, p2
+        turn_to PLACE_ANGLE_Y, $0500
+        mov  r0, #0
+        turn_to PLACE_ANGLE_X, $0200
+        mov  r0, #0
+        turn_to PLACE_ANGLE_Z, $0400
+        ; Never into the ground.
+        ldp  p0, [p7 + PLACE_X]
+        ldp  p2, [p7 + PLACE_Z]
+        call ground_height
+        addf p0, #6
+        ldp  p1, [p7 + PLACE_Y]
+        cmpf p1, p0
+        jges move_on
+        stp  [p7 + PLACE_Y], p0
+        jmp  move_on
+@coast: ; The way that the ship pointed, so that it stays in front of the guns.
+        ldp  p0, [barrel_ahead]
+        ldp  p2, [barrel_ahead + 4]
+        atan2 r0, p0, p2
+        turn_to PLACE_ANGLE_Y, $0300
+        mov  r0, #0
+        turn_to PLACE_ANGLE_X, $0200
+        mov  r0, #0
+        turn_to PLACE_ANGLE_Z, $0200
+        jmp  hunter_flies
+
 move_hunter:
+        ldw  r0, [p7 + THING_PASS]
+        test r0, r0
+        jne  pass_ship
         ldw  r0, [p7 + THING_FROM]
         test r0, r0
         jeq  @chase
@@ -54,7 +92,7 @@ move_hunter:
         turn_to PLACE_ANGLE_Z, $0200
         mov  r0, #$0600
         turn_to PLACE_ANGLE_X, 90
-        jmp  @fly
+        jmp  hunter_flies
 @chase: ldp  p0, [ship + PLACE_X]
         ldp  p3, [p7 + PLACE_X]
         subf p0, p3
@@ -97,10 +135,11 @@ move_hunter:
         ; Shoot when the ship is ahead.
         add  r5, #$0800
         cmp  r5, #$1000
-        jgeu @fly
+        jgeu hunter_flies
         mov  r3, #45
         call shoot_often
-@fly:   ; Never into the ground.
+hunter_flies:
+        ; Never into the ground.
         ldp  p0, [p7 + PLACE_X]
         ldp  p2, [p7 + PLACE_Z]
         call ground_height
