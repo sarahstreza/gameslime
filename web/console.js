@@ -88,6 +88,37 @@ export class Console {
     this.#core.set_clock(Math.floor((here - Date.UTC(1995, 0, 1)) / 1000));
   }
 
+  /** Whether this can be on a network now. Only a computer can, and not while it plays an older game. */
+  get hasNetwork() {
+    return this.#core.has_network() !== 0;
+  }
+
+  /** Say which computer this is, from 0, and which are there, as a sum of bits: 0 without a network. */
+  join(number, present) {
+    this.#core.join_network(number, present);
+  }
+
+  /** Give a computer a message from another one: 1 to 256 bytes. */
+  addMessage(from, bytes) {
+    const at = this.#core.network_buffer(bytes.length);
+    new Uint8Array(this.#core.memory.buffer).set(bytes, at);
+    this.#core.add_message(from);
+  }
+
+  /** How many messages the computer's program has not taken yet. */
+  get waitingMessages() {
+    return this.#core.waiting_messages();
+  }
+
+  /** What the computer has sent since the last call: the bytes, and which computer they are for. */
+  takeMessages() {
+    const messages = [];
+    for (let to; (to = this.#core.take_message()) >= 0;) {
+      messages.push({ to, bytes: new Uint8Array(this.#core.memory.buffer, this.#core.message_start(), this.#core.message_size()).slice() });
+    }
+    return messages;
+  }
+
   /** Pixels across the screen. */
   get width() {
     return this.#core.screen_width();

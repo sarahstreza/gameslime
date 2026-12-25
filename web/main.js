@@ -4,6 +4,7 @@ import { gameAt, showGames } from "./directory.js";
 import { Disk, checkDisk, diskFile } from "./disk.js";
 import { Commands, Gamepads } from "./gamepads.js";
 import { Keyboard } from "./keyboard.js";
+import { Network } from "./network.js";
 import { Pad } from "./pad.js";
 import { Painters, paintersFor } from "./painters.js";
 import { gameId, readSave, writeSave } from "./saves.js";
@@ -179,9 +180,9 @@ const followInput = (game, signal) => {
 
 /**
  * Play a loaded game until it stops or `signal` aborts. `keep` gets its save RAM when that changes.
- * `disk` is the computer's, if it is one, and `painters` draw its 3D, if there are any.
+ * `disk` and `network` are the computer's, if it is one, and `painters` draw its 3D, if there are any.
  */
-const play = (game, keep, disk, painters, speaker, signal) => {
+const play = (game, keep, disk, network, painters, speaker, signal) => {
   let input, pad, keyboard, effort;
   /** What it listens to changes when the computer turns into an older console. */
   const listen = () => {
@@ -224,6 +225,7 @@ const play = (game, keep, disk, painters, speaker, signal) => {
   };
   const stop = (error) => {
     stopped = true;
+    network?.close();
     show("error", error.message);
   };
   const goOn = () => {
@@ -237,6 +239,7 @@ const play = (game, keep, disk, painters, speaker, signal) => {
     if (!done && !error) return;
     keep();
     disk?.write(game.takeDiskChanges(), notice);
+    network?.send();
     draw(game);
     show("log", game.log);
     if (error) stop(error);
@@ -319,7 +322,13 @@ const open = async ({ cartridge: file, computer }, inserted, restart, signal) =>
       button.hidden = true;
     }
     const sound = await speaker;
-    if (!signal.aborted) play(game, keep, disk, painters, sound, signal);
+    if (signal.aborted) return;
+    const network = computer ? Network.open(game) : undefined;
+    if (network) {
+      signal.addEventListener("abort", () => network.close(), { once: true });
+      document.addEventListener("visibilitychange", () => network.look(), { signal });
+    }
+    play(game, keep, disk, network, painters, sound, signal);
   } catch (error) {
     if (!signal.aborted) show("error", error.message);
   }

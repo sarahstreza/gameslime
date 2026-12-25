@@ -90,7 +90,7 @@ A line that is longer than the screen moves it sideways.
 
 ### The bulletin board
 
-`board` opens a board that every computer on the network can read, until Control-C ends it. It shows who reads what. `board > log &` opens it in the background. A computer has one board at a time.
+`board` opens a board that every computer on the network can read, until Control-C ends it. It shows who reads what. `board > log &` opens it in the background. A computer has one board at a time. On the page, the other computers are in [other windows](SPEC.md#network).
 
 `visit` reads one. It takes the first that answers: of the others, or else the one on its own computer. `visit 2` reads that of computer 2, and no other.
 

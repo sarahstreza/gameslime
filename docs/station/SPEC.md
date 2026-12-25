@@ -369,6 +369,12 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 
 The first use is a [bulletin board](OOZE.md#the-bulletin-board) in the way of teletext: pages of text and colored blocks, from another machine that is the host, with messages to read and leave. It works over the [network adapter](#network-adapter), between up to 4 machines. A board is there as long as its machine runs. One that is always there would need a server.
 
+**On the page**, the computers in up to 4 windows of the same browser share a network. That needs no server, and nothing leaves the device. A computer in a hidden window or tab stands still, so it is not on the network until it is shown again. Put the windows beside each other. One that plays an older game is away too. Each window has a disk, but only the first one's is kept.
+
+**In `slime run`**, `--and` puts [another computer](ASM.md) on the network.
+
+Not built: networks between browsers and devices.
+
 ## Decisions
 
 Each was a question in the draft, reviewed on 2026-12-25.
@@ -392,7 +398,7 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first six are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge, and [`games/station/jelly.asm`](../../games/station/jelly.asm) one with 3D.
+Each step is one pull request, ending in something that runs on the page. The first six are built, and most of the seventh. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge, and [`games/station/jelly.asm`](../../games/station/jelly.asm) one with 3D.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
@@ -400,5 +406,5 @@ Each step is one pull request, ending in something that runs on the page. The fi
 4. **The kernel of Ooze** (built): files, loading programs, running several, and system calls. A shell and a few programs show them.
 5. **The rest of the shell and the tools** (built), and the cartridge that installs and upgrades Ooze.
 6. **3D of its own** (built), drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
-7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
+7. **The network adapter** (built), with a bulletin board (built), and Game Slime 2's link port.
 8. **The mouse and the graphical operating system**, with a design of its own first.
