@@ -4,12 +4,15 @@
 //! through `slime-libretro`. A new console, or a new kind of machine built on one of these, is a new
 //! variant of [`Console`]. Then the compiler points out what else it needs.
 
+mod cable;
 mod computer;
 
+pub use cable::Cable;
 pub use computer::{Computer, station};
 pub use slime_core2::StateError;
 pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
 pub use slime_core2::keyboard::{Action, KEYS, KeyEvent, MODIFIERS};
+pub use slime_core2::network::{MACHINES, MESSAGE, Members, Message, Network, TO_ALL};
 use slime_core2::{Device, Machine, Model, Station, Two};
 pub use slime_core2::{Painter, Progress, Share};
 
@@ -94,6 +97,15 @@ impl Console {
     pub fn take_disk_change(&mut self) -> Option<usize> {
         match self {
             Console::Station(computer) => computer.disk_mut()?.take_change(),
+            _ => None,
+        }
+    }
+
+    /// Where messages for other machines come and go, for whoever connects them. `None` for what is on no
+    /// network, such as a computer that runs an older console.
+    pub fn network(&mut self) -> Option<&mut Network> {
+        match self {
+            Console::Station(computer) => computer.network(),
             _ => None,
         }
     }

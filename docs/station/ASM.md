@@ -70,7 +70,8 @@ All of [Game Slime 2's](../2/ASM.md#built-in-names) but `SAVE`, and:
 - `LINES_PER_SECOND`, which is 38,400, to work out a `TIMER`: 10 ms is `LINES_PER_SECOND / 100`
 - The fields of a [stack's record](SPEC.md#stacks), and its size, `STACK_RECORD_SIZE`
 - `DEVICE1` to `DEVICE4`, the addresses of the registers of each [port](SPEC.md#ports). `DEVICE1_TYPE` and the like are the address of one register, and `DEVICE_TYPE` and the like its offset in the port. `DEVICE_SIZE` is 64, from one port's registers to the next
-- `TYPE_DISK` and `TYPE_CARTRIDGE`, for `DEVICE_TYPE`, and `READ_BLOCKS` and `WRITE_BLOCKS`, for `DEVICE_COMMAND`
+- `TYPE_DISK`, `TYPE_CARTRIDGE` and `TYPE_NETWORK`, for `DEVICE_TYPE`, and `READ_BLOCKS`, `WRITE_BLOCKS`, `SEND_MESSAGE` and `RECEIVE_MESSAGE`, for `DEVICE_COMMAND`
+- `NETWORK_TO`, `NETWORK_NUMBER`, `NETWORK_PRESENT`, `NETWORK_WAITING` and `NETWORK_FROM`, the offsets of registers that only a [network adapter](SPEC.md#network-adapter) has, and `TO_ALL`, for the first of them
 - `HAND_OVER_ENLARGED`, for [`HAND_OVER`](SPEC.md#older-cartridges)
 - `BLOCK_SIZE`, which is 512, and `SETTINGS` and `SETTINGS_SIZE`, for the [settings](SPEC.md#settings-and-clock)
 - Parts of `KEY_CODE`: `KEY_NUMBER` has the bits of the key's number, and `KEY_REPEATED` and `KEY_RELEASED` say what happened
@@ -118,6 +119,12 @@ slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 
 ```sh
 slime run 2/wing.slime --station --frames 600 --png wing.png
+```
+
+`--and` runs up to 4 computers together that are on one [network](SPEC.md#network-adapter), with a disk, cartridge, input and outputs of its own for each. The first one's `--frames` counts for all. A message takes 2 frames from one to another:
+
+```sh
+slime run --disk host.disk --frames 900 --input host.txt --and --disk guest.disk --input guest.txt --png guest.png
 ```
 
 A [script](../ASM.md#running-it) for `--input` can also use the keyboard:

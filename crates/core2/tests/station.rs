@@ -3,7 +3,9 @@
 use slime_core2::device::{BLOCK, PIECE, Speed, Type};
 use slime_core2::keyboard::{Action, KeyEvent};
 use slime_core2::station::{HandOver, INT_DEVICES, INT_KEYS, INT_TIMER};
-use slime_core2::{CartError, Device, DeviceError, Machine, Report, Station, Stop, VideoError};
+use slime_core2::{
+    CartError, Device, DeviceError, Machine, Members, Message, Network, Report, Station, Stop, VideoError,
+};
 
 const ROM: u32 = 0xE0_0000;
 const START: u32 = ROM + 0x80;
@@ -55,6 +57,10 @@ const DEVICE_BLOCK: u32 = 12;
 const DEVICE_ADDRESS: u32 = 16;
 const DEVICE_COUNT: u32 = 20;
 const DEVICE_COMMAND: u32 = 22;
+const NETWORK_NUMBER: u32 = 24;
+const NETWORK_PRESENT: u32 = 26;
+const NETWORK_WAITING: u32 = 28;
+const NETWORK_FROM: u32 = 30;
 const DEVICE_NAME: u32 = 32;
 const SETTINGS: u32 = 0xC0_0000;
 
@@ -256,7 +262,7 @@ fn registers_keep_their_rules() {
     for address in [FAULT_DONE, KEY_NEXT] {
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::BadValue { address, value: 0 });
     }
-    for address in [0xFF_0824, 0xFF_082E, 0xFF_085A, 0xFF_0882, 0xFF_0918, 0xFF_091E, 0xFF_0A00, 0xFF_FFFE] {
+    for address in [0xFF_0824, 0xFF_082E, 0xFF_085A, 0xFF_0882, 0xFF_0A00, 0xFF_FFFE] {
         assert_eq!(reason(m.clone().try_get(address)), Stop::Unmapped(address));
         assert_eq!(reason(try_set(&mut m.clone(), address, 0)), Stop::Unmapped(address));
     }
@@ -276,6 +282,8 @@ fn registers_keep_their_rules() {
     }
     for offset in
         [DEVICE_TYPE, DEVICE_BUSY, DEVICE_BLOCKS + 2, DEVICE_DELAY, DEVICE_RATE, DEVICE_NAME, DEVICE_NAME + 30]
+            .into_iter()
+            .chain([NETWORK_NUMBER, NETWORK_PRESENT, NETWORK_WAITING, NETWORK_FROM])
     {
         assert_eq!(reason(try_set(&mut m.clone(), PORT_2 + offset, 0)), Stop::ReadOnly(PORT_2 + offset));
     }
@@ -656,7 +664,7 @@ fn try_command(m: &mut Machine<Station>, command: u16, first: u32, address: u32,
 #[test]
 fn ports_say_what_is_in_them() {
     let mut m = with_disk();
-    for offset in (0..22).step_by(2).chain((32..64).step_by(2)) {
+    for offset in (0..22).step_by(2).chain((24..64).step_by(2)) {
         assert_eq!(get(&mut m, DEVICES + offset), 0, "port 1 is empty, at {offset}");
     }
     assert_eq!(get(&mut m, PORT_2 + DEVICE_TYPE), 1);
@@ -747,7 +755,7 @@ fn commands_that_make_no_sense_are_faults() {
         assert_eq!(fails(&m, 1, 0, address, 2), device(DeviceError::Memory(address)), "{address:X}");
     }
     let address = PORT_2 + DEVICE_COMMAND;
-    for value in [0, 3] {
+    for value in [0, 5] {
         assert_eq!(fails(&m, value, 0, ram, 1), Stop::BadValue { address, value });
     }
     let mut other = m.clone();
@@ -764,6 +772,156 @@ fn commands_that_make_no_sense_are_faults() {
     for offset in [DEVICE_BLOCK, DEVICE_ADDRESS] {
         assert_eq!(reason(try_set_long(&mut busy.clone(), PORT_2 + offset, 1)), device(DeviceError::Busy));
     }
+}
+
+/// A machine whose port 2 has the first model's network adapter, as number 1 of machines 0, 1 and 3.
+fn with_network() -> Machine<Station> {
+    let mut m = machine(&NOP);
+    m.plug(1, Some(Device::network_adapter()));
+    network(&mut m).join(Members { number: 1, present: 0b1011 });
+    m
+}
+
+fn network(m: &mut Machine<Station>) -> &mut Network {
+    m.device_mut(1).unwrap().network().unwrap()
+}
+
+fn message(machine: u16, bytes: &[u8]) -> Message {
+    Message { machine, bytes: bytes.to_vec() }
+}
+
+/// What a program sees of the network: its number, who is there, bytes waiting, and from whom.
+fn seen(m: &mut Machine<Station>) -> [u16; 4] {
+    [NETWORK_NUMBER, NETWORK_PRESENT, NETWORK_WAITING, NETWORK_FROM].map(|offset| get(m, PORT_2 + offset))
+}
+
+/// Pass the input update at the start of vertical blank.
+fn pass_update(m: &mut Machine<Station>) {
+    let line = m.cycles() / LINE_CYCLES % FRAME_LINES;
+    pass_lines(m, (VBLANK_LINE + FRAME_LINES - line - 1) % FRAME_LINES + 1);
+}
+
+#[test]
+fn a_network_adapter_sends_messages() {
+    let mut m = with_network();
+    assert_eq!([DEVICE_TYPE, DEVICE_DELAY, DEVICE_RATE].map(|offset| get(&mut m, PORT_2 + offset)), [3, 1, 32]);
+    assert_eq!(get_long(&mut m, PORT_2 + DEVICE_BLOCKS), 0);
+    // An odd address is fine here.
+    poke(&mut m, RAM + 0x2001, &[7; 33]);
+    try_command(&mut m, 3, 0xFFFF, RAM + 0x2001, 33).unwrap();
+    // 1 line of delay, then 32 bytes a line.
+    pass_lines(&mut m, 2);
+    assert_eq!((get(&mut m, PORT_2 + DEVICE_BUSY), network(&mut m).take_sent()), (1, None));
+    pass_lines(&mut m, 1);
+    assert_eq!(get(&mut m, PORT_2 + DEVICE_BUSY), 0);
+    try_command(&mut m, 3, 3, RAM + 0x2001, 1).unwrap();
+    pass_lines(&mut m, 2);
+    assert_eq!(network(&mut m).take_sent(), Some(message(0xFFFF, &[7; 33])));
+    assert_eq!(network(&mut m).take_sent(), Some(message(3, &[7])));
+    assert_eq!(network(&mut m).take_sent(), None);
+}
+
+#[test]
+fn a_network_adapter_receives_messages_with_the_input() {
+    let mut m = with_network();
+    network(&mut m).add(message(3, &[5; 40]));
+    network(&mut m).add(message(0, &[6]));
+    assert_eq!(seen(&mut m), [0; 4]);
+    pass_update(&mut m);
+    assert_eq!(seen(&mut m), [1, 0b1011, 40, 3]);
+    // How many bytes come is up to the message, and not to `DEVICE_COUNT`.
+    try_command(&mut m, 4, 0, RAM + 0x2001, 0).unwrap();
+    pass_lines(&mut m, 2);
+    assert_eq!((m.peek(RAM + 0x2001), seen(&mut m)), (Some(0), [1, 0b1011, 40, 3]));
+    pass_lines(&mut m, 1);
+    assert_eq!([0x2000, 0x2001, 0x2028, 0x2029].map(|at| m.peek(RAM + at).unwrap()), [0, 5, 5, 0]);
+    assert_eq!(seen(&mut m), [1, 0b1011, 1, 0]);
+    try_command(&mut m, 4, 0, RAM + 0x2000, 0).unwrap();
+    pass_lines(&mut m, 2);
+    assert_eq!((m.peek(RAM + 0x2000), seen(&mut m)), (Some(6), [1, 0b1011, 0, 0]));
+}
+
+#[test]
+fn a_network_adapter_interrupts_when_something_is_new() {
+    let mut m = with_network();
+    set_long(&mut m, HANDLER_DEVICES, START + 0x40);
+    set(&mut m, INT_ENABLE, INT_DEVICES);
+    let mut interrupts = |change: &dyn Fn(&mut Network)| {
+        change(network(&mut m));
+        m.cpu.interrupts = false;
+        pass_update(&mut m);
+        m.cpu.interrupts = true;
+        m.step().unwrap();
+        m.cpu.pc == START + 0x40
+    };
+    assert!(interrupts(&|_| ()), "it has just joined");
+    assert!(!interrupts(&|_| ()));
+    assert!(interrupts(&|network| network.add(message(0, &[1]))));
+    assert!(!interrupts(&|_| ()), "the message still waits, but is not new");
+    assert!(interrupts(&|network| network.join(Members { number: 1, present: 0b11 })));
+    assert!(interrupts(&|network| network.join(Members::default())), "the cable is out");
+}
+
+#[test]
+fn an_adapter_holds_64_messages_and_the_others_wait() {
+    let mut m = with_network();
+    (0..70).for_each(|number| network(&mut m).add(message(0, &[number])));
+    pass_update(&mut m);
+    let mut receive = |count: usize| {
+        for _ in 0..count {
+            try_command(&mut m, 4, 0, RAM + 0x2000, 0).unwrap();
+            pass_lines(&mut m, 2);
+        }
+        (m.peek(RAM + 0x2000).unwrap(), seen(&mut m)[2], network(&mut m).waiting())
+    };
+    assert_eq!(receive(63), (62, 1, 7));
+    assert_eq!(receive(1), (63, 0, 6));
+    pass_update(&mut m);
+    assert_eq!(seen(&mut m)[2], 1);
+}
+
+#[test]
+fn network_commands_that_make_no_sense_are_faults() {
+    let (ram, mut m) = (RAM + 0x2000, with_network());
+    let fails = |m: &Machine<Station>, command, to, address, count| match reason(try_command(
+        &mut m.clone(),
+        command,
+        to,
+        address,
+        count,
+    )) {
+        Stop::Device { port: 2, error } => error,
+        other => panic!("{other}"),
+    };
+    assert_eq!(fails(&m, 1, 0, ram, 1), DeviceError::WrongCommand { network: true });
+    assert_eq!(fails(&m, 3, 0, ram, 0), DeviceError::MessageSize(0));
+    assert_eq!(fails(&m, 3, 0, ram, 257), DeviceError::MessageSize(257));
+    assert_eq!(fails(&m, 3, 4, ram, 1), DeviceError::NoSuchMachine(4));
+    assert_eq!(fails(&m, 3, 0, RAM_END - 1, 2), DeviceError::Memory(RAM_END - 1));
+    assert_eq!(fails(&m, 4, 0, ram, 0), DeviceError::NoMessage);
+    network(&mut m).add(message(0, &[1, 2]));
+    assert_eq!(fails(&m, 4, 0, ram, 0), DeviceError::NoMessage, "it is not there before the input update");
+    pass_update(&mut m);
+    assert_eq!(fails(&m, 4, 0, RAM_END - 1, 0), DeviceError::Memory(RAM_END - 1));
+    let address = PORT_2 + NETWORK_WAITING;
+    assert_eq!(reason(try_set(&mut m, address, 0)), Stop::ReadOnly(address));
+    // Neither do disks know its commands.
+    for command in [3, 4] {
+        assert_eq!(fails(&with_disk(), command, 0, ram, 1), DeviceError::WrongCommand { network: false });
+    }
+}
+
+#[test]
+fn switched_off_a_network_adapter_forgets_its_messages_but_not_the_cable() {
+    let mut m = with_network();
+    network(&mut m).add(message(0, &[1]));
+    pass_update(&mut m);
+    try_command(&mut m, 3, 0, RAM, 1).unwrap();
+    pass_lines(&mut m, 2);
+    m.restart();
+    assert_eq!((seen(&mut m), network(&mut m).take_sent()), ([0; 4], None));
+    pass_update(&mut m);
+    assert_eq!(seen(&mut m), [1, 0b1011, 0, 0]);
 }
 
 #[test]

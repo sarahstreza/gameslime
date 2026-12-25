@@ -1,0 +1,20 @@
+{on blue}{white}    Colors and blocks
+
+
+    A name between { and } colors the letters after it, up to the row's end:
+
+    {red}{ red }   {green}{ green }   {yellow}{ yellow }   {blue}{ blue }
+    {purple}{ purple }   {cyan}{ cyan }   {white}{ white }   {on white}{black}{ black }{plain}
+
+    Write them without the spaces. With the word {yellow}on{white} they color the paper:
+
+    {on red}{ on red }{plain}   {on green}{ on green }{plain}   {on blue}{ on blue }{plain}   {on purple}{ on purple }{plain}
+
+    {yellow}{ plain }{white} ends all colors.
+
+    Spaces on colored paper make blocks, and blocks make pictures:
+
+            {on green}          {plain}
+          {on green}              {plain}
+         {on green}   {on black}  {on green}      {on black}  {on green}   {plain}
+         {on green}                {plain}

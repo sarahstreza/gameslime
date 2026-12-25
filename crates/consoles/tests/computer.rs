@@ -107,6 +107,15 @@ fn starts_a_disk_as_after_a_reset() {
 }
 
 #[test]
+fn a_new_computer_has_a_network_adapter() {
+    let mut m = computer(None, &disk(&[]));
+    run(&mut m, 60);
+    let text = text(&m);
+    assert!(text.contains("  Port 1    Slimegate 40, 40 MB\n"), "{text}");
+    assert!(text.contains("  Port 3    Slimelink 10\n  Port 4    Empty\n"), "{text}");
+}
+
+#[test]
 fn a_cartridge_comes_first_until_the_settings_say_otherwise() {
     let disk = disk(&[(START, &program('d', 0))]);
     let mut m = computer(Some(program('c', 70_000)), &disk);

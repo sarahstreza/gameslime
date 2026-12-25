@@ -9,6 +9,7 @@ Ooze has UNIX habits: a tree of files, a shell, small programs that work togethe
 | `/system/start` | The kernel, which the [BIOS](SPEC.md#bios) starts. Source: [`games/station/ooze/kernel`](../../games/station/ooze/kernel/kernel.asm) |
 | `/system/shell` | The program that starts next. When it ends, it starts again |
 | `/system/programs` | The programs that belong to Ooze |
+| `/system/board` | The first pages of a [bulletin board](#the-bulletin-board) |
 | `/programs` | Yours. The shell looks here first |
 | `/first` | A program that runs once before the shell, if there is one |
 
@@ -47,6 +48,7 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 
 | Program | Does |
 |---|---|
+| `board [folder]` | Opens a [bulletin board](#the-bulletin-board) |
 | `cat [files]` | Writes files, or its input |
 | `clear` | Empties the screen |
 | `count [number]` | Counts to it, or for ever, a number each second |
@@ -68,6 +70,7 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 | `rm [-r] paths` | Removes files and empty folders. `-r` removes folders with all that is in them |
 | `sleep seconds` | Does nothing for so long |
 | `sort [-r] [files]` | Writes lines in order, by the numbers of their characters, or the other way around |
+| `visit [computer]` | Reads a [bulletin board](#the-bulletin-board), here or on another computer |
 | `wc [files]` | Counts lines, words and bytes |
 
 ### The editor
@@ -84,6 +87,30 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 | Escape | Ends. It asks about changes that are not saved |
 
 A line that is longer than the screen moves it sideways.
+
+### The bulletin board
+
+`board` opens a board that every computer on the network can read, until Control-C ends it. It shows who reads what. `board > log &` opens it in the background. A computer has one board at a time. On the page, the other computers are in [other windows](SPEC.md#network).
+
+`visit` reads one. It takes the first that answers: of the others, or else the one on its own computer. `visit 2` reads that of computer 2, and no other.
+
+| Key | Does |
+|---|---|
+| Three digits | Go to a page |
+| Left, right | Go to the page before or after this one |
+| Up, down, Page Up, Page Down, Space | Go to another part of this page |
+| W | Writes on the page, if visitors can. It asks for a name the first time |
+| Q, Escape | Ends |
+
+**Pages are texts** in the folder `/board`, or the one that `board` was given. Their names are numbers from 100 to 999, and visitors see a change as soon as it is saved. If the folder is not there, `board` makes it, with a copy of the pages in `/system/board`. Visitors begin at the first page. A page shows 24 rows of 80 letters, and longer ones have several parts. A part has up to 7,552 bytes, colors included, and a page 64 KB. What is beyond that is not shown.
+
+**Colors** are names between `{` and `}`: `{red}` is for the letters after it and `{on red}` for the paper behind them. There are `black`, `red`, `green`, `yellow`, `blue`, `purple`, `cyan` and `white`. They last to the end of the row, or to `{plain}`. The last paper in a row goes on to the edge of the screen. Any other `{` is a letter, and what a page has besides the letters of the font shows as `?`.
+
+**Visitors can write** on a page whose first row is `{guests}`, which is not shown. The board adds the date, the name and the words at its end. They cannot have colors. Once the page has 63 KB, it is full.
+
+The names say nothing about who somebody is: anyone on the network can write any name.
+
+What the two programs send each other is in [`board.asm`](../../games/station/shared/board.asm).
 
 ## Files
 
@@ -155,7 +182,7 @@ A new process has the folder of the one that started it. If that one ends first,
 
 ### Files and streams
 
-A stream is a file, a folder, an end of a pipe, or the terminal. A program starts with `INPUT` 0, `OUTPUT` 1 and `ERRORS` 2.
+A stream is a file, a folder, an end of a pipe, a [channel](#network), or the terminal. A program starts with `INPUT` 0, `OUTPUT` 1 and `ERRORS` 2.
 
 | Address | Name | In | Result |
 |---|---|---|---|
@@ -204,6 +231,20 @@ What is written to the terminal is text in UTF-8, though its font has only the c
 | `ESC [ ? 25 l`, `h` | Hide the cursor, or show it |
 
 The screen has 29 rows of 80 letters under the bar.
+
+### Network
+
+A program gets a **channel** to send messages to programs on other computers, or to others on its own. They say which computer and which channel a message is for. The program that answers has a channel with a number that is agreed on, and the one that asks can take any.
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$10000E8` | `ooze_channel` | r0 number, or 0 for one that is free, from `$8000` up | A stream. `ooze_close` gives the channel back |
+| `$10000F0` | `ooze_send` | r0 stream, r1 computer 0–3, or `TO_ALL` for all others. p1 from where, p2 bytes, 1–252. r6 the channel that it is for | How many it was |
+| `$10000F8` | `ooze_receive` | r0 stream, r1 1 to only look. p1 room for 252 bytes | Bytes of the first message that has come. r2 is the computer that sent it and r3 the channel to answer to. Without a message it waits, or with r1 1 gives 0 |
+| `$1000100` | `ooze_network` | | Which computers are there: bit 0 for computer 0 and so on, or 0 without a [network](SPEC.md#network-adapter). r2 is the number of this one |
+
+- **Messages arrive whole and in order, or not at all.** Nobody says so if the other computer is not there, if no program has the channel, or if 64 messages wait in it already. So a program that needs an answer asks again after a while, and does not ask for more at once than the other can take.
+- **A computer can send to itself**, under its own number, which is 0 without a network. `TO_ALL` leaves it out.
 
 ### Records
 

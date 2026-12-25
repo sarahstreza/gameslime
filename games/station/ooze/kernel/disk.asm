@@ -122,6 +122,7 @@ on_device:
 @busy:  addp p1, #DEVICE_SIZE
         cmpp p1, #DEVICE1 + PORTS * DEVICE_SIZE
         jne  @next
+        call drive_adapter
         jmp  leave_interrupt
 
 ; Move whole clusters.

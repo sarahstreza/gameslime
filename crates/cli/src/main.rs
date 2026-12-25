@@ -6,7 +6,7 @@ mod input;
 use input::{Input, Script, Sockets};
 use slime_asm::Map;
 
-use slime_consoles::Console;
+use slime_consoles::{Cable, Console, MACHINES};
 use slime_core::sound::SAMPLE_RATE;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine, SAVE_SIZE};
@@ -31,6 +31,8 @@ const USAGE: &str = "usage:
                         after about 200 frames. So do the next two
     --disk <file>       the disk of Slime Station 1, which keeps what the program writes on it
     --time <time>       the time on its clock, such as \"1995-12-25 09:30\" (default: 1995 begins)
+  slime run <options> --and <options>           run up to 4 computers that are on one network, each with
+                                                its own disk, cartridge, input and outputs
   slime disk new <file.disk> [name]             make an empty 40 MB disk for Slime Station 1
   slime disk list <file.disk> [folder]          show the files in it, or in a folder
   slime disk put <file.disk> <file> <path>      copy a file onto it, and make the folders of its path
@@ -40,13 +42,20 @@ const USAGE: &str = "usage:
                                                 make a cartridge that starts the program, with the files of a disk
     --time <time>       the date of what changes, such as \"1995-12-25 09:30\" (default: 1995 begins)";
 
+/// Frames that a message is under way from one computer to another.
+const MESSAGE_FRAMES: usize = 2;
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["asm", path] => asm(path),
         ["disk", ref rest @ ..] => disk::run(rest),
-        ["run", ref rest @ ..] => Options::read(rest).and_then(|options| run(&options)),
+        ["run", ref rest @ ..] => rest
+            .split(|arg| *arg == "--and")
+            .map(Options::read)
+            .collect::<Result<Vec<_>, _>>()
+            .and_then(|all| if let [options] = &all[..] { run(options) } else { run_linked(all) }),
         _ => Err(USAGE.into()),
     };
     match result {
@@ -240,28 +249,78 @@ fn run_station(options: &Options, mut machine: Machine2<Station>) -> Result<(), 
     if let (Some(path), Some(device)) = (options.disk, machine.device_mut(0))
         && device.take_change().is_some()
     {
-        let data = device.data();
-        let end = data.iter().rposition(|byte| *byte != 0).map_or(0, |last| last + 1);
-        disk::write(path, &data[..end])?;
+        write_disk(path, device.data())?;
     }
     result
 }
 
 /// The same for a cartridge of an older console in Slime Station 1. The save is the cartridge's.
 fn run_older(options: &Options, rom: Vec<u8>) -> Result<(), String> {
-    let mut computer = Console::computer(Some(rom));
-    computer.set_clock(options.time.unwrap_or(0));
-    if let Some(path) = options.disk {
-        computer.insert_disk(disk::read(path)?);
+    let (mut computer, mut play) = Play::start(options, Some(rom))?;
+    let result = (0..options.frames).try_for_each(|frame| play.run_frame(&mut computer, frame));
+    play.finish(&mut computer)?;
+    result
+}
+
+/// Several computers on one network, each with its own options, for as many frames as the first one says.
+fn run_linked(mut all: Vec<Options>) -> Result<(), String> {
+    let frames = all[0].frames;
+    all.iter_mut().for_each(|options| options.frames = frames);
+    if all.len() > MACHINES.into() {
+        return Err(format!("there are {} computers, but a network has at most {MACHINES}", all.len()));
     }
-    if let Some(path) = options.save_in {
-        computer.load_cartridge_save(disk::read(path)?);
+    let (mut computers, mut plays) = (Vec::new(), Vec::new());
+    for options in &all {
+        let (computer, play) = Play::start(options, options.path.map(disk::read).transpose()?)?;
+        computers.push(computer);
+        plays.push(play);
     }
-    computer.set_pad(0, Some(Pad::default()));
-    let script = read_script(options, Sockets { sticks: true, keyboard: true })?;
-    let mut sound = Vec::new();
-    let result = (0..options.frames).try_for_each(|frame| {
-        for input in script.changes(frame) {
+    let mut cable = Cable::new(MESSAGE_FRAMES);
+    let result = (0..frames).try_for_each(|frame| {
+        for (number, (computer, play)) in (1..).zip(computers.iter_mut().zip(&mut plays)) {
+            play.run_frame(computer, frame).map_err(|report| format!("computer {number}: {report}"))?;
+        }
+        cable.pass(&mut computers.iter_mut().map(Console::network).collect::<Vec<_>>());
+        Ok(())
+    });
+    for (number, (computer, play)) in (1..).zip(computers.iter_mut().zip(&plays)) {
+        println!("computer {number}:");
+        play.finish(computer)?;
+    }
+    result
+}
+
+/// What a computer is given and what is kept of it, while it plays with its options.
+struct Play<'a> {
+    options: &'a Options<'a>,
+    script: Script,
+    sound: Vec<[i16; 2]>,
+    /// Whether the cartridge is for an older console, so that the save is the cartridge's.
+    older: bool,
+}
+
+impl<'a> Play<'a> {
+    fn start(options: &'a Options<'a>, cartridge: Option<Vec<u8>>) -> Result<(Console, Play<'a>), String> {
+        let older = cartridge.as_ref().is_some_and(|rom| !slime_core2::cart::is_program(rom));
+        let mut computer = Console::computer(cartridge);
+        computer.set_clock(options.time.unwrap_or(0));
+        if let Some(path) = options.disk {
+            computer.insert_disk(disk::read(path)?);
+        }
+        if let Some(path) = options.save_in {
+            if older {
+                computer.load_cartridge_save(disk::read(path)?);
+            } else {
+                computer.load_save(&read_save(path, computer.save().len())?);
+            }
+        }
+        computer.set_pad(0, Some(Pad::default()));
+        let script = read_script(options, Sockets { sticks: true, keyboard: true })?;
+        Ok((computer, Play { options, script, sound: Vec::new(), older }))
+    }
+
+    fn run_frame(&mut self, computer: &mut Console, frame: u64) -> Result<(), String> {
+        for input in self.script.changes(frame) {
             match input {
                 Input::Pad(port, pad) => computer.set_pad(*port, Some(*pad)),
                 Input::Keys(events) => events.iter().for_each(|event| computer.add_key(*event)),
@@ -269,22 +328,38 @@ fn run_older(options: &Options, rom: Vec<u8>) -> Result<(), String> {
         }
         let result = computer.run_frame();
         let new = computer.take_samples();
-        if options.wav.is_some() {
-            sound.extend(new);
+        if self.options.wav.is_some() {
+            self.sound.extend(new);
         }
         result
-    });
-    println!("{}", String::from_utf8_lossy(computer.log()));
-    if let Some(path) = options.png {
-        write_png(path, computer.picture(), computer.screen())?;
     }
-    if let Some(path) = options.wav {
-        write_wav(path, &sound)?;
+
+    /// Print and write what the options ask for.
+    fn finish(&self, computer: &mut Console) -> Result<(), String> {
+        println!("{}", String::from_utf8_lossy(computer.log()));
+        if let Some(path) = self.options.png {
+            write_png(path, computer.picture(), computer.screen())?;
+        }
+        if let Some(path) = self.options.wav {
+            write_wav(path, &self.sound)?;
+        }
+        if let Some(path) = self.options.save_out {
+            let save = if self.older { computer.cartridge_save() } else { computer.save() };
+            std::fs::write(path, save).map_err(|error| format!("{path}: {error}"))?;
+        }
+        if let Some(path) = self.options.disk
+            && computer.take_disk_change().is_some()
+        {
+            write_disk(path, computer.disk())?;
+        }
+        Ok(())
     }
-    if let Some(path) = options.save_out {
-        std::fs::write(path, computer.cartridge_save()).map_err(|error| format!("{path}: {error}"))?;
-    }
-    result
+}
+
+/// Write a disk to its file, without the zeros at its end.
+fn write_disk(path: &str, data: &[u8]) -> Result<(), String> {
+    let end = data.iter().rposition(|byte| *byte != 0).map_or(0, |last| last + 1);
+    disk::write(path, &data[..end])
 }
 
 /// The same for Game Slime 2 and for Slime Station 1. `add_key` gives a key to a machine that has a

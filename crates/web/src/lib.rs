@@ -7,7 +7,9 @@
 //! It reads text from `text_start` and `text_size`, and the picture and the sound from
 //! `picture_start` and `samples_start`.
 
-use slime_consoles::{Action, Console as Machine, KeyEvent, Pad, Painter, Progress, STICK_EDGE, Share};
+use slime_consoles::{
+    Action, Console as Machine, KeyEvent, Members, Message, Pad, Painter, Progress, STICK_EDGE, Share,
+};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -18,6 +20,8 @@ struct Console {
     disk: Vec<u8>,
     /// Save RAM on its way in or out.
     save: Vec<u8>,
+    /// A message for or from another computer.
+    message: Vec<u8>,
     /// Sound made by the last frame.
     samples: Vec<[i16; 2]>,
     /// Why the cartridge did not start or the machine stopped.
@@ -125,6 +129,74 @@ pub extern "C" fn set_clock(seconds: u32) {
             machine.set_clock(seconds);
         }
     });
+}
+
+/// Whether this can be on a network now. Only a computer can, and not while an older console runs in it.
+#[unsafe(no_mangle)]
+pub extern "C" fn has_network() -> bool {
+    CONSOLE.with_borrow_mut(|console| console.machine.as_mut().is_some_and(|machine| machine.network().is_some()))
+}
+
+/// Say which computer on the network this is, and which ones are there: bit 0 for computer 0 and so on, or
+/// 0 without a network.
+#[unsafe(no_mangle)]
+pub extern "C" fn join_network(number: u32, present: u32) {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(network) = console.machine.as_mut().and_then(Machine::network) {
+            network.join(Members { number: number as u16, present: present as u16 });
+        }
+    });
+}
+
+/// Make room for a message of `size` bytes and return where to write it.
+#[unsafe(no_mangle)]
+pub extern "C" fn network_buffer(size: usize) -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.message = vec![0; size];
+        console.message.as_mut_ptr()
+    })
+}
+
+/// Give the computer the message in the buffer, from another one.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_message(from: u32) {
+    CONSOLE.with_borrow_mut(|console| {
+        let bytes = std::mem::take(&mut console.message);
+        if let Some(network) = console.machine.as_mut().and_then(Machine::network) {
+            network.add(Message { machine: from as u16, bytes });
+        }
+    });
+}
+
+/// How many messages its program has not taken yet.
+#[unsafe(no_mangle)]
+pub extern "C" fn waiting_messages() -> usize {
+    CONSOLE.with_borrow_mut(|console| {
+        console.machine.as_mut().and_then(Machine::network).map_or(0, |network| network.waiting())
+    })
+}
+
+/// Take a message to pass on. Returns whom it is for, or -1 if there is none.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_message() -> i32 {
+    CONSOLE.with_borrow_mut(|console| {
+        let message = console.machine.as_mut().and_then(Machine::network).and_then(|network| network.take_sent());
+        message.map_or(-1, |message| {
+            console.message = message.bytes;
+            message.machine.into()
+        })
+    })
+}
+
+/// Where the message starts that was taken. It is valid until the next one.
+#[unsafe(no_mangle)]
+pub extern "C" fn message_start() -> *const u8 {
+    CONSOLE.with_borrow(|console| console.message.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn message_size() -> usize {
+    CONSOLE.with_borrow(|console| console.message.len())
 }
 
 /// Pixels across the screen, or 0 before a cartridge starts.

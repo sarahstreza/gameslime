@@ -7,6 +7,7 @@
 ;   disk.asm        clusters, the table of a disk, and the lock for all of that
 ;   files.asm       paths, folders and files
 ;   pipes.asm       pipes
+;   network.asm     channels, for messages to other computers
 ;   terminal.asm    the screen and the keyboard
 ;   line.asm        typing a line
 ;   calls.asm       the table of calls
@@ -32,6 +33,7 @@ IDLE_STACK_SIZE  = 1024
         .include "disk.asm"
         .include "files.asm"
         .include "pipes.asm"
+        .include "network.asm"
         .include "terminal.asm"
         .include "line.asm"
 
@@ -68,6 +70,7 @@ start:  stw  [started_from], r0         ; the BIOS says so
         call start_memory
         call start_calls
         call start_terminal
+        call start_network
         call start_processes
         mov  r0, #LINES_PER_SECOND / TICKS_PER_SECOND
         stw  [TIMER], r0
@@ -95,6 +98,9 @@ first_process:
         call lock_files
         call find_disks
         call unlock_files
+        di                              ; what came before there were interrupts
+        call drive_adapter
+        ei
         call leave_kernel
         movp p0, #own_first_program     ; most disks have none
         call ooze_run

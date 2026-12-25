@@ -18,6 +18,7 @@ const { cartridgeTitle, checkCartridge } = await module("cartridges.js");
 const { Console, Effort, FrameClock } = await module("console.js");
 const { DISK_SIZE, PIECE, checkDisk, diskFile, piecesOf } = await module("disk.js");
 const { gameAt } = await module("directory.js");
+const { Network } = await module("network.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Painters, paintersFor } = await module("painters.js");
 const { Resampler } = await module("resampler.js");
@@ -483,14 +484,122 @@ test("Slime Station 1 answers its keyboard", async () => {
   assert.equal((await Console.start(wasm, file("2/hello.slime"))).keyboard, false);
 });
 
-test("the computer's disk goes in and out in pieces", async () => {
-  const type = (computer, text) => {
-    for (const character of text) {
-      computer.addKey({ key: 0, action: ACTIONS.press, character: character === "\n" ? 10 : character.charCodeAt(0), modifiers: 0 });
-      computer.runFrame();
+/** Type a letter for each frame on a computer. */
+const type = (computer, text) => {
+  for (const character of text) {
+    computer.addKey({ key: 0, action: ACTIONS.press, character: character === "\n" ? 10 : character.charCodeAt(0), modifiers: 0 });
+    computer.runFrame();
+  }
+  for (let frame = 0; frame < 20; frame++) computer.runFrame();
+};
+
+/** What the network uses of a browser's locks, which Node does not have yet. */
+class Locks {
+  #held = new Set();
+
+  async request(name, { ifAvailable }, work) {
+    assert.ok(ifAvailable);
+    if (this.#held.has(name)) return work(null);
+    this.#held.add(name);
+    try {
+      return await work({ name });
+    } finally {
+      this.#held.delete(name);
     }
-    for (let frame = 0; frame < 20; frame++) computer.runFrame();
+  }
+
+  async query() {
+    return { held: [...this.#held].map((name) => ({ name })) };
+  }
+}
+
+test("windows take the places on the network, and pass messages on", async (t) => {
+  const locks = new Locks();
+  const windows = [];
+  const open = async () => {
+    const window = { isShown: true, hasNetwork: true, waitingMessages: 0, got: [], out: [] };
+    window.join = (number, present) => (window.joined = [number, present]);
+    window.addMessage = (from, bytes) => window.got.push([from, ...bytes]);
+    window.takeMessages = () => window.out.splice(0);
+    window.network = new Network(window, locks, new BroadcastChannel("test"), () => window.isShown);
+    t.after(() => window.network.close());
+    windows.push(window);
+    await window.network.look();
+    return window;
   };
+  const look = async () => {
+    for (const { network } of windows) await network.look();
+    return windows.map(({ joined }) => joined);
+  };
+  const send = async (window, ...messages) => {
+    window.out.push(...messages.map(([to, ...bytes]) => ({ to, bytes: new Uint8Array(bytes) })));
+    window.network.send();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return windows.map(({ got }) => got.splice(0));
+  };
+  const [first, second, third] = [await open(), await open(), await open()];
+  assert.deepEqual(await look(), [[0, 0b111], [1, 0b111], [2, 0b111]]);
+  assert.deepEqual(await send(first, [1, 5], [2, 6, 7], [0xffff, 8], [3, 9]), [[], [[0, 5], [0, 8]], [[0, 6, 7], [0, 8]]]);
+  // Whoever is hidden or plays an older game is away, and gets the same place again.
+  first.isShown = false;
+  second.hasNetwork = false;
+  assert.deepEqual((await look()).at(-1), [2, 0b100]);
+  assert.deepEqual([first.joined, second.joined], [[0, 0], [0, 0]]);
+  assert.deepEqual(await send(first, [0xffff, 1]), [[], [], []]);
+  first.isShown = second.hasNetwork = true;
+  await look();
+  assert.deepEqual(await look(), [[0, 0b111], [1, 0b111], [2, 0b111]]);
+  // The fifth computer finds no place until one is free.
+  await open();
+  const fifth = await open();
+  assert.deepEqual(fifth.joined, [0, 0]);
+  second.network.close();
+  await fifth.network.look();
+  assert.deepEqual(fifth.joined, [1, 0b1111]);
+  // What does not listen leaves, and another build cannot send nonsense.
+  third.waitingMessages = 5000;
+  assert.deepEqual((await send(first, [2, 1]))[2], []);
+  await third.network.look();
+  assert.deepEqual(third.joined, [0, 0]);
+  const other = new BroadcastChannel("test");
+  t.after(() => other.close());
+  for (const data of [undefined, { from: 9, to: 0, bytes: new Uint8Array(1) }, { from: 1, to: 0, bytes: new Uint8Array(257) }, { from: 1, to: 0, bytes: [1] }]) {
+    other.postMessage(data);
+  }
+  assert.deepEqual((await send(first))[0], []);
+});
+
+test("one computer visits the bulletin board of another", async (t) => {
+  const locks = new Locks();
+  const [host, guest] = [await startComputer(300), await startComputer(300)];
+  const networks = [];
+  for (const computer of [host, guest]) {
+    const network = new Network(computer, locks, new BroadcastChannel("board"), () => true);
+    t.after(() => network.close());
+    await network.look();
+    networks.push(network);
+  }
+  await networks[0].look();
+  const board = async (command) => {
+    type(host, command);
+    type(guest, "visit\n");
+    for (let frame = 0; frame < 60; frame++) {
+      for (const computer of [host, guest]) computer.runFrame();
+      for (const network of networks) network.send();
+      await new Promise((resolve) => setTimeout(resolve, 2));
+    }
+    return Buffer.from(guest.picture);
+  };
+  const page = await board("board\n");
+  // The blue bar over a page, and the first page's green stripe.
+  const colorAt = (x, y) => [...page.subarray((y * 640 + x) * 4, (y * 640 + x) * 4 + 3)];
+  assert.deepEqual(colorAt(4, 24), colorAt(200, 24));
+  assert.notDeepEqual(colorAt(4, 24), colorAt(4, 40));
+  assert.deepEqual(colorAt(4, 56), colorAt(4, 88));
+  assert.notDeepEqual(colorAt(4, 56), colorAt(4, 104));
+});
+
+test("the computer's disk goes in and out in pieces", async () => {
   const computer = await startComputer(300);
   const before = computer.disk.slice();
   assert.equal(before.length, DISK_SIZE);

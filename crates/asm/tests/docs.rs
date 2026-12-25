@@ -145,7 +145,7 @@ fn the_names_of_slime_station_1_are_documented() {
         assert_eq!(names_station::value(name), Some(address), "{name}");
         shown.push(name.into());
     }
-    assert_eq!(shown.len(), 27 + 3 + 10);
+    assert_eq!(shown.len(), 27 + 3 + 10 + 5);
     // Rows of keys, whose numbers go up by one from the first.
     let mut keys = 0;
     for line in section(assembler, "### Keys", "## Running it").lines().filter(|line| line.contains("`KEY_")) {
@@ -433,5 +433,5 @@ fn the_calls_of_ooze_are_in_its_page() {
         };
         assert!(page.contains(&row), "docs/station/OOZE.md does not have {row}");
     }
-    assert_eq!(found, [29, 17]);
+    assert_eq!(found, [33, 17]);
 }

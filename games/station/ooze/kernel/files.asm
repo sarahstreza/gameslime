@@ -22,12 +22,15 @@ S_ENTRY     = 44                        ; the cluster with its entry, or 0
 S_ENTRY_AT  = 48                        ; and where in it
 S_ON_DISK   = 50                        ; 1 if an entry leads to its chain
 S_PIPE      = 52
-S_SIZE      = 56
+S_QUEUE     = 52                        ; of a channel
+S_CHANNEL   = 56                        ; its number
+S_SIZE      = 60
 
 A_TERMINAL = 1
 A_FILE     = 2
 A_FOLDER   = 3
 A_PIPE     = 4
+A_CHANNEL  = 6
 THE_DISKS  = 5                          ; the folder `disks`, which is on no disk
 
 CAN_READ  = 1
@@ -697,7 +700,12 @@ close_stream:
         movp p0, p4
         call close_pipe
         jmp  @gone
-@file:  ldw  r0, [p4 + S_CHANGED]
+@file:  cmp  r0, #A_CHANNEL
+        jne  @last
+        movp p0, p4
+        call close_channel
+        jmp  @done
+@last:  ldw  r0, [p4 + S_CHANGED]
         test r0, r0
         jeq  @gone
         call lock_files

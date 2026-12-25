@@ -37,6 +37,10 @@ ooze_foreground  = OOZE + 200
 ooze_error_text  = OOZE + 208
 ooze_exchange    = OOZE + 216
 ooze_format      = OOZE + 224
+ooze_channel     = OOZE + 232
+ooze_send        = OOZE + 240
+ooze_receive     = OOZE + 248
+ooze_network     = OOZE + 256
 
 ; ---- Streams
 

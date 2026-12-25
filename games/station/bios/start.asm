@@ -217,6 +217,8 @@ find_order:
         call @all_of
         mov  r4, #TYPE_DISK
         call @all_of
+        mov  r4, #TYPE_NETWORK          ; nothing starts from one, but every port has a place
+        call @all_of
         mov  r4, #TYPE_NONE
 @all_of:                                ; add the ports with one type
         mov  r5, #0

@@ -1,7 +1,7 @@
 //! Ooze, the operating system of Slime Station 1: its kernel, its shell and its programs, used like a
 //! person would, and by small programs that are written here.
 
-use slime_consoles::station;
+use slime_consoles::{Cable, station};
 use slime_core2::keyboard::{Action, KeyEvent};
 use slime_core2::{Device, Machine, Model, Station};
 use slime_disk::{Disk, START, date};
@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 
 const GAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/station");
 const DISK: usize = 0;
+const NETWORK: usize = 2;
 
 /// Assemble a file, or `source` as if it were a file in the folder `games/station`.
 fn build(name: &str, source: Option<&str>) -> Vec<u8> {
@@ -66,6 +67,11 @@ fn disk_of(size: usize, files: &[(&str, &[u8])]) -> Disk {
             if let Some(name) = source.strip_suffix(".asm") {
                 system.push((format!("system/programs/{name}"), build(&format!("ooze/programs/{source}"), None)));
             }
+        }
+        for page in std::fs::read_dir(format!("{GAMES}/ooze/board")).unwrap() {
+            let page = page.unwrap();
+            let path = format!("system/board/{}", page.file_name().into_string().unwrap());
+            system.push((path, std::fs::read(page.path()).unwrap()));
         }
         system
     });
@@ -752,7 +758,7 @@ fn tools_for_text() {
     assert_eq!(command(&mut m, "head -1 nowhere numbers"), "nowhere: There is no such file or folder\n10\n");
     assert_eq!(
         command(&mut m, "shell commands"),
-        "from a file\nnothing is not a program. Type help to see some.\nprograms/\nshell\nstart\n"
+        "from a file\nnothing is not a program. Type help to see some.\nboard/\nprograms/\nshell\nstart\n"
     );
     assert!(command(&mut m, "date").starts_with("1995-12-25 09:30:"));
     // 5,000 lines, in and out of order.
@@ -1091,4 +1097,317 @@ fn looks_around_on_the_cartridge() {
     run(&mut m, 220);
     until(&mut m, "/> ");
     assert!(screen(&m).contains("There is no disk in any port."), "{}", screen(&m));
+}
+
+/// Computers that are on one network.
+struct Linked<const N: usize> {
+    all: [Machine<Station>; N],
+    cable: Cable,
+}
+
+impl<const N: usize> Linked<N> {
+    fn new(disks: [&Disk; N]) -> Linked<N> {
+        let mut linked = Linked { all: disks.map(computer), cable: Cable::new(2) };
+        linked.run(2);
+        linked
+    }
+
+    fn run(&mut self, frames: u64) {
+        for _ in 0..frames {
+            self.all.iter_mut().for_each(|m| run(m, 1));
+            self.cable.pass(&mut self.all.each_mut().map(|m| m.device_mut(NETWORK).and_then(Device::network)));
+        }
+    }
+
+    fn type_keys(&mut self, computer: usize, text: &str) {
+        for character in text.chars() {
+            KeyEvent::typing(character).into_iter().for_each(|event| self.all[computer].add_key(event));
+            self.run(1);
+        }
+    }
+
+    /// Type a command and return what is on the screen after it.
+    fn command(&mut self, computer: usize, line: &str) -> String {
+        self.type_keys(computer, &format!("{line}\n"));
+        for _ in 0..1200 {
+            self.run(1);
+            if screen(&self.all[computer]).ends_with("/>\n") {
+                return after(&self.all[computer], line);
+            }
+        }
+        panic!("it does not end:\n{}", screen(&self.all[computer]));
+    }
+}
+
+/// `say CHANNEL MACHINE WORDS` sends each word from any free channel, and `hear CHANNEL COUNT` shows so many
+/// messages and from whom. Then it answers the last one. Machine 9 stands for all the others, and `say` waits
+/// for the answer if the last word is `?`.
+const SAY: &str = r#"
+        .var stream, 2
+        .var to, 2
+        .var channel, 2
+        .var letter, 256
+start:  call take_arguments
+        call next_argument
+        call parse_number
+        stw  [channel], r0
+        mov  r0, #0
+        call ooze_channel
+        call check
+        stw  [stream], r0
+        call next_argument
+        call parse_number
+        cmp  r0, #9
+        jne  @one
+        mov  r0, #TO_ALL
+@one:   stw  [to], r0
+@next:  call next_argument
+        jeq  succeed
+        movp p1, p0
+        call length
+        movp p2, p0
+        ldb  r8, [p1]
+        ldw  r0, [stream]
+        ldw  r1, [to]
+        ldw  r6, [channel]
+        call ooze_send
+        call check
+        cmp  r8, #'?'
+        jne  @next
+        ldw  r0, [stream]
+        mov  r1, #0
+        movp p1, #letter
+        call ooze_receive
+        mov  r0, #0
+        movp p0, #letter
+        call print
+        jmp  @next
+check:  cmpp p0, #0
+        jges @fine
+        movp p1, p0
+        movp p0, #name
+        call complain
+        jmp  fail
+@fine:  ret
+name:   .byte "say", 0
+"#;
+const HEAR: &str = r#"
+        .var letter, 256
+start:  call take_arguments
+        call next_argument
+        call parse_number
+        call ooze_channel
+        mov  r8, r0
+        call next_argument
+        call parse_number
+        mov  r9, r0
+@next:  mov  r0, r8
+        mov  r1, #0
+        movp p1, #letter
+        call ooze_receive
+        mov  r10, r2
+        mov  r11, r3
+        movp p1, #letter
+        addp p1, p0
+        mov  r0, #0
+        stb  [p1], r0
+        ext  p0, r10
+        call print_number
+        mov  r0, #' '
+        call put_char
+        movp p0, #letter
+        call print
+        call new_line
+        sub  r9, #1
+        jne  @next
+        mov  r0, r8
+        mov  r1, r10
+        mov  r6, r11
+        movp p1, #@answer
+        movp p2, #6
+        call ooze_send
+        jmp  succeed
+@answer:
+        .byte "heard\n"
+"#;
+
+#[test]
+fn programs_on_different_computers_send_each_other_messages() {
+    let disk = disk(&[("programs/say", &tool(SAY)), ("programs/hear", &tool(HEAR))]);
+    let mut m = Linked::new([&disk, &disk, &disk]);
+    m.type_keys(1, "hear 5 4\n");
+    m.type_keys(2, "hear 5 3 &\nhear 6 1\n");
+    m.run(30);
+    assert_eq!(m.command(0, "say 5 9 one two ?"), "heard\n");
+    assert_eq!(m.command(0, "say 6 2 other"), "");
+    // Nobody has channel 7, and machine 3 is not there.
+    assert_eq!(m.command(0, "say 7 9 lost; say 5 3 lost; say 5 1 three"), "");
+    m.run(30);
+    assert_eq!(after(&m.all[1], "hear 5 4"), "0 one\n0 two\n0 ?\n0 three\n");
+    let text = screen(&m.all[2]);
+    assert!(text.contains("0 one\n0 two\n") && text.contains("0 other\n"), "{text}");
+}
+
+#[test]
+fn a_computer_sends_itself_messages_even_without_a_network() {
+    let disk = disk(&[("programs/say", &tool(SAY)), ("programs/hear", &tool(HEAR))]);
+    let mut m = station(None);
+    m.plug(NETWORK, None);
+    m.plug(DISK, Some(Device::disk(disk.data().to_vec())));
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "hear 5 1 &"), "[3]\n");
+    let text = command(&mut m, "say 5 0 ?");
+    assert!(text.contains("0 ?\n") && text.contains("heard\n"), "{text}");
+    let text = command(&mut m, "sleep 1; say 5 0 nobody; say 5 1 nobody");
+    assert!(!text.contains("say"), "a message to nobody is no mistake: {text}");
+    assert!(screen(&m).contains("[3] has ended\n"), "{}", screen(&m));
+}
+
+#[test]
+fn a_program_that_waits_for_a_message_can_be_ended() {
+    let mut m = computer(&disk(&[("programs/hear", &tool(HEAR))]));
+    type_keys(&mut m, "hear 5 1\n");
+    run(&mut m, 30);
+    control(&mut m, b'c');
+    until(&mut m, "/> ");
+    // Its channel is free again. So it is after `kill`.
+    let list = command(&mut m, "hear 5 1 & sleep 1; kill 4; sleep 1; hear 5 1 & sleep 1; ps");
+    assert_eq!(list.lines().filter(|line| line.ends_with("waiting  hear")).count(), 1, "{list}");
+    assert!(list.starts_with("[4]\n") && list.contains("hear"), "{list}");
+}
+
+/// A disk with a board. `7`, `1000` and `abc` are not names of pages.
+fn board_disk() -> Disk {
+    let rows = |from: u32, to: u32| (from..to).map(|row| format!("Row {row}\n")).collect::<String>();
+    let long = format!("{}|cut\n\n{{on red}}a{{ b {{plain}}c {{green", "x".repeat(80));
+    disk(&[
+        ("board/100", b"First page\n"),
+        ("board/250", rows(1, 60).as_bytes()),
+        ("board/300", long.as_bytes()),
+        ("board/400", b"\x1b[2J\x07end"),
+        ("board/500", b"{guests}\nWrite here"),
+        ("board/1000", b"no page"),
+        ("board/7", b"no page"),
+        ("board/abc", b"no page"),
+    ])
+}
+
+/// The rows of the page on the screen of a visitor, without those that are empty at its end, and the last row.
+fn board_page(m: &Machine<Station>) -> (String, String) {
+    let screen = screen(m);
+    let rows: Vec<&str> = screen.lines().collect();
+    assert_eq!(rows.len(), 29, "{screen}");
+    (rows[2..26].join("\n").trim_end().to_string(), rows[28].trim().to_string())
+}
+
+#[test]
+fn a_board_is_read_from_another_computer() {
+    let mut m = Linked::new([&disk(&[]), &board_disk()]);
+    m.type_keys(1, "board\n");
+    m.run(20);
+    m.type_keys(0, "visit\n");
+    m.run(60);
+    let usual = "Type a number   Left, Right: other pages   Q: leave";
+    let shown = |m: &Linked<2>| board_page(&m.all[0]);
+    assert_eq!(shown(&m), ("First page".into(), usual.into()));
+    assert!(screen(&m.all[0]).starts_with(" Page 100                      The board of computer 1"));
+    let press_arrow = |m: &mut Linked<2>, key: u8| {
+        press(&mut m.all[0], key, 0, 0);
+        m.run(30);
+    };
+    let (right, left, down, up) = (79, 80, 81, 82);
+    // Pages with several parts.
+    press_arrow(&mut m, right);
+    let (page, keys) = shown(&m);
+    assert!(page.starts_with("Row 1\n") && page.ends_with("\nRow 24"), "{page}");
+    assert_eq!(keys, "Type a number   Left, Right: other pages   Up, Down: parts   Q: leave");
+    [down, down, down].into_iter().for_each(|key| press_arrow(&mut m, key));
+    let (page, _) = shown(&m);
+    assert!(page.starts_with("Row 49\n") && page.ends_with("\nRow 59"), "{page}");
+    assert!(screen(&m.all[0]).starts_with(" Page 250   Part 3/3 "));
+    press_arrow(&mut m, up);
+    assert!(shown(&m).0.starts_with("Row 25\n"));
+    // Only what names a color is one, and nothing from a page is a code.
+    m.type_keys(0, "300");
+    m.run(30);
+    assert_eq!(shown(&m).0, format!("{}\n\na{{ b c {{green", "x".repeat(80)));
+    press_arrow(&mut m, right);
+    assert_eq!(shown(&m).0, "?[2J?end");
+    press_arrow(&mut m, right);
+    press_arrow(&mut m, right);
+    assert_eq!(shown(&m), ("Write here".into(), "That was the last page.".into()));
+    press_arrow(&mut m, left);
+    assert_eq!(shown(&m).0, "?[2J?end");
+    m.type_keys(0, "25");
+    assert_eq!(shown(&m).1, "Page 25_");
+    m.type_keys(0, "1");
+    m.run(30);
+    assert_eq!(shown(&m), ("?[2J?end".into(), "There is no such page.".into()));
+    m.type_keys(0, "w");
+    m.run(5);
+    assert_eq!(shown(&m).1, "Visitors cannot write on this page.");
+    // The board closes.
+    control(&mut m.all[1], b'c');
+    m.type_keys(0, "100");
+    m.run(300);
+    assert_eq!(shown(&m).1, "The board does not answer.");
+    m.type_keys(0, "q");
+    m.run(20);
+    assert_eq!(screen(&m.all[0]), "/>\n");
+    assert_eq!(
+        after(&m.all[1], "board").lines().skip(1).take(3).collect::<Vec<_>>(),
+        ["09:30 Computer 0 reads 100", "09:30 Computer 0 reads 250", "09:30 Computer 0 reads 250"]
+    );
+}
+
+#[test]
+fn visitors_write_on_a_board() {
+    let mut m = Linked::new([&board_disk(), &disk(&[]), &disk(&[])]);
+    m.type_keys(0, "board &\n");
+    m.run(20);
+    for (visitor, name) in [(1, "Ada"), (2, "A name of over 20 letters")] {
+        m.type_keys(visitor, "visit\n");
+        m.run(100);
+        m.type_keys(visitor, "500");
+        m.run(30);
+        m.type_keys(visitor, &format!("w{name}\n"));
+    }
+    m.type_keys(1, &format!("{{red}} {} end\n", "word ".repeat(30)));
+    m.type_keys(2, "\n");
+    m.run(60);
+    m.type_keys(2, "wTwo\n");
+    m.run(60);
+    let words = |count: usize| vec!["word"; count].join(" ");
+    let expected = format!(
+        "{{guests}}\nWrite here\n{{yellow}}1995-12-25 09:30\n  Ada: (red}} {}\n  {}\n  {}  end\n\
+         {{yellow}}1995-12-25 09:30\n  A name of over 20 le: Two\n",
+        words(13),
+        words(15),
+        words(2),
+    );
+    assert_eq!(String::from_utf8(now(&m.all[0]).read("board/500").unwrap()).unwrap(), expected);
+    assert!(board_page(&m.all[2]).0.ends_with("  A name of over 20 le: Two"), "{}", screen(&m.all[2]));
+}
+
+#[test]
+fn a_new_board_has_pages_and_is_seen_on_its_own_computer() {
+    let mut m = computer(&disk(&[]));
+    let alone = command(&mut m, "visit");
+    assert_eq!(alone, "No board answers. Type board on the computer that should have one.\n");
+    command(&mut m, "board > log &");
+    type_keys(&mut m, "visit\n");
+    run(&mut m, 60);
+    let (page, _) = board_page(&m);
+    assert!(page.contains("S L I M E   B O A R D") && page.contains("800   The guest book"), "{page}");
+    // Every page of a new board fits on one screen.
+    for number in ["200", "300", "400", "800"] {
+        type_keys(&mut m, number);
+        run(&mut m, 30);
+        assert!(screen(&m).starts_with(&format!(" Page {number}          ")), "{}", screen(&m));
+    }
+    type_keys(&mut m, "q");
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "ls board"), "100\n200\n300\n400\n800\n");
+    assert_eq!(command(&mut m, "board"), "A board: It is in use\n");
+    assert_eq!(command(&mut m, "visit 4"), "Type visit, or visit and the number of a computer from 0 to 3.\n");
 }
