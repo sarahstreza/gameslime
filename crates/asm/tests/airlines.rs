@@ -25,6 +25,9 @@ const FOOT: f32 = 0.3048;
 /// Degrees in one step of a longitude or a latitude.
 const STEP: f64 = 360.0 / 4_294_967_296.0;
 
+/// Bytes for each airport in its pack.
+const PORT_SIZE: u32 = 96;
+
 /// The map of the letters.
 const TEXT: u32 = VIDEO + 0x1F_4000;
 
@@ -267,7 +270,7 @@ impl Pilot {
     }
 
     fn port_offset(&self) -> u32 {
-        24 + u32::from(self.get("port_chosen")) * 64
+        24 + u32::from(self.get("port_chosen")) * PORT_SIZE
     }
 
     /// Where one lands on the chosen end of the runway, in radians from true north.
@@ -762,7 +765,7 @@ fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
 /// Where an airport is, in degrees to the east and north.
 fn place(pilot: &Pilot, port: u16) -> [f64; 2] {
     let list = pilot.long(pilot.at("ports")) + 24;
-    [0, 4].map(|at| f64::from(pilot.long(list + u32::from(port) * 64 + at).cast_signed()) * STEP)
+    [0, 4].map(|at| f64::from(pilot.long(list + u32::from(port) * PORT_SIZE + at).cast_signed()) * STEP)
 }
 
 #[test]
@@ -776,8 +779,9 @@ fn a_flight_can_start_where_the_game_begins() {
 
 #[test]
 fn the_airport_with_the_most_lamps_has_room_for_all() {
-    let wrong =
-        start_at(|pilot, port| pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28) == "KORD");
+    let wrong = start_at(|pilot, port| {
+        pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * PORT_SIZE + 28) == "KORD"
+    });
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -792,7 +796,7 @@ fn a_flight_can_start_at_every_runway() {
             let codes = codes.clone();
             std::thread::spawn(move || {
                 start_at(|pilot, port| {
-                    let code = pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28);
+                    let code = pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * PORT_SIZE + 28);
                     port % 4 == part && (codes.is_empty() || codes.split(',').any(|wanted| wanted == code))
                 })
             })

@@ -13,6 +13,16 @@
   ],
   "airports": {
     "KSEA": { "side": "left" },
-    "KBFI": { "side": "left" }
+    "KBFI": { "side": "left" },
+    "KPAE": { "radio": { "call": "PAINE", "approach": 128.5, "approachName": "SEATTLE" } },
+    "KDFW": { "radio": { "call": "REGIONAL", "approachName": "REGIONAL" } },
+    "KORD": { "radio": { "call": "O'HARE" } },
+    "KLAS": { "radio": { "call": "LAS VEGAS" } },
+    "KIAH": { "radio": { "call": "HOUSTON", "approachName": "HOUSTON" } },
+    "LEMD": { "radio": { "call": "MADRID" } },
+    "LTFM": { "radio": { "approachName": "ISTANBUL" } },
+    "WIII": { "radio": { "call": "JAKARTA" } },
+    "FAOR": { "radio": { "call": "JOHANNESBURG", "approachName": "JOHANNESBURG" } },
+    "VTBS": { "radio": { "approachName": "BANGKOK" } }
   }
 }

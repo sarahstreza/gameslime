@@ -91,7 +91,7 @@ The land and the airports are in *packs*. A later console may have a disk or the
 
 - **Nothing in a pack is an address.** All places count from its own start, so it works from anywhere in memory.
 - **The game finds packs through a list** in work RAM, `land_packs`, from fine to coarse. The first one that covers a place wins. To patch the world, put another one in front.
-- **Each has a version and an encoding**, for what comes later. Both formats have version 2.
+- **Each has a version and an encoding**, for what comes later. The land has version 2, and the airports have version 3.
 
 Numbers are little endian. `long` has 32 bits, `word` has 16.
 
@@ -136,7 +136,7 @@ After `HILL`, a version and a word with 0 come two patterns of 256 × 256 bytes 
 | 12 | long | Where the landmarks are. They are things, as below |
 | 16 | long | Where the squares are |
 | 20 | long | Where the numbers of the well-known airports are, a word for each, for the menu |
-| 24 | | The airports, 64 bytes each |
+| 24 | | The airports, 96 bytes each |
 
 The airports are sorted by square. A square is 1/128 of a turn wide and high, and they go from the South Pole and longitude 0 to the east, and then row by row to the north, 64 of them. The list of squares has a word for each, which says how many airports are before it, and one more at its end.
 
@@ -155,6 +155,11 @@ An airport:
 | 26 | word | 0 |
 | 28 | 6 bytes | Code, ending with 0 |
 | 34 | 30 bytes | Name, ending with 0 |
+| 64 | word | Bit 0 is set if it has a tower, bit 1 if one talks there as in the USA, and bit 2 if air pressure is in inches |
+| 66 | 5 words | The frequencies of its weather, clearances, ground, tower and approach, in steps of 5 kHz, or 0 for one that it does not have. Without a tower the fourth is the one that all planes there share |
+| 76 | long | Where the name of its approach control is, ending with 0 |
+| 80 | 14 bytes | What it is called on the radio, ending with 0 |
+| 94 | word | 0 |
 
 A runway, with 32 bytes:
 
@@ -164,7 +169,7 @@ A runway, with 32 bytes:
 | 8 | float | Half its length in meters |
 | 12 | float | Half its width |
 | 16 | word | Heading from true north, for its first name |
-| 18 | word | 0 |
+| 18 | word | Frequency of its landing beams in steps of 10 kHz, or 0 |
 | 20 | 4 bytes | Name of the end where one lands with that heading |
 | 24 | 4 bytes | Name of the other end |
 | 28 | long | 0 |

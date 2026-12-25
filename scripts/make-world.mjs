@@ -12,6 +12,7 @@ const OUT = process.argv[2] ? pathToFileURL(`${process.argv[2]}/`) : new URL("..
 const read = (name) => JSON.parse(readFileSync(new URL(name, HOME)));
 const [edits, airports] = ["edits.json", "airports.json"].map(read);
 const regions = withTiles(read("regions.json"), airports);
+const radio = new Map(read("radio.json").map((entry) => [entry.code, entry]));
 const { abs, cos, floor, hypot, imul, max, min, round, sin, sqrt } = Math;
 
 /** Meters for a degree of latitude. */
@@ -256,6 +257,78 @@ function furnish(airport) {
   return things;
 }
 
+// ---- Radio ----
+
+/** A number that is always the same for the same text. */
+const hash = (text) => [...text].reduce((sum, letter) => (imul(sum, 31) + letter.charCodeAt(0)) >>> 0, 7) >>> 3;
+/** Whole words of a name, as many as fit. */
+function words(name, most) {
+  const plain = name.normalize("NFD").replace(/\p{M}/gu, "").toUpperCase().replace(/[^A-Z0-9' .-]/g, " ").replace(/\b(RGNL|MUNICIPAL|REGIONAL|INTERNATIONAL|MEMORIAL|STATE|AIRPORT|AIRBASE|COUNTY)\b/g, " ").trim().split(/\s+/);
+  let text = plain.shift();
+  if (text.length > most) text = text.split("-")[0].slice(0, most);
+  for (const word of plain) {
+    if (text.length + word.length + 1 > most) break;
+    text += ` ${word}`;
+  }
+  return text;
+}
+
+const CALL = 13;
+/**
+ * Who answers at an airport, and on which frequencies. Most are the real ones. Where the list has none, but there
+ * must be somebody, it gets one that is usual for that.
+ */
+function addRadio(list) {
+  const cities = Map.groupBy(list.filter((airport) => airport.size !== "small"), ({ code }) => `${radio.get(code).country} ${radio.get(code).city}`);
+  for (const airport of list) {
+    const found = { ...radio.get(airport.code), ...edits.airports[airport.code]?.radio };
+    const dice = hash(airport.code);
+    const pick = (from, step, count) => round((from + (dice % count) * step) * 1000) / 1000;
+    const american = ["US", "CA"].includes(found.country);
+    const towered = Boolean(found.tower) || airport.size === "large";
+    const alone = found.city && cities.get(`${found.country} ${found.city}`)?.length === 1;
+    const name = found.call ?? found.towerName ?? found.groundName ?? (towered && (alone || (american && airport.size === "large" && !airport.name.includes(" "))) ? found.city : airport.name);
+    airport.radio = {
+      towered, american, inches: american || ["JP", "MX", "CO"].includes(found.country),
+      call: words(name, CALL),
+      atis: found.atis ?? (airport.size === "large" ? pick(126.05, 0.1, 18) : 0),
+      delivery: towered ? found.delivery ?? 0 : 0,
+      ground: towered ? found.ground ?? (airport.size === "large" ? pick(121.6, 0.05, 7) : 0) : 0,
+      tower: towered ? found.tower ?? pick(118.1, 0.1, 9) : found.traffic ?? (american ? pick(122.7, 0.1, 4) : pick(119.1, 0.1, 9)),
+      approach: found.approach ?? 0,
+      center: found.center ?? 0,
+      approachName: found.approachName, centerName: found.centerName,
+    };
+  }
+  // Who has no approach control of its own belongs to that of the closest airport with one, or to a center.
+  const own = list.map((airport) => ({ airport, ...airport.radio })).filter((one) => one.approach || one.center);
+  const nearest = (airport, what, most) => own.filter((one) => one[what]).map((one) => [hypot(...between(airport.at, one.airport.at)), one]).filter(([away]) => away < most).reduce((a, b) => (b[0] < a[0] ? b : a), [Infinity])[1];
+  for (const airport of list) {
+    const mine = airport.radio;
+    const near = mine.approach ? { airport, ...mine } : nearest(airport, "approach", 110_000);
+    const far = mine.center ? { airport, ...mine } : nearest(airport, "center", 900_000);
+    if (near) [mine.radar, mine.radarName] = [near.approach, `${words(near.approachName ?? near.call, 12)} ${/^(LANGEN|MAASTRICHT)$/.test(near.approachName) ? "RADAR" : "APPROACH"}`];
+    else [mine.radar, mine.radarName] = [far?.center ?? 125.5, `${words(far?.centerName ?? far?.call ?? mine.call, 12)} ${mine.american ? "CENTER" : "CONTROL"}`];
+  }
+}
+
+/** Each long runway of an airport with a tower has a beam to land by. Those that are near each other need different ones. */
+function addBeams(list) {
+  const channels = Array.from({ length: 40 }, (_, i) => 10_810 + floor(i / 2) * 20 + (i % 2) * 5);
+  const given = [];
+  for (const airport of [...list].sort((a, b) => rank[b.size] - rank[a.size])) {
+    for (const runway of airport.runways) {
+      runway.beam = 0;
+      if (airport.size === "small" || runway.length < 1500) continue;
+      const near = given.filter((one) => abs(one.at[0] - airport.at[0]) < 2 && hypot(...between(airport.at, one.at)) < 150_000);
+      const count = (channel) => near.filter((one) => one.channel === channel).length;
+      const first = hash(airport.code + runway.names[0]) % channels.length;
+      runway.beam = channels.map((_, i) => channels[(first + i) % channels.length]).reduce((a, b) => (count(b) < count(a) ? b : a));
+      given.push({ at: airport.at, channel: runway.beam });
+    }
+  }
+}
+
 const turn32 = (degrees) => round((degrees / 360) * 2 ** 32) | 0;
 const turn16 = (degrees) => round((degrees / 360) * 65_536) & 0xffff;
 
@@ -268,6 +341,9 @@ function airportPack() {
   const list = [...kept].sort((a, b) => square(a) - square(b) || rank[b.size] - rank[a.size] || (a.code < b.code ? -1 : 1));
   const landmarks = edits.things.map((entry) => ({ scale: [1, 1, 1], heading: 0, ...entry }));
   for (const airport of list) airport.things = furnish(airport);
+  addRadio(list);
+  addBeams(list);
+  const radars = [...new Set(list.map((airport) => airport.radio.radarName))];
   pack.bytes.push(...Buffer.from("PORT"));
   // The well-known ones, which the menu goes through.
   const known = regions.flatMap((region) => region.around ?? region.airports ?? []).map((code) => {
@@ -275,12 +351,13 @@ function airportPack() {
     if (number < 0) throw new Error(`regions.json names the airport ${code}, which is not in airports.json`);
     return number;
   });
-  const [RECORD, RUNWAY, THING] = [64, 32, 24];
+  const [RECORD, RUNWAY, THING, RADAR] = [96, 32, 24, 24];
   const HEADER = 24;
   let next = HEADER + list.length * RECORD;
-  pack.word(2, list.length, landmarks.length, known.length);
+  pack.word(3, list.length, landmarks.length, known.length);
   const after = next + list.reduce((sum, airport) => sum + airport.runways.length * RUNWAY + airport.things.length * THING, 0);
   const squares = after + landmarks.length * THING;
+  const names = squares + (COLUMNS * ROWS + 1) * 2 + known.length * 2;
   pack.long(after, squares, squares + (COLUMNS * ROWS + 1) * 2);
   for (const airport of list) {
     pack.long(turn32(airport.at[1]), turn32(airport.at[0]));
@@ -292,6 +369,11 @@ function airportPack() {
     pack.word(airport.things.length, 0);
     pack.text(airport.code, 6);
     pack.text(airport.name, 30);
+    const { towered, american, inches, atis, delivery, ground, tower, radar, radarName, call } = airport.radio;
+    pack.word(towered | (american << 1) | (inches << 2), ...[atis, delivery, ground, tower, radar].map((frequency) => round(frequency * 200)));
+    pack.long(names + radars.indexOf(radarName) * RADAR);
+    pack.text(call, CALL + 1);
+    pack.word(0);
   }
   const putThing = ({ about, thing, at, heading, scale }) => {
     const number = THINGS.indexOf(thing);
@@ -304,7 +386,7 @@ function airportPack() {
     for (const runway of airport.runways) {
       pack.long(turn32(runway.middle[1]), turn32(runway.middle[0]));
       pack.float(runway.length / 2, runway.meters / 2);
-      pack.word(turn16(runway.heading), 0);
+      pack.word(turn16(runway.heading), runway.beam);
       for (const name of runway.names) pack.text(name.replace(/^0/, ""), 4);
       pack.long(0);
     }
@@ -316,6 +398,7 @@ function airportPack() {
   for (const airport of list) counts[square(airport) + 1]++;
   for (let i = 0, sum = 0; i <= COLUMNS * ROWS; i++) pack.word(sum += counts[i]);
   pack.word(...known);
+  for (const name of radars) pack.text(name, RADAR);
   pack.save("airports.pack");
 }
 

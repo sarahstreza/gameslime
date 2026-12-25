@@ -20,7 +20,7 @@ which writes what the game reads into `../art`. If something in the files cannot
 | Where the land is real | `regions.json`: add a line with a `name` and the codes of airports that the region is `around`, and get its pictures with `node scripts/fetch-world.mjs <name>` |
 | Which airports the menu goes through | The same: those are the ones that `regions.json` names |
 
-`fetch-world.mjs` overwrites the pictures of the regions it is called with, or `airports.json` with `airports`, or everything without a name. So what should last belongs in `edits.json`. The picture of the whole world needs 7 GB of memory: `node --max-old-space-size=8000 scripts/fetch-world.mjs world`.
+`fetch-world.mjs` overwrites the pictures of the regions it is called with, or `airports.json` with `airports`, or `radio.json` and `beacons.json` with `radio`, or everything without a name. So what should last belongs in `edits.json`. The picture of the whole world needs 7 GB of memory: `node --max-old-space-size=8000 scripts/fetch-world.mjs world`.
 
 A pixel is a corner between cells, which are 611 m from north to south, and 19.5 km in the pictures of `world`. North is up. Heights are in feet: red × 256 + green. What is lower than the sea is drawn at its level. In `world-heights.png` blue is how rugged the land is, from 0 to 7 × 32. An edit in `edits.json` that is much smaller than a cell of the world is only for the regions.
 
@@ -42,6 +42,8 @@ The game makes the ground level around each runway, and puts `airfield` there by
 - `airports.json` has the runways, with the latitude and longitude of both ends.
 - `edits.json` has the `things` that stand somewhere, such as a skyline. `THINGS` in [`scripts/make-world.mjs`](../../../../scripts/make-world.mjs) lists what there is. `heading` is in degrees, and `scale` makes it larger to the right, up and ahead.
 - `airports` in the same file says on which side of its longest runway the buildings of an airport stand, seen from its first end. Without that, the script finds a side with room.
+- `radio.json` says who answers on the radio and on which frequency, in MHz. `country` decides how they talk. To change that, put a `radio` with the same names into `edits.json`, next to `side`. `call` there is what one calls the airport. Where the file has nothing, but there must be somebody, the script picks a frequency that is usual for that, and it picks all those of the landing beams, because the source has none.
+- `beacons.json` has the radio beacons to fly by.
 
 ## Where it is from
 
@@ -58,6 +60,6 @@ The game makes the ground level around each runway, and puts `airfield` there by
   - United Kingdom terrain data © Environment Agency copyright and/or database right 2015. All rights reserved
   - United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey
 - **Kinds of land**: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. The license is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It was changed: each cell has the kind that covers most of it, and height and latitude decide which forest or grass it is.
-- **Airports**: [OurAirports](https://ourairports.com/data/), public domain.
+- **Airports, frequencies and beacons**: [OurAirports](https://ourairports.com/data/), public domain.
 
 The game shows the credit for the land in its menu. **It is not for real navigation.**
