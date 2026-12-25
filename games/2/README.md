@@ -7,7 +7,7 @@ cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-[`miri.asm`](https://sarahstreza.github.io/gameslime/#miri), [`wing.asm`](https://sarahstreza.github.io/gameslime/#wing), [`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+[`miri.asm`](https://sarahstreza.github.io/gameslime/#miri), [`airlines.asm`](https://sarahstreza.github.io/gameslime/#airlines), [`wing.asm`](https://sarahstreza.github.io/gameslime/#wing), [`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
 
 ## `miri.asm`
 
@@ -25,6 +25,10 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 The upper bar is her slime and the lower one her speed. Right of its mark she is in flow: the bar turns pink and copies of her trail behind. Tricks that end before she lands give points and speed, and rails and tricks in a row count as a chain.
 
 [`miri/DESIGN.md`](miri/DESIGN.md) says what the game will be. Its parts are in [`miri`](miri), and [`scripts/draw-miri.mjs`](../../scripts/draw-miri.mjs) draws its art.
+
+## `airlines.asm`
+
+*Slime Airlines*, a flight simulator with 30 pictures a second. A Sessile 172 takes off from any of 37 real airports in western Washington, and lands again. The land has the heights, water, forests and cities of the real one. [`airlines/DESIGN.md`](airlines/DESIGN.md) explains the rules and the files that hold the world, and [`airlines/world/README.md`](airlines/world/README.md) how to change that world.
 
 ## `wing.asm`
 

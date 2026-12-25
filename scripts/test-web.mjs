@@ -81,19 +81,38 @@ for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"], 
   for (const name of names.filter((name) => name.endsWith(".png"))) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
-for (const [name, art] of [["chrome", ""], ["wing", "art"]]) test(`the models and textures of ${name} are what their script makes`, (t) => {
+/** The packs of land, which make-world.mjs writes next to the art of Slime Airlines. */
+const isPack = (name) => /\.(land|pack)$/.test(name);
+
+for (const [name, art] of [["chrome", ""], ["wing", "art"], ["airlines", "art"]]) test(`the models and textures of ${name} are what their script makes`, (t) => {
   const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
   t.after(() => rmSync(drawn, { recursive: true }));
   execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
   const home = fileURLToPath(new URL(`../games/2/${name}`, import.meta.url));
   const [kept, made] = [home, drawn].map((folder) => join(folder, art));
   if (art) assert.equal(readFileSync(join(home, "art.asm")).toString(), readFileSync(join(drawn, "art.asm")).toString());
-  assert.deepEqual(readdirSync(kept).sort(), readdirSync(made).sort());
+  assert.deepEqual(readdirSync(kept).filter((name) => !isPack(name)).sort(), readdirSync(made).sort());
   for (const name of readdirSync(made)) {
     const [a, b] = [kept, made].map((folder) => readFileSync(join(folder, name)));
     if (name.endsWith(".obj")) assert.equal(a.toString(), b.toString(), name);
     else assert.deepEqual(pixels(a), pixels(b), name);
   }
+});
+
+test("the world of airlines is what its script makes of the files that people edit", (t) => {
+  const made = mkdtempSync(join(tmpdir(), "world-"));
+  t.after(() => rmSync(made, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL("make-world.mjs", import.meta.url)), made]);
+  const kept = fileURLToPath(new URL("../games/2/airlines/art", import.meta.url));
+  assert.deepEqual(readdirSync(kept).filter(isPack).sort(), readdirSync(made).sort());
+  for (const name of readdirSync(made)) assert.ok(readFileSync(join(kept, name)).equals(readFileSync(join(made, name))), `${name} is old: run scripts/make-world.mjs`);
+});
+
+test("the game and the scripts agree about the kinds of land", async () => {
+  const { NAMES } = await import(new URL("airlines-land.mjs", import.meta.url));
+  const source = readFileSync(new URL("../games/2/airlines/kinds.asm", import.meta.url), "utf8");
+  const kinds = [...source.matchAll(/^([A-Z]+) += (\d+)$/gm)].filter(([, name]) => NAMES.includes(name.toLowerCase()));
+  assert.deepEqual(kinds.map(([, name, number]) => [name.toLowerCase(), +number]), NAMES.map((name, i) => [name, i]));
 });
 
 test("the drums and blasts are what their script makes", (t) => {

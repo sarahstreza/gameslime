@@ -1,0 +1,415 @@
+//! Checks `games/2/airlines.asm`: that every picture is ready in time, that the Sessile flies as such a
+//! plane does, and that one can take off, land and crash. A small pilot in this file reads the game's
+//! memory to decide what to do with the sticks.
+
+use slime_asm::{Map, assemble};
+use slime_core2::input::Pad;
+use slime_core2::{Cart, Machine};
+
+const DOWN: u16 = 2;
+const LEFT: u16 = 4;
+const RIGHT: u16 = 8;
+const A: u16 = 16;
+const B: u16 = 32;
+const START: u16 = 1024;
+const SELECT: u16 = 2048;
+const L2: u16 = 4096;
+const R2: u16 = 8192;
+
+const FOOT: f32 = 0.3048;
+/// Degrees in one step of a longitude or a latitude.
+const STEP: f64 = 360.0 / 4_294_967_296.0;
+
+struct Pilot {
+    machine: Machine,
+    map: Map,
+    /// Every change of the pad, and the frame it took effect.
+    changes: Vec<(u64, Pad)>,
+    frames: u64,
+}
+
+impl Pilot {
+    /// Turn the console on.
+    fn new() -> Pilot {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/2/airlines.asm");
+        let output = assemble(path, &|path: &str| std::fs::read(path).map_err(|error| error.to_string()))
+            .unwrap_or_else(|errors| {
+                panic!("{}", errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))
+            });
+        let machine = Machine::new(Cart::load(output.rom).unwrap());
+        Pilot { machine, map: output.map, changes: vec![(0, Pad::default())], frames: 0 }
+    }
+
+    /// Begin a flight: 0 is ready to take off, and 1 in the air, about to land.
+    fn flying(start: u16, helped: u16) -> Pilot {
+        let mut pilot = Pilot::new();
+        pilot.hold(0, [0, 0], 20);
+        pilot.press(START);
+        assert_eq!(pilot.stage(), "menu");
+        // From where it starts down to the third and the fourth line.
+        pilot.press(DOWN);
+        pilot.press(DOWN);
+        if start == 1 {
+            pilot.press(RIGHT);
+        }
+        pilot.press(DOWN);
+        if helped == 0 {
+            pilot.press(LEFT);
+        }
+        assert_eq!([pilot.get("start_chosen"), pilot.get("helped")], [start, helped]);
+        pilot.press(A);
+        assert_eq!(pilot.stage(), "play");
+        pilot
+    }
+
+    fn press(&mut self, button: u16) {
+        self.hold(button, [0, 0], 4);
+        self.hold(0, [0, 0], 8);
+    }
+
+    /// Do one thing for some frames.
+    fn hold(&mut self, held: u16, left: [i16; 2], frames: u64) {
+        let pad = Pad { held, left, right: [0, 0] };
+        if self.changes.last().unwrap().1 != pad {
+            self.changes.push((self.frames, pad));
+        }
+        self.machine.set_pad(0, Some(pad));
+        for _ in 0..frames {
+            self.machine.run_frames(1).unwrap_or_else(|report| panic!("frame {}: {report}", self.frames));
+            self.machine.take_samples();
+            self.frames += 1;
+        }
+    }
+
+    /// What was done, in the form that `slime run --input` reads.
+    fn script(&self) -> String {
+        let mut script = String::new();
+        for pair in self.changes.windows(2) {
+            let ((_, before), (frame, now)) = (pair[0], pair[1]);
+            script += &format!("{frame} port1");
+            let names = ["up", "down", "left", "right", "a", "b", "x", "y", "l", "r", "start", "select", "l2", "r2"];
+            for (bit, name) in names.into_iter().enumerate() {
+                let button = 1 << bit;
+                if (before.held ^ now.held) & button != 0 {
+                    script += if now.held & button != 0 { " +" } else { " -" };
+                    script += name;
+                }
+            }
+            if before.left != now.left {
+                script += &format!(" left={},{}", now.left[0], now.left[1]);
+            }
+            script += "\n";
+        }
+        script
+    }
+
+    fn word(&self, address: u32) -> u16 {
+        u16::from_le_bytes([0, 1].map(|i| self.machine.peek(address + i).unwrap()))
+    }
+
+    fn long(&self, address: u32) -> u32 {
+        u32::from(self.word(address)) | u32::from(self.word(address + 2)) << 16
+    }
+
+    fn at(&self, name: &str) -> u32 {
+        self.map.variable(name).unwrap_or_else(|| panic!("there is no variable {name}"))
+    }
+
+    fn get(&self, name: &str) -> u16 {
+        self.word(self.at(name))
+    }
+
+    fn number(&self, name: &str) -> f32 {
+        f32::from_bits(self.long(self.at(name)))
+    }
+
+    fn set(&mut self, name: &str, value: u16) {
+        (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    fn stage(&self) -> &str {
+        let address = self.long(self.at("stage"));
+        self.map.labels.iter().find(|(_, at, _)| *at == address).map_or("", |(_, _, name)| name)
+    }
+
+    /// One of the texts in ROM.
+    fn text(&self, address: u32) -> String {
+        (address..).map(|at| self.machine.peek(at).unwrap()).take_while(|byte| *byte != 0).map(char::from).collect()
+    }
+
+    /// Meters from the wheels to the ground.
+    fn height(&self) -> f32 {
+        self.number("above_ground") - 1.3
+    }
+
+    /// Where the plane is from the middle of the chosen runway: meters ahead of it and to its right, for who
+    /// lands there.
+    fn on_course(&self) -> [f32; 2] {
+        let strip = self.strip();
+        let away = |name, at| self.long(self.at(name)).wrapping_sub(self.long(strip + at)).cast_signed() as f64 * STEP;
+        let latitude = f64::from(self.long(strip + 4).cast_signed()) * STEP;
+        let north = away("lat", 4) * 111_194.0;
+        let east = away("lon", 0) * 111_194.0 * latitude.to_radians().cos();
+        let (sin, cos) = self.course().sin_cos();
+        [(east * sin + north * cos) as f32, (east * cos - north * sin) as f32]
+    }
+
+    /// Push the stick so that the nose goes to an angle and the wings to a bank, both in radians, and set the
+    /// power for a speed.
+    fn steer(&mut self, up: f32, bank: f32, power: f32, frames: u64) {
+        let push = |by: f32| (by * 256.0).clamp(-256.0, 256.0) as i16;
+        let y = push((up - self.number("pitch_now")) * 5.0 - self.number("spin_pitch") * 1.5);
+        let x = push((bank - self.number("roll_now")) * 1.6 - self.number("spin_roll") * 0.5);
+        let throttle = self.number("throttle");
+        let levers = if throttle < power - 0.02 {
+            R2
+        } else if throttle > power + 0.02 {
+            L2
+        } else {
+            0
+        };
+        // A stick this close to its middle does nothing.
+        let quiet = |by: i16| if by.abs() < 24 { 0 } else { by };
+        self.hold(levers, [quiet(x), quiet(y)], frames);
+    }
+
+    /// Take off, and climb to a height in meters.
+    fn climb_to(&mut self, height: f32) {
+        while self.number("knots") < 55.0 {
+            self.steer(0.0, 0.0, 1.0, 4);
+            assert!(self.frames < 4_000, "it does not get fast enough: {} knots", self.number("knots"));
+        }
+        while self.height() < height {
+            let up = (0.11 + (self.number("knots") - 74.0) * 0.012).clamp(0.02, 0.2);
+            self.steer(up, 0.0, 1.0, 4);
+            assert!(self.frames < 9_000, "it does not climb: {} m", self.height());
+        }
+    }
+
+    /// Follow the glide path down to the runway, land and brake until the plane stands.
+    fn land(&mut self) {
+        // The lamps are for touching down 300 m behind the start of the runway.
+        let half = f32::from_bits(self.long(self.strip() + 8)) - 300.0;
+        while self.get("wheels_down") == 0 {
+            let [ahead, right] = self.on_course();
+            let to_go = -ahead - half;
+            let path = (to_go * 0.0524).max(0.0);
+            let height = self.height();
+            let speed = self.number("speed_y");
+            let (sink, power) = if height > 7.0 {
+                let knots = self.number("knots");
+                (-1.75 + ((path - height) * 0.12).clamp(-1.5, 1.5), 0.32 + (66.0 - knots) * 0.04)
+            } else {
+                (-0.35 - height * 0.22, 0.0)
+            };
+            let up = (0.03 + (sink - speed) * 0.05).clamp(-0.08, 0.16);
+            let drift = self.drift();
+            let bank = (-right * 0.004 - drift * 0.05).clamp(-0.3, 0.3);
+            self.steer(up, bank, power.clamp(0.0, 1.0), 4);
+            assert!(self.frames < 12_000, "it never comes down: {height} m, {to_go} m to go");
+            assert_eq!(self.broken(), "");
+        }
+        while self.number("air_speed") > 1.0 {
+            self.hold(A, [0, 0], 4);
+            assert!(self.frames < 14_000, "it does not stop");
+        }
+        self.hold(0, [0, 0], 8);
+    }
+
+    /// Meters a second to the right of the runway's direction.
+    fn drift(&self) -> f32 {
+        let (sin, cos) = (self.course() as f32).sin_cos();
+        self.number("speed_x") * cos - self.number("speed_z") * sin
+    }
+
+    /// The record of the chosen runway.
+    fn strip(&self) -> u32 {
+        self.port() - self.port_offset() + self.long(self.port() + 16) + u32::from(self.get("strip_chosen") / 2) * 32
+    }
+
+    /// The record of the chosen airport.
+    fn port(&self) -> u32 {
+        self.long(self.at("ports")) + self.port_offset()
+    }
+
+    fn port_offset(&self) -> u32 {
+        16 + u32::from(self.get("port_chosen")) * 64
+    }
+
+    /// Where one lands on the chosen end of the runway, in radians from true north.
+    fn course(&self) -> f64 {
+        let turned = f64::from(self.word(self.strip() + 16)) / 65_536.0 + f64::from(self.get("strip_chosen") % 2) / 2.0;
+        turned * std::f64::consts::TAU
+    }
+
+    fn broken(&self) -> String {
+        match self.long(self.at("broken")) {
+            0 => String::new(),
+            text => self.text(text),
+        }
+    }
+}
+
+/// What a list may take of the 640 lines that a picture has.
+const LINES: u16 = 625;
+
+#[test]
+fn it_takes_off_and_every_picture_is_in_time() {
+    let mut pilot = Pilot::flying(0, 1);
+    pilot.hold(0, [0, 0], 60);
+    pilot.set("late", 0);
+    pilot.climb_to(300.0);
+    let climb = pilot.number("climb_shown") / FOOT * 60.0;
+    assert!((550.0..950.0).contains(&climb), "it climbs {climb} feet a minute, and the real one 720");
+    // Around in a circle, to see everything. It stays as high as it was.
+    let height = pilot.number("plane_y");
+    for _ in 0..500 {
+        let up = 0.02 + (height - pilot.number("plane_y")) * 0.004 - pilot.number("speed_y") * 0.01;
+        pilot.steer(up, 0.5, 0.75, 4);
+        assert!((pilot.number("plane_y") - height).abs() < 60.0, "it does not keep its height in a turn");
+    }
+    assert!(pilot.get("longest_list") < LINES, "a picture takes {} lines", pilot.get("longest_list"));
+    assert_eq!(pilot.get("late"), 0);
+}
+
+#[test]
+fn it_lands_and_the_logbook_keeps_it() {
+    let mut pilot = Pilot::flying(1, 1);
+    pilot.hold(0, [0, 0], 60);
+    pilot.set("late", 0);
+    pilot.land();
+    if let Ok(path) = std::env::var("AIRLINES_INPUT") {
+        std::fs::write(path, pilot.script()).unwrap();
+    }
+    assert_eq!(pilot.stage(), "play");
+    assert_ne!(pilot.long(pilot.at("strip_found")), 0, "it is not on the runway");
+    let [sink, past, aside] = ["worst_touch", "strip_past", "strip_aside"].map(|name| pilot.number(name));
+    assert!((1.0..480.0).contains(&sink), "it came down with {sink} feet a minute");
+    assert!((50.0..700.0).contains(&past), "it touched {past} m behind the start of the runway");
+    assert!(aside < 5.0, "it touched {aside} m from the middle");
+    assert_eq!(pilot.get("late"), 0);
+    // It is in save RAM.
+    let landings = u16::from_le_bytes([8, 9].map(|at| pilot.machine.save()[at]));
+    assert_eq!([landings, pilot.get("landings")], [1, 1]);
+}
+
+#[test]
+fn a_flight_can_start_at_every_runway() {
+    let mut pilot = Pilot::flying(0, 1);
+    let ports = pilot.word(pilot.long(pilot.at("ports")) + 6);
+    assert!(ports > 30);
+    for port in 0..ports {
+        pilot.set("port_chosen", port);
+        let strips = pilot.word(pilot.port() + 14);
+        // Both ends of the first runway, and one of each other.
+        for strip in (0..strips * 2).filter(|strip| *strip < 2 || strip % 2 == 0) {
+            for start in 0..2 {
+                pilot.set("strip_chosen", strip);
+                pilot.set("start_chosen", start);
+                // From the pause to the start.
+                pilot.hold(START, [0, 0], 2);
+                pilot.hold(0, [0, 0], 4);
+                pilot.hold(A, [0, 0], 2);
+                pilot.hold(0, [0, 0], 22);
+                let name = format!("{} strip {strip} start {start}", pilot.text(pilot.port() + 28));
+                assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""], "{name}");
+                assert!(pilot.on_course()[1].abs() < 1.0, "{name} is not in line with it");
+                if start == 0 {
+                    assert!(pilot.get("wheels_down") >= 3, "{name}: {} m", pilot.height());
+                    assert_eq!(pilot.get("ground_kind"), 15, "{name} is not on an airfield");
+                } else {
+                    assert!(pilot.height() > 40.0, "{name} is only {} m high", pilot.height());
+                }
+            }
+        }
+    }
+    assert!(pilot.get("longest_list") < LINES, "a picture takes {} lines", pilot.get("longest_list"));
+}
+
+#[test]
+fn it_stalls_and_can_be_saved() {
+    let mut pilot = Pilot::flying(1, 0);
+    // No power, and the stick back a little more all the time.
+    let mut pull = 0;
+    while pilot.number("stalling") == 0.0 {
+        pull = (pull + 1).min(256);
+        pilot.hold(L2, [0, pull], 4);
+        assert!(pilot.height() > 30.0, "it does not stall with {} knots", pilot.number("knots"));
+    }
+    let knots = pilot.number("knots");
+    assert!((36.0..52.0).contains(&knots), "it stalls with {knots} knots, and the real one with 40 to 48");
+    // The nose down and power: it flies again.
+    for _ in 0..60 {
+        pilot.steer(-0.15, 0.0, 1.0, 4);
+    }
+    for _ in 0..80 {
+        pilot.steer(0.08, 0.0, 1.0, 4);
+    }
+    assert_eq!([pilot.number("stalling"), 0.0], [0.0; 2]);
+    assert_eq!(pilot.broken(), "");
+    assert!(pilot.number("speed_y") > 0.0, "it does not climb again");
+}
+
+#[test]
+fn the_help_never_lets_it_stall_and_holds_the_nose() {
+    let mut pilot = Pilot::flying(1, 1);
+    for _ in 0..300 {
+        pilot.hold(L2, [0, 256], 2);
+        // At its slowest it touches the edge of a stall, too little to feel.
+        assert!(pilot.number("stalling") < 0.01, "it stalls at {} knots", pilot.number("knots"));
+        assert_eq!(pilot.broken(), "");
+    }
+    // With power and the stick let go, the nose and the wings stay where they are put.
+    let mut pilot = Pilot::flying(1, 1);
+    for _ in 0..60 {
+        pilot.steer(0.1, 0.35, 1.0, 4);
+    }
+    pilot.hold(0, [0, 0], 60);
+    let before = ["pitch_now", "roll_now"].map(|name| pilot.number(name));
+    pilot.hold(0, [0, 0], 600);
+    let after = ["pitch_now", "roll_now"].map(|name| pilot.number(name));
+    for (before, after) in before.into_iter().zip(after) {
+        assert!((before - after).abs() < 0.05, "it went from {before} to {after}");
+    }
+}
+
+#[test]
+fn a_crash_says_why_and_the_flight_can_start_again() {
+    let mut pilot = Pilot::flying(1, 1);
+    while pilot.stage() == "play" {
+        pilot.hold(R2, [0, -256], 4);
+        assert!(pilot.frames < 4_000, "it never hits the ground");
+    }
+    assert_eq!(pilot.stage(), "crash");
+    assert!(["THE WHEELS CAME DOWN TOO HARD", "THE NOSE HIT THE GROUND"].contains(&pilot.broken().as_str()));
+    pilot.hold(0, [0, 0], 60);
+    pilot.press(A);
+    assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""]);
+    assert!(pilot.height() > 200.0);
+}
+
+#[test]
+fn the_views_the_pause_and_the_cross_work() {
+    let mut pilot = Pilot::flying(1, 1);
+    assert_eq!([pilot.get("view"), pilot.get("panel_shown")], [0, 1]);
+    pilot.press(SELECT);
+    assert_eq!([pilot.get("view"), pilot.get("panel_shown")], [1, 0]);
+    // The keyboard has no sticks, so its cross leans the plane.
+    pilot.hold(RIGHT, [0, 0], 40);
+    assert!(pilot.number("roll_now") > 0.1, "{}", pilot.number("roll_now"));
+    assert!(pilot.number("flap_lever") < 0.4);
+    // With B it moves the levers, and once there is a stick it always does.
+    pilot.hold(B, [0, 0], 4);
+    pilot.hold(B | RIGHT, [0, 0], 4);
+    assert!(pilot.number("flap_lever") > 0.6);
+    pilot.hold(0, [200, 0], 10);
+    pilot.hold(0, [0, 0], 10);
+    pilot.press(RIGHT);
+    assert!(pilot.number("flap_lever") > 0.9);
+    pilot.press(START);
+    let place = pilot.long(pilot.at("lat"));
+    pilot.hold(0, [0, 0], 30);
+    assert_eq!(pilot.long(pilot.at("lat")), place, "it flies in a pause");
+    pilot.press(B);
+    assert_eq!(pilot.stage(), "title");
+}

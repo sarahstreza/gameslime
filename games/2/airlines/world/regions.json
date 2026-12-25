@@ -1,0 +1,4 @@
+[
+  { "name": "seattle", "about": "Western Washington in cells of 611 m", "level": 0, "column": -352, "row": 132, "across": 8, "down": 6 },
+  { "name": "northwest", "about": "The land around it in cells of 4.9 km", "level": 3, "column": -46, "row": 15, "across": 4, "down": 3 }
+]
