@@ -14,6 +14,7 @@ TITLE_LON = -1460050273               ; 122.38 west
 TITLE_LAT = 567770815                 ; 47.59 north
 
 title_begins:
+        call leave_lesson
         call hush_plane
         call clear_text
         call still_plane
@@ -65,20 +66,22 @@ title:  call fly_itself
         test r0, #PAD_START | PAD_A
         jeq  @done
         effect sound_choose
-        call clear_text
-        mov  r0, #MENU_ROW * 8 - 10
-        stw  [strip_from], r0
-        movp p0, #menu
-        stp  [stage], p0
-        jmp  show_menu
+        jmp  open_menu
 @done:  ret
 start_text: .byte "PRESS START", 0
 no_text:    .byte "           ", 0
 
 ; ---- The menu ----
 
-menu:   call fly_itself
-        ; The cross and the stick both choose.
+open_menu:
+        call clear_text
+        mov  r0, #MENU_ROW * 8 - 10
+        stw  [strip_from], r0
+        movp p0, #menu
+        stp  [stage], p0
+        jmp  show_menu
+; What went down in this picture? The cross and the stick both choose. Out: r4 = the buttons. Changes p1 and r5.
+read_choice:
         ldw  r4, [pressed]
         ldw  r5, [PORT1_LEFT_X]
         mov  r2, #0
@@ -100,7 +103,17 @@ menu:   call fly_itself
         not  r3
         and  r2, r3
         or   r4, r2
-        test r4, #PAD_START | PAD_A
+        ret
+
+menu:   call fly_itself
+        call read_choice
+        test r4, #PAD_Y | PAD_L
+        jeq  @flies
+        effect sound_click
+        test r4, #PAD_L
+        jne  open_logbook
+        jmp  first_lesson
+@flies: test r4, #PAD_START | PAD_A
         jne  @fly
         test r4, #PAD_X
         jeq  @items
@@ -371,27 +384,16 @@ show_menu:
         call @long
         call show_choices
         print_at fly_text, 3, MENU_ROW + 16, GOLD_TEXT
-        ; The logbook, once there is something in it.
+        ; Who has not landed yet may like to know how.
         ldw  r0, [landings]
-        test r0, r0
-        jeq  @done
-        print_at logbook_text, 1, MENU_ROW + 18, WHITE_TEXT
-        ldw  r0, [landings]
-        mov  r1, #10
-        call @kept
-        ldw  r0, [book_landings]
-        mov  r1, #24
-        call @kept
-        ldw  r0, [best_touch]
-        mov  r1, #35
-; In: r0 = a number, r1 = the column for it.
-@kept:  ext  p1, r1
-        shlp p1, #2
-        addp p1, #TEXT + (MENU_ROW + 18) * 64 * 4
-        ext  p0, r0
-        mov  r8, #4
-        jmp  print_value
-@done:  ret
+        ldw  r1, [lessons_done]
+        or   r0, r1
+        mov  r4, #WHITE_TEXT
+        jne  @known
+        mov  r4, #GOLD_TEXT
+@known: movp p0, #pages_text
+        movp p1, #TEXT + ((MENU_ROW + 18) * 64 + 3) * 4
+        jmp  print
 
 ; How long is that runway? In: p7 = it. Changes everything.
 @long:  ldp  p0, [p7 + STRIP_LONG]
@@ -480,13 +482,13 @@ low_text:     .byte "LOW CLOUDS", 0
 changing_text: .byte "CHANGING", 0
 fly_text:     .byte "A: FLY   X: MAP", 0
 credit_text:  .byte "LAND: ESA WORLDCOVER, CC BY 4.0", 0 ; its license asks for this
-logbook_text: .byte "LANDINGS       CLEARED       BEST", 0 ; the last one in feet a minute
+pages_text:   .byte "Y: SHORT LESSONS   L: LOGBOOK", 0
 
 ; ---- What is kept ----
 
 ; Save RAM starts with this, or it holds nothing of ours yet.
 KEEP_MARK = $5A1A
-KEPT_SIZE = 26
+KEPT_SIZE = 56
 
         .var kept, KEPT_SIZE
 KEPT_STICK    = 2
@@ -500,6 +502,12 @@ KEPT_TIME     = 18
 KEPT_WEATHER  = 20
 KEPT_BOOK     = 22
 KEPT_PLANE    = 24
+KEPT_LESSONS  = 26
+KEPT_BONUSES  = 28
+KEPT_FIRSTS   = 30
+KEPT_AIR      = 32
+KEPT_PLANES   = 36                    ; 8 words
+KEPT_PORTS    = 52                    ; how many codes follow at SEEN_AT
 
 load_save:
         movp p4, #home_code
@@ -523,7 +531,20 @@ load_save:
         ; Older ones have zeros here, which are the first of each.
         ldw  r0, [kept + KEPT_BOOK]
         stw  [book_landings], r0
-        ldw  r0, [kept + KEPT_TIME]
+        ldw  r0, [kept + KEPT_LESSONS]
+        stw  [lessons_done], r0
+        ldw  r0, [kept + KEPT_BONUSES]
+        stw  [bonuses_done], r0
+        ldw  r0, [kept + KEPT_FIRSTS]
+        stw  [firsts], r0
+        ldp  p0, [kept + KEPT_AIR]
+        stp  [air_time], p0
+        copy_bytes kept + KEPT_PLANES, plane_landings, 16
+        ldw  r0, [kept + KEPT_PORTS]
+        cmp  r0, #MOST_SEEN + 1
+        jgeu @when
+        stw  [ports_seen], r0
+@when:  ldw  r0, [kept + KEPT_TIME]
         cmp  r0, #HOURS
         jgeu @sky
         stw  [time_chosen], r0
@@ -540,21 +561,10 @@ load_save:
 @port:  call take_plane
         ; The airport with that code.
         ldp  p5, [p4]
-        mov  r8, #0
-@next:  mov  r0, r8
-        call airport_at
-        ldp  p1, [p0 + AIRPORT_CODE]
-        cmpp p1, p5
-        jeq  @found
-        add  r8, #1
-        ldp  p0, [ports]
-        ldw  r0, [p0 + PORT_COUNT]
-        cmp  r8, r0
-        jne  @next
-        mov  r8, #0
+        call find_code
         stw  [port_chosen], r8
-        ret
-@found: stw  [port_chosen], r8
+        cmpp p0, #0
+        jeq  @done
         ldw  r4, [kept]
         cmp  r4, #KEEP_MARK
         jne  @done
@@ -568,6 +578,23 @@ load_save:
 @done:  ret
 home_code: .byte "KBFI"
 
+; In: p5 = the code of an airport. Out: r8 = its number, and p0 = its record, or 0 if there is none. Changes p1.
+find_code:
+        mov  r8, #0
+@next:  mov  r0, r8
+        call airport_at
+        ldp  p1, [p0 + AIRPORT_CODE]
+        cmpp p1, p5
+        jeq  @found
+        add  r8, #1
+        ldp  p0, [ports]
+        ldw  r0, [p0 + PORT_COUNT]
+        cmp  r8, r0
+        jne  @next
+        mov  r8, #0
+        movp p0, #0
+@found: ret
+
 ; The changing weather was number 5 before there were low clouds, and in what is kept it still is.
 swap_weather:
         cmp  r0, #CHANGING
@@ -579,8 +606,16 @@ swap_weather:
 @low:   mov  r0, #LOW_CLOUDS
 @done:  ret
 
+; Changes p0 to p3 and p5 to p7.
 save_all:
-        mov  r0, #KEEP_MARK
+        ldw  r0, [lesson]
+        test r0, r0
+        jeq  @own
+        ; What a lesson has set is not what somebody chose.
+        call swap_choices
+        call @own
+        jmp  swap_choices
+@own:   mov  r0, #KEEP_MARK
         stw  [kept], r0
         ldw  r0, [up_climbs]
         stw  [kept + KEPT_STICK], r0
@@ -607,5 +642,16 @@ save_all:
         stw  [kept + KEPT_STRIP], r0
         ldw  r0, [plane_chosen]
         stw  [kept + KEPT_PLANE], r0
+        ldw  r0, [lessons_done]
+        stw  [kept + KEPT_LESSONS], r0
+        ldw  r0, [bonuses_done]
+        stw  [kept + KEPT_BONUSES], r0
+        ldw  r0, [firsts]
+        stw  [kept + KEPT_FIRSTS], r0
+        ldp  p0, [air_time]
+        stp  [kept + KEPT_AIR], p0
+        copy_bytes plane_landings, kept + KEPT_PLANES, 16
+        ldw  r0, [ports_seen]
+        stw  [kept + KEPT_PORTS], r0
         copy_bytes kept, SAVE, KEPT_SIZE
         ret

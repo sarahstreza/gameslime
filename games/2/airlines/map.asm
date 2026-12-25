@@ -117,6 +117,7 @@ open_map:
         jmp  forget_map
 map_text:      .byte "A: FROM HERE   L R: ZOOM   B: BACK", 0
 map_goal_text: .byte "A: LEAD ME THERE   L R: ZOOM   B: BACK", 0
+seen_text:     .byte "BEEN THERE", 0
 no_port_text:  .byte "MOVE THE CROSS TO AN AIRPORT", 0
 map_signs:
         sign CROSS_AT, SCREEN_WIDTH / 2 - 4, MAP_SHOWN / 2 - 4, 9, 9, STILL
@@ -445,8 +446,12 @@ show_map_port:
         movp p0, p7
         addp p0, #AIRPORT_NAME
         movp p1, #TEXT + (26 * 64 + 6) * 4
-        mov  r4, #33
-        jmp  print_name
+        mov  r4, #23
+        call print_name
+        call is_seen
+        jeq  @done
+        print_at seen_text, 29, 26, GREEN_TEXT
+        ret
 @none:  print_at no_port_text, 1, 26, WHITE_TEXT
 @done:  ret
 

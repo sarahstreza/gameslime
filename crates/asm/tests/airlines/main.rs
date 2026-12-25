@@ -5,6 +5,7 @@
 mod approach;
 mod fleet;
 mod guide;
+mod lessons;
 mod pilot;
 mod radio;
 
