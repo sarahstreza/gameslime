@@ -13,6 +13,10 @@ cd "$(dirname "$0")/.."
 SLIME_COMMIT=$(git rev-parse --short=7 HEAD)
 export SLIME_COMMIT
 
+# The toolchain of rust-toolchain.toml. `rustup target add` would install it too, but that is deprecated,
+# and sometimes stops halfway on GitHub's machines.
+rustup toolchain install >&2
+
 # Build for a Rust target with a Cargo command, and say where the library is.
 # For the tests the crate is of two types. With only this one, the linker can optimize all of it.
 build() {

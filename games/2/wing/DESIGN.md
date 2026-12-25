@@ -16,6 +16,7 @@ The slime in the jam jar from [Slime Squadron](../squadron.asm) takes the fight 
 | **The Grinder** | A pepper mill who went over to the salt |
 | **The Drain** | The plug at the bottom of a lake, who likes the salt that is left |
 | **Captain Saltine** | A cracker in command of a frigate, and very proud of it |
+| **The Baron** | Baron von Brezel, a pretzel dipped in chocolate, and the best pilot that the salt has. He says so himself |
 
 ## Stages
 
@@ -24,8 +25,8 @@ The slime in the jam jar from [Slime Squadron](../squadron.asm) takes the fight 
 | 1 | Flying on a rail, shooting, wingmates, the radio, one mission with a boss | Built |
 | 2 | An open mission over land with a tunnel at its end, with the carrier for repairs and missiles | Built |
 | 3 | A rail in space, through a belt of rocks and over the deck of a frigate | Built |
-| 4 | An open mission in space | Next |
-| 5 | A battle in space that turns into a flight through a trench, once enough of the defenses are gone | |
+| 4 | An open mission in space: a convoy, and a duel with an ace | Built |
+| 5 | A battle in space that turns into a flight through a trench, once enough of the defenses are gone | Next |
 
 The campaign is a short line of missions. Branches may come later.
 
@@ -83,6 +84,9 @@ A mission is a record with its name, its briefing, its look and its limits, and 
 
 - **Dust shows the speed.** Without ground nothing else would. A few specks stay in a box around the camera, and one that leaves it comes back on the other side.
 - **Pink breaks, grey and brown do not.** Rocks that can be shot are the color of candy, in every mission in space.
+- **Heights count from 0 in the middle of an open map**, and the record says how far below that the ship can go.
+- **Tankers fly in a circle**, so that a convoy never leaves the map.
+- **The Baron answers what the player does.** Guns that stay locked on him make him roll away, so short bursts work better than holding on. A barrel roll works on him too.
 - **The frigate is one thing with others on it.** Everything on its deck follows its place, and it knows how far it is ahead of the ship. When it falls behind, it dives, passes below and rises again, with the vents that are left as damaged as they were.
 
 ## Drawing

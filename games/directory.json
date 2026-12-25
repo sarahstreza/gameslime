@@ -42,7 +42,7 @@
   },
   {
     "game": "2/wing",
-    "about": "The slime in the jam jar flies into the third dimension, with two wingmates, against the fleet of the salt. For Game Slime 2. Three of five missions are ready: a flight over salt flats, a lake with hills to fly over freely, and a belt of candy in space.",
+    "about": "The slime in the jam jar flies into the third dimension, with two wingmates, against the fleet of the salt. For Game Slime 2. Four of five missions are ready: a flight over salt flats, a lake with hills to fly over freely, a belt of candy in space, and a hunt for tankers that ends in a duel.",
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["A", "Fire"], ["B", "Missile"], ["L R", "Roll"],
       ["L + R", "Shake off a tail"], ["R2", "Afterburner"], ["L2", "Brake"], ["X", "Cockpit"], ["START", "Pause"],

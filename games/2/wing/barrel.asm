@@ -91,7 +91,10 @@ update_barrel:
         jeq  @other
         ldp  p6, [p6 + KIND_MOVE]
         cmpp p6, #move_hunter
+        jeq  @hunts
+        cmpp p6, #move_baron
         jne  @other
+@hunts:
         call on_tail
         jeq  @other
         call fly_past

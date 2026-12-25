@@ -12,7 +12,7 @@ SUN_AT    = SKY_AT + count(flats_sky) * 2
 LOGO_AT   = SUN_AT + count(sun_art) * 2
 FACES_AT  = LOGO_AT + count(logo_art) * 2
 FACE_SIZE = count(mama_face_0) * 2
-SHIELD_AT = FACES_AT + 12 * FACE_SIZE
+SHIELD_AT = FACES_AT + 14 * FACE_SIZE
 STRIP_SIZE = count(shield_strip) * 2
 HULL_AT   = SHIELD_AT + STRIP_SIZE
 LOW_AT    = HULL_AT + STRIP_SIZE
@@ -68,6 +68,8 @@ load_art:
         copy_asset drain_face_1, FACES_AT + 9 * FACE_SIZE
         copy_asset saltine_face_0, FACES_AT + 10 * FACE_SIZE
         copy_asset saltine_face_1, FACES_AT + 11 * FACE_SIZE
+        copy_asset baron_face_0, FACES_AT + 12 * FACE_SIZE
+        copy_asset baron_face_1, FACES_AT + 13 * FACE_SIZE
         copy_asset shield_strip, SHIELD_AT
         copy_asset hull_strip, HULL_AT
         copy_asset low_strip, LOW_AT

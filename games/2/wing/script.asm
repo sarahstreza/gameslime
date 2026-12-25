@@ -219,6 +219,10 @@ script_place:
         ldp  p2, [p5 + 14]
         stp  [p6 + PLACE_Z], p2
         call ground_height
+        cmpf p0, #0
+        jges @ground
+        movf p0, #0                   ; in space heights count from 0
+@ground:
         ldp  p1, [p5 + 10]
         addf p0, p1
         stp  [p6 + PLACE_Y], p0
@@ -304,6 +308,7 @@ WHO_DOLLOP  = 2
 WHO_GRINDER = 3
 WHO_DRAIN   = 4
 WHO_SALTINE = 5
+WHO_BARON   = 6
 
 RADIO_ROW   = 24
 RADIO_FIRST = TEXT + (RADIO_ROW * 64 + 8) * 4
@@ -338,13 +343,14 @@ radio:  stw  [radio_who], r2
         call print
         popp p4
         jmp  show_face
-@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text, saltine_text
+@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text, saltine_text, baron_text
 mama_text:    .byte "MAMA", 0
 pip_text:     .byte "PIP", 0
 dollop_text:  .byte "DOLLOP", 0
 grinder_text: .byte "GRINDER", 0
 drain_text:   .byte "DRAIN", 0
 saltine_text: .byte "SALTINE", 0
+baron_text:   .byte "BARON", 0
 
 ; Clear it. Changes p0.
 hush_radio:
