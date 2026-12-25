@@ -1,0 +1,245 @@
+// Fetches real land and airports for Slime Airlines, and writes them as files that people can edit:
+// for each region in `games/2/airlines/world/regions.json`, a picture of its heights and one of its kinds
+// of land, and `airports.json`. Then run make-world.mjs, which turns them into what the game reads.
+//
+// It needs the internet, and overwrites those files. Changes that should last belong in `edits.json`.
+//
+//     node scripts/fetch-world.mjs            everything
+//     node scripts/fetch-world.mjs airports   only the airports
+//
+// Behind a proxy, set NODE_USE_ENV_PROXY=1. The sources, which README.md in that folder credits:
+// heights from Terrain Tiles, land from ESA WorldCover 2021, airports from OurAirports.
+import { readFileSync, writeFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
+import { CELLS, KINDS, height, latitude, longitude, width } from "./airlines-land.mjs";
+import { decodePng, encodePng } from "./png.mjs";
+
+const HOME = new URL("../games/2/airlines/world/", import.meta.url);
+const HEIGHTS = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium";
+const COVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map";
+const AIRPORTS = "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main";
+const FEET = 1 / 0.3048;
+
+const regions = JSON.parse(readFileSync(new URL("regions.json", HOME)));
+
+/** The bytes at an address, or nothing if there is no such file. */
+async function get(url, from, to) {
+  for (let tries = 0; ; tries++) {
+    try {
+      const answer = await fetch(url, from === undefined ? {} : { headers: { Range: `bytes=${from}-${to}` } });
+      if (answer.status === 404 || answer.status === 403) return undefined;
+      if (!answer.ok) throw new Error(`${answer.status} for ${url}`);
+      return Buffer.from(await answer.arrayBuffer());
+    } catch (error) {
+      if (tries === 4) throw error;
+      await new Promise((done) => setTimeout(done, 500 * 2 ** tries));
+    }
+  }
+}
+
+/** Do something for each entry, 12 at a time. */
+async function each(list, work) {
+  const left = [...list];
+  await Promise.all(Array.from({ length: 12 }, async () => {
+    while (left.length) await work(left.shift());
+  }));
+}
+
+// ---- Heights ----
+
+/** A function that gives the height in meters of a place, from tiles of this zoom. */
+async function heights(region, zoom) {
+  const across = 256 * 2 ** zoom;
+  const column = (degrees) => ((degrees + 360) % 360 >= 180 ? ((degrees + 360) % 360) - 180 : ((degrees + 360) % 360) + 180) / 360 * across;
+  const line = (degrees) => (1 - Math.asinh(Math.tan((degrees * Math.PI) / 180)) / Math.PI) / 2 * across;
+  const tiles = new Map();
+  const margin = 2 ** region.level * 360 / CELLS;
+  for (let x = Math.floor(column(longitude(region, 0) - margin) / 256); x <= column(longitude(region, width(region)) + margin) / 256; x++) {
+    for (let y = Math.floor(line(latitude(region, 0) + margin) / 256); y <= line(latitude(region, height(region)) - margin) / 256; y++) tiles.set(`${x}/${y}`);
+  }
+  await each(tiles.keys(), async (at) => tiles.set(at, decodePng(await get(`${HEIGHTS}/${zoom}/${at}.png`)).pixels));
+  return (lon, lat) => {
+    const [x, y] = [Math.floor(column(lon)), Math.floor(line(lat))];
+    const [r, g, b] = tiles.get(`${x >> 8}/${y >> 8}`)[(y & 255) * 256 + (x & 255)];
+    return r * 256 + g + b / 256 - 32768;
+  };
+}
+
+// ---- Kinds of land ----
+
+/** One of the smaller copies in a GeoTIFF of land cover, about `size` pixels across. */
+async function readCover(url, size) {
+  const head = await get(url, 0, 65_535);
+  if (!head) return undefined;
+  const more = async (at, count) => (at + count <= head.length ? head.subarray(at, at + count) : get(url, at, at + count - 1));
+  for (let at = head.readUInt32LE(4); at;) {
+    const count = head.readUInt16LE(at);
+    const tags = {};
+    for (let i = 0; i < count; i++) {
+      const entry = at + 2 + i * 12;
+      const short = head.readUInt16LE(entry + 2) === 3;
+      tags[head.readUInt16LE(entry)] = { count: head.readUInt32LE(entry + 4), value: short ? head.readUInt16LE(entry + 8) : head.readUInt32LE(entry + 8) };
+    }
+    at = head.readUInt32LE(at + 2 + count * 12);
+    const across = tags[256].value;
+    if (across > size) continue;
+    const side = tags[322].value;
+    const list = async ({ count, value }) => {
+      if (count === 1) return [value];
+      const bytes = await more(value, count * 4);
+      return Array.from({ length: count }, (_, i) => bytes.readUInt32LE(i * 4));
+    };
+    const [starts, sizes] = [await list(tags[324]), await list(tags[325])];
+    const pixels = new Uint8Array(across * across);
+    const wide = Math.ceil(across / side);
+    for (const [i, start] of starts.entries()) {
+      if (!sizes[i]) continue;
+      const tile = inflateSync(await more(start, sizes[i]));
+      const [left, top] = [(i % wide) * side, Math.floor(i / wide) * side];
+      for (let y = 0; y < side && top + y < across; y++) {
+        pixels.set(tile.subarray(y * side, y * side + Math.min(side, across - left)), (top + y) * across + left);
+      }
+    }
+    return { across, pixels };
+  }
+}
+
+/** A function that gives the class of land cover at a place. */
+async function covers(region, size) {
+  const files = new Map();
+  const file = (lon, lat) => {
+    const [west, south] = [Math.floor(lon / 3) * 3, Math.floor(lat / 3) * 3];
+    const two = (value, digits) => String(Math.abs(value)).padStart(digits, "0");
+    return `${south < 0 ? "S" : "N"}${two(south, 2)}${west < 0 ? "W" : "E"}${two(west, 3)}`;
+  };
+  for (let y = 0; y <= height(region); y += 4) {
+    for (let x = 0; x <= width(region); x += 4) files.set(file(longitude(region, x), latitude(region, y)));
+  }
+  await each(files.keys(), async (name) => files.set(name, await readCover(`${COVER}/ESA_WorldCover_10m_2021_v200_${name}_Map.tif`, size)));
+  return (lon, lat) => {
+    const found = files.get(file(lon, lat));
+    if (!found) return 80; // there are no files for the open sea
+    const at = (degrees) => Math.min(found.across - 1, Math.floor((degrees / 3 - Math.floor(degrees / 3)) * found.across));
+    return found.pixels[(found.across - 1 - at(lat)) * found.across + at(lon)];
+  };
+}
+
+/** The kind of land for how much of a cell each class covers, from 0 to 1. */
+function kindOf(share, feet, lat) {
+  const of = (code) => share.get(code) ?? 0;
+  const warm = Math.abs(lat) < 23;
+  if (of(80) + of(0) >= 0.5) return "water";
+  if (of(50) >= 0.75) return "city";
+  if (of(50) >= 0.2) return "suburb";
+  const [code] = [...share].filter(([code]) => code !== 80 && code !== 0).sort((a, b) => b[1] - a[1])[0];
+  switch (code) {
+    case 10: return Math.abs(lat) < 12 ? "rainforest" : Math.abs(lat) > 42 || feet > 5000 ? "conifer" : "broadleaf";
+    case 20: return warm ? "savanna" : "grass";
+    case 30: return feet > 5500 && Math.abs(lat) > 40 ? "tundra" : warm ? "savanna" : "grass";
+    case 40: return "farmland";
+    case 50: return "suburb";
+    case 60: return feet > 4000 || Math.abs(lat) > 42 ? "rock" : "desert";
+    case 70: return "snow";
+    case 90: return "swamp";
+    case 95: return "rainforest";
+    default: return "tundra";
+  }
+}
+
+async function fetchRegion(region) {
+  const height_at = await heights(region, 10 - region.level);
+  const cover_at = await covers(region, region.level ? 562 : 2250);
+  const cell = (2 ** region.level * 360) / CELLS;
+  const [across, down] = [width(region), height(region)];
+  const [high, land] = [[], []];
+  for (let y = 0; y < down; y++) {
+    for (let x = 0; x < across; x++) {
+      const [lon, lat] = [longitude(region, x), latitude(region, y)];
+      // The mean of 25 points around the corner, half a cell to each side.
+      const share = new Map();
+      let sum = 0;
+      for (let i = -2; i <= 2; i++) {
+        for (let j = -2; j <= 2; j++) {
+          const [east, north] = [lon + (i * cell) / 5, lat + (j * cell) / 5];
+          sum += Math.max(0, height_at(east, north)) / 25;
+          const code = cover_at(east, north);
+          share.set(code, (share.get(code) ?? 0) + 1 / 25);
+        }
+      }
+      const feet = Math.round(sum * FEET);
+      const kind = kindOf(share, feet, lat);
+      // The sea is flat. What is a lake keeps its height.
+      const level = kind === "water" && feet < 8 ? 0 : feet;
+      high.push([level >> 8, level & 255, 0]);
+      land.push(KINDS[kind]);
+    }
+  }
+  writeFileSync(new URL(`${region.name}-heights.png`, HOME), encodePng(across, down, high));
+  writeFileSync(new URL(`${region.name}-land.png`, HOME), encodePng(across, down, land));
+  console.log(`${region.name}: ${across} × ${down}`);
+}
+
+// ---- Airports ----
+
+/** The rows of a CSV file, as objects. */
+function readCsv(text) {
+  const rows = [[""]];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const row = rows.at(-1);
+    if (text[i] === '"') {
+      if (quoted && text[i + 1] === '"') row[row.length - 1] += text[i++];
+      else quoted = !quoted;
+    } else if (quoted || !",\r\n".includes(text[i])) row[row.length - 1] += text[i];
+    else if (text[i] === ",") row.push("");
+    else if (text[i] === "\n") rows.push([""]);
+  }
+  const names = rows.shift();
+  return rows.filter((row) => row.length === names.length).map((row) => Object.fromEntries(row.map((value, i) => [names[i], value])));
+}
+
+async function fetchAirports() {
+  const [airports, runways, beacons] = await Promise.all(["airports", "runways", "navaids"].map(async (name) => readCsv((await get(`${AIRPORTS}/${name}.csv`)).toString())));
+  const fine = regions.filter((region) => region.level === 0);
+  const inside = (lat, lon) => fine.some((region) => {
+    const edge = 0.03;
+    return lon > longitude(region, 0) + edge && lon < longitude(region, width(region) - 1) - edge
+      && lat < latitude(region, 0) - edge && lat > latitude(region, height(region) - 1) + edge;
+  });
+  const sizes = { large_airport: "large", medium_airport: "medium", small_airport: "small" };
+  const found = [];
+  for (const airport of airports) {
+    const size = sizes[airport.type];
+    if (!size || !inside(+airport.latitude_deg, +airport.longitude_deg)) continue;
+    const strips = runways.filter((runway) => runway.airport_ident === airport.ident && runway.closed === "0"
+      && runway.le_latitude_deg && runway.he_latitude_deg && +runway.length_ft >= 1900 && /^(ASP|CON|BIT|PEM)/i.test(runway.surface));
+    if (!strips.length) continue;
+    // How far magnetic north is to the east of true north, from the closest radio beacon that says so.
+    const away = (beacon) => Math.hypot(beacon.latitude_deg - airport.latitude_deg, beacon.longitude_deg - airport.longitude_deg);
+    const beacon = beacons.filter((beacon) => beacon.magnetic_variation_deg).reduce((a, b) => (away(b) < away(a) ? b : a));
+    found.push({
+      code: airport.ident,
+      name: airport.name.replace(/^.* Airport - /, "").replace(/\s*\(.*\)$/, "").replace(/ (International )?Airport$| Air(field|park)$/, "").replace(/[–—]/g, "-"),
+      size,
+      feet: Math.round(+airport.elevation_ft),
+      variation: Math.round(+beacon.magnetic_variation_deg * 10) / 10,
+      runways: strips.map((runway) => ({
+        names: [runway.le_ident, runway.he_ident],
+        from: [+runway.le_latitude_deg, +runway.le_longitude_deg],
+        to: [+runway.he_latitude_deg, +runway.he_longitude_deg],
+        width: +runway.width_ft,
+      })),
+    });
+  }
+  const order = ["large", "medium", "small"];
+  found.sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size) || (a.code < b.code ? -1 : 1));
+  const lines = found.map((airport) => {
+    const { runways: strips, ...rest } = airport;
+    return `  { ${JSON.stringify(rest).slice(1, -1)}, "runways": [\n${strips.map((strip) => `    ${JSON.stringify(strip)}`).join(",\n")}\n  ] }`;
+  });
+  writeFileSync(new URL("airports.json", HOME), `[\n${lines.join(",\n")}\n]\n`);
+  console.log(`${found.length} airports`);
+}
+
+if (process.argv[2] !== "airports") for (const region of regions) await fetchRegion(region);
+await fetchAirports();
