@@ -525,9 +525,13 @@ fn the_sun_goes_its_way_everywhere() {
 #[test]
 fn time_can_run_faster() {
     let mut pilot = Pilot::flying(1, 1);
-    // Close to the ground it does not.
+    // Close to the ground it does not, and says so.
     pilot.press(Y);
     assert_eq!(pilot.get("time_rate"), 1);
+    pilot.hold(0, [0, 0], 6);
+    assert!(pilot.text(pilot.long(pilot.at("tip"))).starts_with("TIME CAN"));
+    pilot.hold(0, [0, 0], 260);
+    assert!(!pilot.text(pilot.long(pilot.at("tip"))).starts_with("TIME CAN"));
     pilot.again(0, CHANGING);
     pilot.set_number("plane_y", 1_500.0);
     for _ in 0..200 {
@@ -566,6 +570,8 @@ fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
     let mut pilot = Pilot::flying(0, 1);
     let ports = pilot.word(pilot.long(pilot.at("ports")) + 6);
     assert!(ports > 4_000);
+    // At night there are the most lamps to draw.
+    pilot.set("time_chosen", NIGHT);
     let mut wrong = Vec::new();
     for port in (0..ports).filter(|port| chosen(&pilot, *port)).collect::<Vec<_>>() {
         pilot.set("port_chosen", port);
@@ -603,6 +609,7 @@ fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
                 check(lines < LINES, format!("a picture takes {lines} lines"));
                 if wrong.len() > before {
                     pilot = Pilot::flying(0, 1);
+                    pilot.set("time_chosen", NIGHT);
                     pilot.set("port_chosen", port);
                 }
             }

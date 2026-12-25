@@ -288,6 +288,7 @@ begin_landing:
         stw  [landing], r0
         stw  [report_time], r0
         stw  [tip_step], r0
+        stw  [too_low], r0
         movp p0, #0
         stp  [tip], p0
         ret
@@ -441,6 +442,7 @@ hard_verdict:  .byte "HARD. RAISE THE NOSE EARLIER.", 0
 ; Two lines at the top of the screen, for who has the help switched on.
         .var tip, 4                   ; the text that shows now, or 0
         .var tip_step, 2
+        .var too_low, 2               ; for so many pictures yet, say why time does not run faster
 
 give_tips:
         ; This one is for everybody.
@@ -448,6 +450,14 @@ give_tips:
         test r0, r0
         movp p0, #stall_tip
         jne  show_tip
+        ldw  r0, [too_low]
+        test r0, r0
+        jeq  @helped
+        sub  r0, #1
+        stw  [too_low], r0
+        movp p0, #fast_tip
+        jmp  show_tip
+@helped:
         ldw  r0, [helped]
         test r0, r0
         movp p0, #0
@@ -529,6 +539,7 @@ show_tip:
         jmp  print
 @done:  ret
 stall_tip: .byte "TOO SLOW! NOSE DOWN, AND MORE POWER.", 0, 0
+fast_tip:  .byte "TIME CAN RUN FASTER ONLY WITH", 0, "1000 FEET OF AIR BELOW.", 0
 power_tip: .byte "HOLD R2 FOR FULL POWER.", 0, "STEER WITH THE STICK.", 0
 roll_tip:  .byte "STAY IN THE MIDDLE.", 0, "AT 55 KNOTS, PULL THE STICK BACK.", 0
 pull_tip:  .byte "PULL BACK GENTLY.", 0, 0

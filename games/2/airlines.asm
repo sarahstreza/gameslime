@@ -200,6 +200,11 @@ choose_rate:
         ldp  p0, [plane_y]
 @height:
         stp  [fast_height], p0
+        ldp  p0, [above_ground]
+        cmpf p0, #FAST_ROOM
+        jges @check
+        mov  r0, #100
+        stw  [too_low], r0
 @check: cmp  r8, #1
         jeq  @set
         ldp  p0, [above_ground]
