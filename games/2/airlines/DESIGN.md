@@ -16,14 +16,13 @@ Each stage is a whole game that can be played on the page.
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
 | 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
-| 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built, but for other planes |
+| 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
 
 What was decided for the later ones:
 
 - **Small planes have round dials, and jets have glass screens.**
-- **Other planes on the radio** come with the rest of stage 3.
 
 ## Flying
 
@@ -51,6 +50,7 @@ What was decided for the later ones:
 - **Without a tower the pilot tells the others** what the plane is about to do, on the frequency they share. Nobody answers.
 - **Time is normal while somebody speaks**, and goes back to what it was.
 - **A long runway is entered at its middle**, at Alpha 2, if half of it is enough for the plane. Nobody wants to roll for two miles.
+- **Up to two other planes** use the runway as well, small ones everywhere and airliners where there are terminals. [`traffic.asm`](traffic.asm) moves them. On the tower's frequency one hears them, in another ink. They can hold the player up a little, with "hold short" or "number 2", but they always give way in the end: they go around if the player is on the runway, and nobody can hit them.
 - **Everything said is a template**, a text with numbers in it for what changes: the runway, the wind, the position. `say_table` in `speech.asm` has them all.
 
 ## Pictures

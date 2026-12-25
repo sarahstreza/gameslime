@@ -20,6 +20,8 @@ ATC_INBOUND = 3                       ; to come in, but not to land yet
 ATC_LAND    = 4
 ATC_DOWN    = 5                       ; it has landed, and should leave the runway
 ATC_PARK    = 6                       ; to taxi to parking
+ATC_HOLD    = 7                       ; to wait before the runway until others are gone
+        .var follows, 2               ; 1 if somebody else lands first, and the pilot knows
         .var stays_near, 2            ; 1 if it goes around the airport after the takeoff
         .var touch_goes, 2            ; 1 if it may take off again after touching down
         .var landed_here, 2           ; 1 once it has come down after flying
@@ -881,7 +883,22 @@ ask_stay:
         answer clear_takeoff
         ret
 clear_takeoff:
-        mov  r0, #ATC_TAKEOFF
+        busy_within 1500
+        jeq  @free
+        mov  r1, #ATC_HOLD
+        stw  [atc], r1
+        cmp  r0, #1
+        jeq  @lands
+        ldw  r1, [player_on]
+        test r1, r1
+        jne  @waits
+        replies short_reply, short_back
+@lands: ldw  r1, [player_on]
+        test r1, r1
+        jne  @free                    ; that one goes around
+        replies final_reply, short_back
+@waits: replies line_up_reply, line_up_back
+@free:  mov  r0, #ATC_TAKEOFF
         stw  [atc], r0
         mov  r0, #0
         stw  [landed_here], r0
@@ -902,6 +919,11 @@ clear_takeoff:
         jne  @near
         replies leave_reply, takeoff_back
 @near:  replies stay_reply, stay_back
+final_reply:   .byte SAY_ME, ", HOLD SHORT ", SAY_RUNWAY, ", TRAFFIC ON SHORT FINAL.", 0
+short_reply:   .byte SAY_ME, ", HOLD SHORT ", SAY_RUNWAY, ", TRAFFIC ON THE RUNWAY.", 0
+short_back:    .byte "HOLDING SHORT ", SAY_RUNWAY, ", ", SAY_ME, ".", 0
+line_up_reply: .byte SAY_ME, ", ", SAY_RUNWAY, ", LINE UP AND WAIT.", 0
+line_up_back:  .byte SAY_RUNWAY, ", LINE UP AND WAIT, ", SAY_ME, ".", 0
 leave_text:   .byte SAY_STATION, ", ", SAY_FULL, ", HOLDING SHORT ", SAY_RUNWAY, SAY_SPOT, ", READY FOR DEPARTURE.", 0
 stay_text:    .byte SAY_STATION, ", ", SAY_FULL, ", HOLDING SHORT ", SAY_RUNWAY, SAY_SPOT, ", READY FOR DEPARTURE, STAYING IN THE PATTERN.", 0
 leave_reply:  .byte SAY_ME, ", ", SAY_STATION, ", ", SAY_WIND, ", ", SAY_RUNWAY, SAY_SPOT, ", CLEARED FOR TAKEOFF.", 0
@@ -921,6 +943,7 @@ let_in: call choose_entry
         stw  [atc], r0
         mov  r0, #0
         stw  [touch_goes], r0
+        stw  [follows], r0
         ldp  p0, [station_away]
         cmpf p0, #6500
         jges @told
@@ -962,6 +985,29 @@ option_text: .byte SAY_ME, ", ", SAY_PLACE, ", ", SAY_RUNWAY, ", REQUEST TOUCH A
 report_text: .byte SAY_ME, ", ", SAY_PLACE, ", ", SAY_RUNWAY, ".", 0
 
 clear_landing:
+        call find_leg
+        call others_first
+        jeq  @free
+        ldw  r1, [p7 + T_NAME]
+        stw  [heard_name], r1
+        push r0
+        mov  r1, #1
+        stw  [follows], r1
+        mov  r1, #ATC_INBOUND
+        stw  [atc], r1
+        ldw  r0, [path_count]
+        test r0, r0
+        jne  @way
+        call choose_entry
+        call fly_in
+@way:   pop  r0
+        cmp  r0, #1
+        jeq  @second
+        replies expect_reply, second_back
+@second:
+        replies second_reply, second_back
+@free:  mov  r0, #0
+        stw  [follows], r0
         mov  r0, #ATC_LAND
         stw  [atc], r0
         ldw  r0, [path_count]
@@ -975,10 +1021,26 @@ clear_landing:
         replies land_reply, land_back
 @option:
         replies option_reply, option_back
+second_reply: .byte SAY_ME, ", NUMBER 2, FOLLOW THE ", SAY_KIND, " ON FINAL.", 0
+expect_reply: .byte SAY_ME, ", NUMBER 2 BEHIND THE ", SAY_KIND, " ON THE RUNWAY.", 0
+second_back:  .byte "NUMBER 2 BEHIND THE ", SAY_KIND, ", ", SAY_ME, ".", 0
 land_reply:   .byte SAY_ME, ", ", SAY_WIND, ", ", SAY_RUNWAY, ", CLEARED TO LAND.", 0
 land_back:    .byte SAY_RUNWAY, ", CLEARED TO LAND, ", SAY_ME, ".", 0
 option_reply: .byte SAY_ME, ", ", SAY_WIND, ", ", SAY_RUNWAY, ", CLEARED TOUCH AND GO.", 0
 option_back:  .byte SAY_RUNWAY, ", CLEARED TOUCH AND GO, ", SAY_ME, ".", 0
+
+; Does somebody land before the player? In: `leg_before`. Out: like `runway_busy`, but never if the player is about
+; to touch down: then the other one will be gone in time.
+others_first:
+        ldp  p0, [leg_before]
+        cmpf p0, #1300
+        jles @nobody
+        busy_within 6500
+        ret
+@nobody:
+        mov  r0, #0
+        test r0, r0
+        ret
 
 ask_around:
         call close_radio
@@ -1125,7 +1187,8 @@ run_radio:
         stw  [station_wait], r0
         jgts @known
         call find_station
-@known: call hear_weather
+@known: call run_traffic
+        call hear_weather
         call follow_path
         ldw  r0, [stage_time]
         and  r0, #7
@@ -1169,7 +1232,18 @@ watch_tower:
         jeq  send_around
         jmp  @in_air
 @ground:
-        ldw  r0, [was_up]
+        ; Is the runway free now?
+        ldw  r0, [atc]
+        cmp  r0, #ATC_HOLD
+        jne  @lands
+        call @quiet
+        jne  @done
+        call @in_contact
+        jne  @done
+        busy_within 1500
+        jeq  clear_takeoff
+        ret
+@lands: ldw  r0, [was_up]
         test r0, r0
         jeq  @done
         mov  r0, #1
@@ -1240,7 +1314,12 @@ watch_tower:
         jne  @done
         ldp  p0, [leg_before]
         cmpf p0, #4500
-        jlts clear_landing
+        jges @done
+        ldw  r0, [follows]
+        test r0, r0
+        jeq  clear_landing
+        call others_first             ; that has been said already
+        jeq  clear_landing
         ret
 @leaves:
         ldw  r0, [stays_near]
@@ -1340,6 +1419,7 @@ begin_radio:
         stw  [path_count], r0
         stw  [stays_near], r0
         stw  [touch_goes], r0
+        stw  [follows], r0
         stw  [pattern_side], r0
         stw  [by_middle], r0
         movp p0, #0

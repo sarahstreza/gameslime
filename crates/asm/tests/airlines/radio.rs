@@ -18,6 +18,8 @@ impl Talk {
         pilot.press(START);
         pilot.choose_port(code);
         pilot.set("start_chosen", start);
+        // Nobody else is there, unless a test wants that.
+        pilot.set("traffic_pause", 1);
         pilot.press(A);
         assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""]);
         talk
@@ -337,4 +339,112 @@ fn nobody_answers_on_the_wrong_frequency() {
     talk.wait();
     assert_eq!(talk.heard[talk.heard.len() - 2], "ANY STATION, SESSILE 405GS, RADIO CHECK.");
     assert!(talk.last().starts_with("NOBODY ANSWERS."), "{:#?}", talk.heard);
+}
+
+/// Another plane: 1 if it lands and 2 if it leaves, how far it has come with that, and meters ahead and high.
+fn other(talk: &mut Talk, way: u16, step: u16, ahead: f32, high: f32) {
+    let at = talk.pilot.at("traffic");
+    let speed = if high > 0.0 { 34.0_f32 } else { 0.0 };
+    let words = [way, step, 0, 0].map(u16::to_le_bytes).concat();
+    let numbers = [ahead, 0.0, high, speed, 0.0, 0.0].map(f32::to_le_bytes).concat();
+    (at..).zip(words.into_iter().chain(numbers)).for_each(|(address, byte)| talk.pilot.machine.poke(address, byte));
+}
+
+/// Meters from the middle of the chosen runway to its end.
+fn half(talk: &Talk) -> f32 {
+    f32::from_bits(talk.pilot.long(talk.pilot.strip() + 8))
+}
+
+#[test]
+fn others_land_and_take_off_by_themselves() {
+    let mut talk = Talk::starting("S43", 2);
+    talk.pilot.set("traffic_pause", 0);
+    talk.pilot.set("traffic_wait", 1);
+    // Everything that both of them do.
+    let mut seen = [[false; 7]; 3];
+    talk.pilot.set("late", 0);
+    let from = talk.pilot.frames;
+    while !(seen[1][..6].iter().all(|step| *step) && seen[2][3..].iter().all(|step| *step)) {
+        talk.pilot.hold(0, [0, 0], 10);
+        talk.listen();
+        for slot in 0..2 {
+            let at = talk.pilot.at("traffic") + slot * 32;
+            seen[usize::from(talk.pilot.word(at))][usize::from(talk.pilot.word(at + 2))] = true;
+            // Nobody has to watch the whole way down.
+            let begins = -half(&talk) - 800.0;
+            if talk.pilot.long(at) == 1 && f32::from_bits(talk.pilot.long(at + 8)) < begins {
+                (at + 8..).zip(begins.to_le_bytes()).for_each(|(at, byte)| talk.pilot.machine.poke(at, byte));
+            }
+            // They stay on the way that they should take.
+            let [ahead, aside, high] = [8, 12, 16].map(|offset| f32::from_bits(talk.pilot.long(at + offset)));
+            assert!(
+                ahead.abs() < 15_000.0 && aside.abs() < 150.0 && (0.0..1_500.0).contains(&high),
+                "{ahead} {aside} {high}"
+            );
+        }
+        assert!(talk.pilot.frames < from + 24_000, "{seen:?}");
+    }
+    assert_eq!(talk.pilot.get("late"), 0);
+    let said = [", 3 MILE FINAL RUNWAY 15L, HARVEY FIELD.", ", TAKING OFF RUNWAY 15L, HARVEY FIELD."];
+    assert!(said.iter().all(|words| talk.has_heard(words)), "{:#?}", talk.heard);
+}
+
+#[test]
+fn the_tower_lets_others_land_first() {
+    let mut talk = Talk::starting("KBFI", 2);
+    talk.wait();
+    talk.tune("120.600 BOEING TOWER");
+    let start = -half(&talk);
+    other(&mut talk, 1, 0, start - 1_000.0, 68.0);
+    talk.choose("READY FOR DEPARTURE");
+    talk.wait();
+    assert!(talk.has_heard("SESSILE 405GS, HOLD SHORT RUNWAY 14R, TRAFFIC ON SHORT FINAL."), "{:#?}", talk.heard);
+    assert_eq!(talk.last(), "HOLDING SHORT RUNWAY 14R, SESSILE 5GS.");
+    assert_eq!(talk.pilot.get("atc"), 7);
+    let from = talk.pilot.frames;
+    while talk.pilot.get("atc") == 7 {
+        talk.pilot.hold(0, [0, 0], 10);
+        talk.listen();
+        assert!(talk.pilot.frames < from + 6_000, "nobody lets it go: {:#?}", talk.heard);
+    }
+    talk.wait();
+    assert_eq!(talk.last(), "RUNWAY 14R AT ALPHA 2, CLEARED FOR TAKEOFF, SESSILE 5GS.");
+}
+
+#[test]
+fn who_comes_second_follows_the_first() {
+    let mut talk = Talk::starting("KBFI", 1);
+    talk.wait();
+    let start = -half(&talk);
+    other(&mut talk, 1, 0, start - 2_500.0, 145.0);
+    talk.pilot.set("atc", 3);
+    talk.choose("REPORT: ");
+    talk.wait();
+    assert!(talk.has_heard("SESSILE 5GS, NUMBER 2, FOLLOW THE SESSILE ON FINAL."), "{:#?}", talk.heard);
+    assert_eq!(talk.last(), "NUMBER 2 BEHIND THE SESSILE, SESSILE 5GS.");
+    let clearances = |talk: &Talk| talk.heard.iter().filter(|said| said.ends_with("CLEARED TO LAND.")).count();
+    assert_eq!([clearances(&talk), talk.pilot.get("atc").into()], [1, 3]);
+    // Once it is gone the way is free.
+    other(&mut talk, 0, 0, 0.0, 0.0);
+    let from = talk.pilot.frames;
+    while talk.pilot.get("atc") == 3 && talk.pilot.frames < from + 3_000 {
+        talk.pilot.hold(0, [0, 0], 4);
+    }
+    talk.wait();
+    assert_eq!([clearances(&talk), talk.pilot.get("atc").into()], [2, 4]);
+}
+
+#[test]
+fn others_go_around_if_the_player_is_on_the_runway() {
+    let mut talk = Talk::starting("KBFI", 0);
+    talk.wait();
+    let start = -half(&talk);
+    other(&mut talk, 1, 0, start - 700.0, 52.0);
+    for _ in 0..100 {
+        talk.pilot.hold(0, [0, 0], 4);
+        talk.listen();
+    }
+    assert!(talk.last().ends_with(", ROGER, CLIMB STRAIGHT AHEAD."), "{:#?}", talk.heard);
+    let at = talk.pilot.at("traffic");
+    assert_eq!([talk.pilot.word(at), talk.pilot.word(at + 2)], [2, 6]);
 }

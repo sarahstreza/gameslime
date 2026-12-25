@@ -24,6 +24,7 @@
         .include "airlines/landing.asm"
         .include "airlines/speech.asm"
         .include "airlines/radio.asm"
+        .include "airlines/traffic.asm"
         .include "airlines/tower.asm"
         .include "airlines/map.asm"
         .include "airlines/menu.asm"
@@ -246,7 +247,11 @@ choose_rate:
         jeq  @set
         ldw  r4, [speech_on]          ; nobody talks 16 times as fast
         cmp  r4, #SPEECH_TALKS
+        jne  @silent
+        ldw  r4, [overheard]
+        test r4, r4
         jeq  @slow
+@silent:
         cmpf p0, #GOAL_CLOSE
         jges @away
         cmpf p1, #GOAL_CLOSE
@@ -351,6 +356,7 @@ play_begins:
         call take_place
         call begin_day
         call begin_radio
+        call begin_traffic
         movp p0, #0
         call play_tune
         mov  r0, #1
