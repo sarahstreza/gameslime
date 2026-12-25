@@ -4,7 +4,7 @@ const key = (id) => `gameslime.save.${id}`;
 
 /** The ID in a cartridge's header. */
 export const gameId = (cartridge) => {
-  const bytes = new Uint8Array(cartridge, 0x18, 8);
+  const bytes = new Uint8Array(cartridge).subarray(0x18, 0x20);
   return String.fromCharCode(...bytes.filter((byte) => byte !== 0));
 };
 

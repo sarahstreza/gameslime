@@ -44,8 +44,8 @@
   #bar > :focus-visible { outline: 2px solid #5fd068; outline-offset: -2px; }
   #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
-  body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle), .computer :is(#pad, #pad-toggle),
-  body:not(.computer) :is(#keyboard, #keys, #restart, #disk) { display: none; }
+  body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle), .typing :is(#pad, #pad-toggle),
+  body:not(.typing) :is(#keyboard, #keys), body:not(.computer) :is(#restart, #disk, #cartridge) { display: none; }
   /* Nobody needs these where there is a real keyboard. */
   @media not (any-pointer: coarse) { #keyboard, #keys { display: none !important; } }
   :fullscreen .playing small { display: none; }
@@ -83,7 +83,7 @@
   #play:disabled { opacity: 0.5; }
   [hidden] { display: none !important; }
   #notice { margin: 0; padding: 0 12px; max-width: 640px; color: #f5d98a; font-size: 13px; }
-  #notice:empty, #disk-error:empty { display: none; }
+  #notice:empty, dialog [role="alert"]:empty { display: none; }
   dialog {
     box-sizing: border-box; width: min(400px, 92vw); padding: 18px; background: #1c2d23; border: 2px solid #5fd068; border-radius: 16px;
     color: inherit; text-align: left;
@@ -96,7 +96,9 @@
     border-radius: 10px; color: #a9cf9b; font: inherit; font-size: 14px; touch-action: manipulation;
   }
   dialog button:hover, dialog button:focus-visible { border-color: #5fd068; outline: none; }
-  #disk-error { color: #ffb3a0; }
+  dialog [role="alert"] { color: #ffb3a0; }
+  #cartridges { max-height: 45dvh; margin: 8px 0; overflow-y: auto; overscroll-behavior: contain; }
+  #cartridges button { text-align: left; }
   #error, #failure { color: #ffb3a0; border-color: #ff7a5c; }
   small { color: #8fb383; font-size: 12px; }
 
@@ -143,6 +145,7 @@
     <button id="swap" aria-pressed="false" hidden>Swap A/B, X/Y</button>
     <button id="pad-toggle">Hide controls</button>
     <button id="restart">Restart</button>
+    <button id="cartridge">Cartridge</button>
     <button id="disk">Disk</button>
     <button id="keyboard">Keyboard</button>
     <button id="full" hidden>Full screen</button>
@@ -207,6 +210,16 @@
     <p id="disk-error" role="alert"></p>
     <form method="dialog"><button>Close</button></form>
     <input id="disk-file" type="file" hidden>
+  </dialog>
+  <dialog id="cartridge-dialog" aria-labelledby="cartridge-title">
+    <h2 id="cartridge-title">The computer's cartridge reader</h2>
+    <p><span id="cartridge-inside"></span> The computer restarts when you change it. It plays the games of the older consoles too, and shares their saves.</p>
+    <button id="remove-cartridge">Take the cartridge out</button>
+    <button id="load-cartridge">Use a file</button>
+    <div id="cartridges"></div>
+    <p id="cartridge-error" role="alert"></p>
+    <form method="dialog"><button>Close</button></form>
+    <input id="cartridge-file" type="file" hidden>
   </dialog>
   <pre id="failure" role="alert"></pre>
   <!-- scripts/build-web.sh replaces "dev" with the commit. -->

@@ -51,12 +51,14 @@ pub extern "C" fn start() -> bool {
     })
 }
 
-/// Switch on Slime Station 1 without a cartridge.
+/// Switch on Slime Station 1 with the cartridge in the buffer in its reader, or with none if the
+/// buffer is empty. Its BIOS says what is wrong with a cartridge that does not start.
 #[unsafe(no_mangle)]
 pub extern "C" fn start_computer() {
     CONSOLE.with_borrow_mut(|console| {
         console.error.clear();
-        console.machine = Some(Machine::computer(None));
+        let cartridge = std::mem::take(&mut console.cartridge);
+        console.machine = Some(Machine::computer((!cartridge.is_empty()).then_some(cartridge)));
     });
 }
 
@@ -163,7 +165,44 @@ pub extern "C" fn take_save() -> bool {
     })
 }
 
-/// Whether the game uses the pad's sticks, L2 and R2.
+/// Make room for `size` bytes of save RAM of an older console's cartridge in a computer, and return
+/// where they cross over. They are valid until the next call about a save.
+#[unsafe(no_mangle)]
+pub extern "C" fn cartridge_save_buffer(size: usize) -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.save.resize(size, 0);
+        console.save.as_mut_ptr()
+    })
+}
+
+/// Give the cartridge the save in that buffer. Call it before the first frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn load_cartridge_save() {
+    CONSOLE.with_borrow_mut(|console| {
+        let save = std::mem::take(&mut console.save);
+        if let Some(machine) = &mut console.machine {
+            machine.load_cartridge_save(save);
+        }
+    });
+}
+
+/// If that save RAM has changed since the last call, put all of it in the buffer. Returns its size,
+/// or 0 if it has not.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_cartridge_save() -> usize {
+    CONSOLE.with_borrow_mut(|console| {
+        let Some(machine) = &mut console.machine else { return 0 };
+        if !machine.take_cartridge_save_changed() {
+            return 0;
+        }
+        console.save.clear();
+        console.save.extend(machine.cartridge_save());
+        console.save.len()
+    })
+}
+
+/// Whether the game uses the pad's sticks, L2 and R2. In a computer that can change when an older
+/// console's cartridge starts.
 #[unsafe(no_mangle)]
 pub extern "C" fn uses_sticks() -> bool {
     CONSOLE.with_borrow(|console| console.machine.as_ref().is_some_and(Machine::uses_sticks))
@@ -183,7 +222,8 @@ pub extern "C" fn set_pad(held: u32, left_x: i32, left_y: i32, right_x: i32, rig
     });
 }
 
-/// Whether this is a computer with a keyboard.
+/// Whether this is a computer that listens to its keyboard. It does not while an older console's
+/// cartridge runs, so the keys can be a pad then.
 #[unsafe(no_mangle)]
 pub extern "C" fn has_keyboard() -> bool {
     CONSOLE.with_borrow(|console| console.machine.as_ref().is_some_and(Machine::has_keyboard))
@@ -221,6 +261,13 @@ pub extern "C" fn run_frame() -> bool {
             }
         }
     })
+}
+
+/// Only enlarge an older game's picture in a computer from now on, because this device is too slow to
+/// draw it finer. Returns whether that is new.
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_enlarged() -> bool {
+    CONSOLE.with_borrow_mut(|console| console.machine.as_mut().is_some_and(Machine::draw_enlarged))
 }
 
 /// Where the last finished picture starts: red, green, blue and 255 for each pixel, row by row.

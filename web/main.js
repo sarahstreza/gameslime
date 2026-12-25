@@ -1,4 +1,5 @@
-import { Console, FrameClock } from "./console.js";
+import { cartridgeTitle, checkCartridge, showCartridges } from "./cartridges.js";
+import { Console, Effort, FrameClock } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
 import { Disk, checkDisk, diskFile } from "./disk.js";
 import { Commands, Gamepads } from "./gamepads.js";
@@ -60,9 +61,50 @@ const COMPUTER = "station";
 const newDisk = async () => new Uint8Array(await load("station/station.disk"));
 const notice = (text) => show("notice", text);
 
+/** Every game that the page has. */
+let games = [];
+
+/** Let people change the computer's cartridge. `insert` restarts the computer with another, or with none. */
+const offerCartridges = (inside, insert, signal) => {
+  const dialog = element("cartridge-dialog");
+  const listen = (id, listener) => element(id).addEventListener("click", listener, { signal });
+  const change = async (name, read) => {
+    show("cartridge-error", "");
+    try {
+      const cartridge = await read();
+      if (signal.aborted) return;
+      dialog.close();
+      insert(cartridge);
+    } catch (error) {
+      show("cartridge-error", `${name}: ${error.message}`);
+    }
+  };
+  listen("cartridge", () => {
+    show("cartridge-inside", inside ? `${cartridgeTitle(inside)} is in it.` : "It is empty.");
+    show("cartridge-error", "");
+    element("remove-cartridge").hidden = !inside;
+    dialog.showModal();
+  });
+  listen("remove-cartridge", () => change("", () => null));
+  listen("load-cartridge", () => element("cartridge-file").click());
+  element("cartridge-file").addEventListener("change", ({ target }) => {
+    const [file] = target.files;
+    target.value = ""; // so that the same file can be chosen again
+    if (!file) return;
+    change(file.name, async () => {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      checkCartridge(bytes);
+      return bytes;
+    });
+  }, { signal });
+  showCartridges(element("cartridges"), games, ({ title, cartridge }) => change(title, async () => new Uint8Array(await load(cartridge))));
+  signal.addEventListener("abort", () => dialog.close(), { once: true });
+};
+
 /** Put the disk and the settings in a computer, and let the page's buttons work it. */
-const setUpComputer = async (game, restart, signal) => {
+const setUpComputer = async (game, cartridge, restart, signal) => {
   game.loadSave(readSave(COMPUTER, storage));
+  if (cartridge) game.loadCartridgeSave(readSave(gameId(cartridge), storage));
   const disk = await Disk.open(newDisk, notice);
   signal.addEventListener("abort", () => disk.close(), { once: true });
   if (signal.aborted) return disk.close();
@@ -84,7 +126,8 @@ const setUpComputer = async (game, restart, signal) => {
       show("disk-error", `Could not change the disk: ${error.message}`);
     }
   };
-  listen("restart", restart);
+  offerCartridges(cartridge, restart, signal);
+  listen("restart", () => restart());
   listen("disk", () => {
     show("disk-error", "");
     dialog.showModal();
@@ -120,15 +163,34 @@ const setUpComputer = async (game, restart, signal) => {
   return disk;
 };
 
-/** Play a loaded game until it stops or `signal` aborts. `disk` is the computer's, if it is one. */
-const play = (game, id, disk, speaker, signal) => {
+/** Follow what this game listens to, until `signal` aborts: a pad, and a keyboard if it has one. */
+const followInput = (game, signal) => {
+  useSticks(game.sticks);
+  useKeyboard(game.keyboard);
   const pad = new Pad(element("pad"), gamepads, signal, { keys: !game.keyboard });
-  const keyboard = game.keyboard ? new Keyboard(element("typing"), element("keys"), signal) : undefined;
+  if (!game.keyboard) return { pad };
+  const keyboard = new Keyboard(element("typing"), element("keys"), signal);
   // A tap on the screen or a button of the page takes the focus from the keyboard.
-  if (keyboard) {
-    element("player").parentElement.addEventListener("click", () => element("disk-dialog").open || keyboard.focus(), { signal });
-    element("disk-dialog").addEventListener("close", () => keyboard.focus(), { signal });
-  }
+  document.body.addEventListener("click", () => document.querySelector("dialog[open]") || keyboard.focus(), { signal });
+  for (const dialog of document.querySelectorAll("dialog")) dialog.addEventListener("close", () => keyboard.focus(), { signal });
+  return { pad, keyboard };
+};
+
+/**
+ * Play a loaded game until it stops or `signal` aborts. `keep` gets its save RAM when that changes.
+ * `disk` is the computer's, if it is one.
+ */
+const play = (game, keep, disk, speaker, signal) => {
+  let input, pad, keyboard, effort;
+  /** What it listens to changes when the computer turns into an older console. */
+  const listen = () => {
+    input?.abort();
+    input = new AbortController();
+    ({ pad, keyboard } = followInput(game, input.signal));
+    effort = new Effort();
+  };
+  listen();
+  signal.addEventListener("abort", () => input.abort(), { once: true });
   const clock = new FrameClock();
   const update = (now) => {
     if (signal.aborted) return;
@@ -137,14 +199,18 @@ const play = (game, id, disk, speaker, signal) => {
       for (let due = clock.tick(now); due > 0; due--) {
         game.setPad(pad.state);
         for (const event of keyboard?.take() ?? []) game.addKey(event);
+        const before = performance.now();
         game.runFrame();
+        if (effort.add(performance.now() - before) && game.drawEnlarged()) {
+          notice("This device is too slow to draw this game for the larger screen, so its picture is only enlarged.");
+        }
         speaker?.play(game.samples);
+        if (game.keyboard !== (keyboard !== undefined)) listen();
       }
     } catch (stopped) {
       error = stopped;
     }
-    const save = game.takeSave();
-    if (save) writeSave(id, save, storage);
+    keep();
     disk?.write(game.takeDiskChanges(), notice);
     draw(game);
     show("log", game.log);
@@ -160,16 +226,20 @@ const useSticks = (used) => {
   element("pad").classList.toggle("sticks", used);
 };
 
-/** Show what a computer needs in place of the pad, or the pad. */
+/** Show what a keyboard needs in place of the pad, or the pad. */
 const useKeyboard = (used) => {
-  document.body.classList.toggle("computer", used);
+  document.body.classList.toggle("typing", used);
 };
+
+/** Keep a save if there is one. */
+const keepSave = (id, save) => save && writeSave(id, save, storage);
 
 /**
  * Load a game and play it. It waits for the Play button unless a tap has already allowed sound.
- * `restart` opens it again.
+ * `inserted` is what somebody put in a computer in place of the game's own cartridge, or null for
+ * nothing. `restart` opens it again, perhaps with another cartridge.
  */
-const open = async ({ cartridge: file }, restart, signal) => {
+const open = async ({ cartridge: file, computer }, inserted, restart, signal) => {
   const button = element("play");
   button.hidden = speaker !== undefined;
   button.disabled = true;
@@ -178,13 +248,21 @@ const open = async ({ cartridge: file }, restart, signal) => {
   notice("");
   screen.clearRect(0, 0, canvas.width, canvas.height);
   try {
-    // The computer also starts without a cartridge.
-    const [wasm, cartridge] = await Promise.all([load("slime.wasm"), file && load(file)]);
-    const game = await Console.start(wasm, cartridge);
-    const id = game.keyboard ? COMPUTER : gameId(cartridge);
-    let disk;
-    if (game.keyboard) disk = await setUpComputer(game, restart, signal);
-    else game.loadSave(readSave(id, storage));
+    const own = async () => file && new Uint8Array(await load(file));
+    const [wasm, cartridge] = await Promise.all([load("slime.wasm"), inserted === undefined ? own() : inserted]);
+    const id = cartridge && gameId(cartridge);
+    let game, disk, keep;
+    if (computer) {
+      game = await Console.computer(wasm, cartridge);
+      disk = await setUpComputer(game, cartridge, restart, signal);
+      keep = () => {
+        keepSave(COMPUTER, game.takeSave());
+        keepSave(id, game.takeCartridgeSave());
+      };
+    } else {
+      game = await Console.start(wasm, cartridge, readSave(id, storage));
+      keep = () => keepSave(id, game.takeSave());
+    }
     if (signal.aborted) return;
     useSticks(game.sticks);
     useKeyboard(game.keyboard);
@@ -197,7 +275,7 @@ const open = async ({ cartridge: file }, restart, signal) => {
       button.hidden = true;
     }
     const sound = await speaker;
-    if (!signal.aborted) play(game, id, disk, sound, signal);
+    if (!signal.aborted) play(game, keep, disk, sound, signal);
   } catch (error) {
     if (!signal.aborted) show("error", error.message);
   }
@@ -205,7 +283,7 @@ const open = async ({ cartridge: file }, restart, signal) => {
 
 // Safari puts a tablet's keyboard over the page and only says so here.
 visualViewport?.addEventListener("resize", () => {
-  const covered = document.body.classList.contains("computer") && visualViewport.height < innerHeight - 100;
+  const covered = document.body.classList.contains("typing") && visualViewport.height < innerHeight - 100;
   document.body.style.height = covered ? `${visualViewport.height}px` : "";
   if (covered) scrollTo(0, 0);
 });
@@ -237,7 +315,7 @@ full.addEventListener("click", () => {
     ? document.exitFullscreen()
     : document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => {
       // Where browsers allow it, a computer gets Escape. Holding it still leaves full screen.
-      if (document.body.classList.contains("computer")) return navigator.keyboard?.lock?.(["Escape"]);
+      if (document.body.classList.contains("typing")) return navigator.keyboard?.lock?.(["Escape"]);
     });
   change.catch((error) => console.warn("Could not change to or from full screen:", error));
 });
@@ -281,7 +359,7 @@ const followGamepads = (leaveGame) => {
 };
 
 try {
-  const games = JSON.parse(new TextDecoder().decode(await load("games.json")));
+  games = JSON.parse(new TextDecoder().decode(await load("games.json")));
   showGames(element("games"), games, address);
 
   // This tap is the one that allows sound, so the game can start at once.
@@ -295,10 +373,10 @@ try {
   let leave = new AbortController();
   /** Whether the list is the page before this one in the browser's history. */
   let listIsBehind = false;
-  const start = (game) => {
+  const start = (game, cartridge) => {
     leave.abort();
     leave = new AbortController();
-    open(game, () => start(game), leave.signal);
+    open(game, cartridge, (other = cartridge) => start(game, other), leave.signal);
   };
   const route = () => {
     leave.abort();
@@ -309,6 +387,7 @@ try {
     element("directory").hidden = game !== undefined;
     element("player").hidden = game === undefined;
     document.body.classList.toggle("playing", game !== undefined);
+    document.body.classList.toggle("computer", game?.computer === true);
     document.body.classList.toggle("no-controls", game?.controls.length === 0);
     document.title = game ? `${game.title} · Game Slime` : "Game Slime";
     if (game) start(game);

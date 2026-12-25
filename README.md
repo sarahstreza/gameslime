@@ -31,7 +31,7 @@ A second console is being built next to the first: a 16-bit CPU with floating po
 
 ## Slime Station 1
 
-A personal computer from 1995, made of Game Slime 2's parts, is being built too: 640×480 pixels, a keyboard, a hard drive that your browser keeps, and later an operating system. It is for desktop computers and tablets. [Switch it on](https://sarahstreza.github.io/gameslime/#station), and it answers what you type. See its [plan](docs/station/SPEC.md#plan) and [assembler](docs/station/ASM.md).
+A personal computer from 1995, made of Game Slime 2's parts, is being built too: 640×480 pixels, a keyboard, a hard drive that your browser keeps, and later an operating system. It is for desktop computers and tablets. [Switch it on](https://sarahstreza.github.io/gameslime/#station), and it answers what you type. **Cartridge** puts any game of either console in it, and draws its 3D for the larger screen. See its [plan](docs/station/SPEC.md#plan) and [assembler](docs/station/ASM.md).
 
 ## In RetroArch
 

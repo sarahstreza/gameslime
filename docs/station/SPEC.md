@@ -51,6 +51,18 @@ A throwaway prototype: Game Slime 2's own code, changed to this screen and clock
 | Write one changed block of 64 KB for good | 0.8 ms |
 | Space that the browser allows | 10 GB |
 
+The finished games of step 3, on one thread of the same server, with somebody pressing buttons. Half of the frames take less than the first number, and 95 of 100 less than the second:
+
+| All the work of a frame | On its own console | In the computer, at 640×480 |
+|---|---|---|
+| Islands | 1.8 and 1.9 ms | 6.3 and 6.6 ms |
+| Miri the Slime Girl | 2.1 and 2.4 ms | 5.4 and 6.0 ms |
+| Slime Squadron | 2.3 and 2.8 ms | 7.0 and 8.5 ms |
+| Slime Airlines | 4.1 and 6.2 ms | 9.9 and 20.7 ms |
+| Slime FC | 2.8 and 3.1 ms | 10.7 and 14.4 ms |
+| Slime Wing | 3.4 and 3.7 ms | 13.2 and 24.2 ms |
+| Chrome | 5.2 and 8.5 ms | 19.0 and 20.9 ms |
+
 What follows from it:
 
 - **The browser is enough.** Neither WASM nor web storage is the limit, so there is no need for a separate application or for QEMU.
@@ -278,10 +290,10 @@ A Game Slime or Game Slime 2 cartridge in the reader starts like any other, with
 - **Turned and scaled layers and sprites**, and floors in the distance, are worked out for each of the 640×480 pixels as well. So a sprite at double size that turns has finer edges here than on the console. Their art stays as hard pixels. A line table has a record for each line of the console, so the two rows of a line are a quarter of the way to the records before and after it. Where the table jumps, such as at a horizon, both are as the line is.
 - **Everything else in Game Slime 2's games** shows each pixel as 2×2.
 - **Game Slime's 128×128** is shown with every pixel as 3×3, in the middle of the screen.
-- **Saves** belong to the cartridge, as before.
-- **The keyboard** does nothing in these games.
+- **Saves** belong to the cartridge, as before. On the page, a game has the same save here and on its own console.
+- **The keyboard** does nothing in these games. The page uses it as a pad, as it does for their own consoles.
 
-**A setting shows the games as they were**, with every pixel enlarged.
+**A setting shows the games as they were**, with every pixel enlarged. The page also does that when a device takes too long to draw a game finer, and says so.
 
 **The handover** is one write to `HAND_OVER`, which only the BIOS needs. The console takes over at the end of the frame. If its cartridge is damaged, nothing happens, and the BIOS says so 2 frames later. A port without a cartridge is an error.
 
@@ -334,13 +346,13 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first two are built. [`games/station/system`](../../games/station/system/system.asm) is what the disk starts until there is Ooze, and [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
+Each step is one pull request, ending in something that runs on the page. The first three are built. [`games/station/system`](../../games/station/system/system.asm) is what the disk starts until there is Ooze, and [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
-3. **Older cartridges**: all of the library in 640×480, 3D included, and how to show them as a line of the setup. This is also where 3D moves to several workers.
+3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. One thread draws them. On the server above that is too slow for Chrome and for some moments of others, which then fall back to enlarged pictures. Several workers come in step 6, which cannot do without them.
 4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
 5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.
-6. **3D of its own**, with a demo of 2,000 triangles at 60 frames per second.
+6. **3D of its own**, drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
 7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
 8. **The mouse and the graphical operating system**, with a design of its own first.
