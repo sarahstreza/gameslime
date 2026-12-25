@@ -301,6 +301,8 @@ draw_part:
 @lower: movp p1, p6
         ldp  p2, [land_detail]
         mulf p1, p2
+        ldp  p2, [land_narrow]
+        mulf p1, p2
         cmpf p0, p1
         jlts @split
         call has_runway
@@ -892,7 +894,7 @@ load_cell:
 ; One corner of the cell as a height in feet. Changes p3.
         .macro corner_height out, corner
         ldw  r7, [cell_feet + \corner * 2]
-        ext  \out, r7
+        exts \out, r7                 ; some land is lower than the sea
         itof \out, \out
         .endm
 

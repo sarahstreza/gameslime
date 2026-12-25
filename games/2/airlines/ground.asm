@@ -352,7 +352,7 @@ FLAT_FEET  = 28                       ; its height, as a floating-point number
 FLAT_SIZE  = 32
 MOST_FLATS = 40
 FLAT_FADES = 4500.0                   ; meters over which the land gets its own height back
-FLAT_CELL  = 870.0                    ; from one corner of a cell to the other
+FLAT_CELL  = 930.0                    ; from one corner of a cell to the other
         .var flats, MOST_FLATS * FLAT_SIZE
         .var flat_count, 2
 
@@ -418,17 +418,20 @@ level_grid:
 @mean:  ldp  p1, [p7 + level_sums - grid]
         cmpf p1, #0
         jles @done
-        ldw  r1, [p7 + 2]
-        test r1, r1
-        jeq  @done                    ; water stays where it is
         ldw  r0, [p7]
-        ext  p0, r0
+        exts p0, r0
         itof p0, p0
+        movp p3, p0
         ldp  p2, [p7 + level_highs - grid]
         addf p0, p2
         addf p1, #1
         divf p0, p1
-        ftoi p0, p0
+        ldw  r2, [p7 + 2]
+        test r2, r2
+        jne  @take
+        cmpf p0, p3
+        jges @done                    ; water stays where it is, unless it is above a runway
+@take:  ftoi p0, p0
         stw  [p7], r0
 @done:  addp p7, #4
         cmpp p7, #grid + GRID_BYTES
@@ -540,6 +543,12 @@ level_grid:
         ldw  r0, [p7 + 2]
         test r0, r0
         jne  @dry
+        ldw  r0, [p7]
+        exts p0, r0
+        itof p0, p0
+        ldp  p1, [level_feet]
+        cmpf p0, p1
+        jgts @dry
         movf p3, #FLAT_CELL           ; it takes only as much from the water as it needs
 @dry:   ldp  p1, [p7 + level_sums - grid]
         cmpf p1, #0

@@ -650,7 +650,7 @@ SCENERY_RINGS = 6
 MOST_SCENERY  = 100                   ; what is closest comes first
 LEAST_SCENERY = 20
 ENOUGH_SCENERY = 60                   ; the land gets finer again only when there is this much
-FIRST_SCENERY = 40                    ; in a new place, where nobody knows yet how heavy a picture is
+FIRST_SCENERY = 30                    ; in a new place, where nobody knows yet how heavy a picture is
 HEAVY         = 575                   ; lines for a picture, of the 640 that it has. Above that there is less
         .var scenery_most, 2          ; how many there are now
         .var scenery_left, 2
@@ -666,7 +666,7 @@ HEAVY         = 575                   ; lines for a picture, of the 640 that it 
 
 MOST_DETAIL  = 2.1                    ; how many times its half side away a chunk of land is split
 LEAST_DETAIL = 1.3
-FIRST_DETAIL = 1.8
+FIRST_DETAIL = 1.7
         .var land_detail, 4
 
 ; Look at how long the last picture took. If it was too long, the next one has less scenery, and then

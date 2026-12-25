@@ -216,6 +216,24 @@ function readCsv(text) {
   return rows.filter((row) => row.length === names.length).map((row) => Object.fromEntries(row.map((value, i) => [names[i], value])));
 }
 
+/**
+ * Where a runway begins and ends. A few have a typing error in one of the two, so if that does not fit its length, it is
+ * drawn anew: from the middle of the airport, along its heading.
+ */
+function ends(airport, runway, variation) {
+  const from = [+runway.le_latitude_deg, +runway.le_longitude_deg];
+  const to = [+runway.he_latitude_deg, +runway.he_longitude_deg];
+  const [north, east] = [111_320, 111_320 * Math.cos((from[0] * Math.PI) / 180)];
+  const wanted = runway.length_ft * 0.3048;
+  const long = Math.hypot((to[0] - from[0]) * north, (((((to[1] - from[1] + 540) % 360) + 360) % 360) - 180) * east);
+  if (long > wanted * 0.6 && long < wanted * 1.6) return { from, to };
+  const heading = ((+runway.le_heading_degT || parseInt(runway.le_ident) * 10 + variation) * Math.PI) / 180;
+  const [lat, lon] = [+airport.latitude_deg, +airport.longitude_deg];
+  const half = [(Math.cos(heading) * wanted) / 2 / north, (Math.sin(heading) * wanted) / 2 / east];
+  const end = (way) => [lat + way * half[0], lon + way * half[1]].map((degrees) => Math.round(degrees * 1e6) / 1e6);
+  return { from: end(-1), to: end(1) };
+}
+
 /** All airports of the world with a runway for airliners, and the small ones where the game begins. */
 async function fetchAirports() {
   const [airports, runways, beacons] = await Promise.all(["airports", "runways", "navaids"].map(async (name) => readCsv((await get(`${AIRPORTS}/${name}.csv`)).toString())));
@@ -249,8 +267,7 @@ async function fetchAirports() {
       variation: Math.round(+beacon.magnetic_variation_deg * 10) / 10,
       runways: strips.map((runway) => ({
         names: [runway.le_ident, runway.he_ident],
-        from: [+runway.le_latitude_deg, +runway.le_longitude_deg],
-        to: [+runway.he_latitude_deg, +runway.he_longitude_deg],
+        ...ends(airport, runway, +beacon.magnetic_variation_deg),
         width: Math.min(+runway.width_ft || 100, 300), // some have none, and some a typing error
       })),
     });
