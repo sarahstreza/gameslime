@@ -14,6 +14,7 @@ const page = readFileSync(new URL("index.html", site), "utf8");
 const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
 const { Console, FrameClock } = await module("console.js");
+const { DISK_SIZE, PIECE, checkDisk, diskFile, piecesOf } = await module("disk.js");
 const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
 const { Resampler } = await module("resampler.js");
@@ -50,13 +51,15 @@ test("every game in the directory starts, and has what its entry shows", async (
   assert.ok(games.length >= 2);
   for (const { name, title, about, controls, cartridge, picture, size } of games) {
     assert.match(name, /^[a-z0-9-]+$/, "a name goes in the page's address as it is");
-    assert.ok(file(cartridge).includes(Buffer.from(`${title}\0`)), `${title} is the cartridge's own title`);
+    // Only the computer starts without a cartridge.
+    if (cartridge) assert.ok(file(cartridge).includes(Buffer.from(`${title}\0`)), `${title} is the cartridge's own title`);
+    else assert.equal(name, "station");
     assert.ok(about && controls.every(([keys, action]) => keys && action));
     const png = file(picture);
     assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", ...size]);
-    const game = await Console.start(wasm, file(cartridge));
+    const game = await Console.start(wasm, cartridge && file(cartridge));
     assert.deepEqual([game.width, game.height], size);
-    assert.deepEqual(size, SCREENS[cartridge.match(/^(?:(.*)\/)?/)[1] ?? ""]);
+    assert.deepEqual(size, SCREENS[picture.match(/^(?:(.*)\/)?/)[1] ?? ""]);
     for (let frame = 0; frame < 60; frame++) game.runFrame();
   }
 });
@@ -143,12 +146,15 @@ for (const [what, script, folder] of [
 
 test("each game has its own address, and any other address shows the list", () => {
   for (const game of games) assert.equal(gameAt(`#${game.name}`, games), game);
-  for (const hash of ["", "#", "#hello", "#%"]) assert.equal(gameAt(hash, games), undefined);
+  for (const hash of ["", "#", "#hop", "#%"]) assert.equal(gameAt(hash, games), undefined);
 });
 
 test("games keep their saves apart", () => {
-  const ids = games.map(({ cartridge }) => gameId(new Uint8Array(file(cartridge)).buffer));
-  assert.equal(new Set(ids).size, games.length);
+  // What runs on the computer shares its settings and its disk, so the page looks at no ID there.
+  const consoles = games.filter(({ picture }) => !picture.startsWith("station/"));
+  assert.ok(consoles.length < games.length);
+  const ids = consoles.map(({ cartridge }) => gameId(new Uint8Array(file(cartridge)).buffer));
+  assert.equal(new Set(ids).size, consoles.length);
 });
 
 test("hop draws its scene", async () => {
@@ -447,11 +453,19 @@ test("Slime Squadron starts, and uses the stick", async () => {
   assert.ok(!level.equals(up));
 });
 
+/** Slime Station 1 with its disk, after `frames` frames. */
+const startComputer = async (frames, cartridge) => {
+  const computer = await Console.start(wasm, cartridge);
+  computer.insertDisk(piecesOf(new Uint8Array(file("station/station.disk"))));
+  computer.setClock(new Date(1995, 11, 25, 9, 30));
+  for (let frame = 0; frame < frames; frame++) computer.runFrame();
+  return computer;
+};
+
 test("Slime Station 1 answers its keyboard", async () => {
   const start = async (events) => {
-    const computer = await Console.start(wasm, file("station/station.slime"));
+    const computer = await startComputer(260);
     assert.equal(computer.keyboard, true);
-    for (let frame = 0; frame < 40; frame++) computer.runFrame();
     for (const event of events) computer.addKey(event);
     for (let frame = 0; frame < 5; frame++) computer.runFrame();
     return Buffer.from(computer.picture);
@@ -463,6 +477,49 @@ test("Slime Station 1 answers its keyboard", async () => {
   assert.ok(a.equals(same));
   assert.ok(!a.equals(nothing) && !b.equals(nothing) && !a.equals(b));
   assert.equal((await Console.start(wasm, file("2/hello.slime"))).keyboard, false);
+});
+
+test("the computer's disk goes in and out in pieces", async () => {
+  const type = (computer, text) => {
+    for (const character of text) {
+      computer.addKey({ key: 0, action: ACTIONS.press, character: character === "\n" ? 10 : character.charCodeAt(0), modifiers: 0 });
+      computer.runFrame();
+    }
+    for (let frame = 0; frame < 20; frame++) computer.runFrame();
+  };
+  const computer = await startComputer(260);
+  const before = computer.disk.slice();
+  assert.equal(before.length, DISK_SIZE);
+  assert.deepEqual(computer.takeDiskChanges(), []);
+  type(computer, "note Hello\n");
+  const changes = computer.takeDiskChanges();
+  assert.ok(changes.length > 0 && changes.length < 4);
+  assert.deepEqual(computer.takeDiskChanges(), []);
+  for (const [number, bytes] of changes) before.set(bytes, number * PIECE);
+  assert.ok(Buffer.from(before).equals(Buffer.from(computer.disk)));
+
+  const saved = diskFile(before);
+  checkDisk(saved);
+  assert.ok(saved.length < 200_000);
+  assert.ok(Buffer.from(saved).includes("Hello"));
+  const pieces = piecesOf(saved);
+  const again = new Uint8Array(DISK_SIZE);
+  for (const [number, bytes] of pieces) again.set(bytes, number * PIECE);
+  assert.ok(Buffer.from(again).equals(Buffer.from(before)));
+  assert.throws(() => checkDisk(new TextEncoder().encode("a picture")), /not a disk/);
+  const large = new Uint8Array(DISK_SIZE + 1);
+  large.set(saved);
+  assert.throws(() => checkDisk(large), /40 MB/);
+});
+
+test("a cartridge starts before the computer's disk, and the settings are kept", async () => {
+  const [disk, cartridge] = await Promise.all([startComputer(260), startComputer(260, file("station/hello.slime"))]);
+  assert.equal(cartridge.keyboard, true);
+  assert.ok(!Buffer.from(disk.picture).equals(Buffer.from(cartridge.picture)));
+  const computer = await Console.start(wasm);
+  assert.equal(computer.disk.length, 0);
+  computer.loadSave(new Uint8Array(256).fill(1));
+  assert.equal(computer.takeSave(), undefined);
 });
 
 test("the keys have the numbers and the names that the assembler gives them", () => {

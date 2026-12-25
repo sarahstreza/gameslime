@@ -15,6 +15,7 @@ pub mod alu;
 pub mod cart;
 mod copier;
 mod cpu;
+pub mod device;
 pub mod float;
 mod geometry;
 pub mod input;
@@ -36,6 +37,7 @@ pub mod video;
 
 pub use cart::{Cart, CartError};
 pub use copier::CopyError;
+pub use device::{Device, DeviceError};
 pub use machine::Machine;
 pub use memory::SAVE_SIZE;
 pub use model::{Model, Specs, Two};

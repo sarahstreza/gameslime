@@ -144,7 +144,7 @@ fn the_names_of_slime_station_1_are_documented() {
         assert_eq!(names_station::value(name), Some(address), "{name}");
         shown.push(name.into());
     }
-    assert_eq!(shown.len(), 23 + 3);
+    assert_eq!(shown.len(), 26 + 3 + 10);
     // Rows of keys, whose numbers go up by one from the first.
     let mut keys = 0;
     for line in section(assembler, "### Keys", "## Running it").lines().filter(|line| line.contains("`KEY_")) {
@@ -163,7 +163,19 @@ fn the_names_of_slime_station_1_are_documented() {
     }
     assert_eq!(keys, KEYS.len(), "a key is in no row");
     shown.extend(spans(assembler).into_iter().map(String::from));
-    for name in names_station::all().filter(|name| names2::value(name) != names_station::value(name)) {
+    // The registers of each port: `DEVICE3_TYPE` stands for `DEVICE3` and `DEVICE_TYPE` together.
+    let in_a_port = |name: &str| {
+        let Some((port, field)) = name.split_once('_').filter(|(port, _)| port.len() == 7) else { return false };
+        let sum = names_station::value(port).zip(names_station::value(&format!("DEVICE_{field}")));
+        port.starts_with("DEVICE") && sum.map(|(port, field)| port + field) == names_station::value(name)
+    };
+    assert_eq!(names_station::all().filter(|name| in_a_port(name)).count(), 4 * 10);
+    for number in 1..=4 {
+        assert_eq!(names_station::value(&format!("DEVICE{number}")), Some(0xFF_0900 + (number - 1) * 64));
+        shown.push(format!("DEVICE{number}"));
+    }
+    let own = names_station::all().filter(|name| names2::value(name) != names_station::value(name));
+    for name in own.filter(|name| !in_a_port(name)) {
         assert!(shown.iter().any(|known| known == name), "`{name}` is not in docs/station/ASM.md");
     }
     assert_eq!(names_station::value("SAVE"), None);

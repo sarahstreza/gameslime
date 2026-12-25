@@ -200,12 +200,88 @@ fn types_on_slime_station_1() {
                   keys: ldw r0, [KEY_COUNT]\ntest r0, r0\njeq @done\nldw r0, [KEY_CHAR]\ntest r0, r0\njeq @next\n\
                   stw [LOG], r0\n@next: mov r0, #1\nstw [KEY_NEXT], r0\njmp keys\n@done: reti\n";
     std::fs::write(folder.join("a.asm"), source).unwrap();
-    std::fs::write(folder.join("keys.txt"), "1 type \"Hi; \\\"you\\\"!\" ; hello\n20 keys +enter\n").unwrap();
+    std::fs::write(folder.join("keys.txt"), "260 type \"Hi; \\\"you\\\"!\" ; hello\n290 keys +enter\n").unwrap();
     assert_eq!(slime(&folder, &["asm", "a.asm"]), (true, String::new(), String::new()));
-    let (worked, output, errors) = slime(&folder, &["run", "a.slime", "--input", "keys.txt", "--png", "a.png"]);
+    let (worked, output, errors) =
+        slime(&folder, &["run", "a.slime", "--input", "keys.txt", "--png", "a.png", "--frames", "300"]);
     assert!(worked, "{errors}");
     assert!(output.starts_with("Hi; \"you\"!\n\nr0="), "{output}");
     let file = std::io::BufReader::new(std::fs::File::open(folder.join("a.png")).unwrap());
     let reader = png::Decoder::new(file).read_info().unwrap();
     assert_eq!((reader.info().width, reader.info().height), (640, 480));
+}
+
+#[test]
+fn runs_from_a_disk_and_keeps_what_is_written() {
+    let folder = folder("starts");
+    let works = |args: &[&str]| {
+        let (worked, output, errors) = slime(&folder, args);
+        assert!(worked, "{args:?}: {errors}");
+        output
+    };
+    // It writes its clock on the last block, and logs a letter.
+    let source = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\n.vblank none\n.var block, BLOCK_SIZE\n\
+                  start: ldp p0, [CLOCK]\nstp [block], p0\nldp p0, [DEVICE1_BLOCKS]\nsubp p0, #1\nstp [DEVICE1_BLOCK], p0\n\
+                  movp p0, #block\nstp [DEVICE1_ADDRESS], p0\nmov r0, #1\nstw [DEVICE1_COUNT], r0\n\
+                  mov r0, #WRITE_BLOCKS\nstw [DEVICE1_COMMAND], r0\nmov r0, #'A'\nstw [LOG], r0\n@loop: jmp @loop\nnone: reti\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    works(&["asm", "a.asm"]);
+    works(&["disk", "new", "a.disk"]);
+    works(&["disk", "put", "a.disk", "a.slime", "system/start"]);
+    let before = std::fs::read(folder.join("a.disk")).unwrap();
+    works(&["run", "--disk", "a.disk", "--frames", "60"]);
+    assert!(std::fs::read(folder.join("a.disk")).unwrap() == before, "nothing has started yet");
+    assert!(works(&["run", "--disk", "a.disk", "--frames", "300", "--time", "1995-01-02 00:00"]).starts_with("A\n"));
+    let after = std::fs::read(folder.join("a.disk")).unwrap();
+    assert!(after.len() > (40 << 20) - 512, "it reaches to the last block");
+    let clock = u32::from_le_bytes(
+        after[(40 << 20) - 512..].iter().copied().chain([0; 4]).take(4).collect::<Vec<_>>().try_into().unwrap(),
+    );
+    assert!((86_401..86_406).contains(&clock), "{clock}");
+    assert!(!slime(&folder, &["run"]).0);
+    std::fs::write(folder.join("b.asm"), ".title \"B\"\n.id \"b\"\n.reset start\nstart: jmp start\n").unwrap();
+    works(&["asm", "b.asm"]);
+    let (_, _, errors) = slime(&folder, &["run", "b.slime", "--disk", "a.disk"]);
+    assert!(errors.contains("only Slime Station 1 has a disk and a clock\n  fix: "), "{errors}");
+}
+
+#[test]
+fn moves_files_on_and_off_a_disk() {
+    let folder = folder("disk");
+    let works = |args: &[&str]| {
+        let (worked, output, errors) = slime(&folder, args);
+        assert!(worked, "{args:?}: {errors}");
+        output
+    };
+    let fails = |args: &[&str]| {
+        let (worked, _, errors) = slime(&folder, args);
+        assert!(!worked, "{args:?}");
+        errors
+    };
+    std::fs::write(folder.join("a.txt"), "Hello").unwrap();
+    let program = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\nstart: jmp start\n";
+    std::fs::write(folder.join("a.asm"), program).unwrap();
+    works(&["asm", "a.asm"]);
+    works(&["disk", "new", "my.disk", "My disk"]);
+    assert!(std::fs::metadata(folder.join("my.disk")).unwrap().len() < 100_000, "the zeros are left out");
+    works(&["disk", "put", "my.disk", "a.txt", "notes/first note"]);
+    works(&["disk", "put", "my.disk", "a.slime", "system/start", "--time", "1995-12-25 09:30"]);
+    let expected = "1995-01-01 00:00:00             notes/
+1995-01-01 00:00:00          5  notes/first note
+1995-12-25 09:30:00             system/
+1995-12-25 09:30:00        136  system/start*
+";
+    assert_eq!(works(&["disk", "list", "my.disk"]), expected);
+    assert_eq!(works(&["disk", "list", "my.disk", "system"]), "1995-12-25 09:30:00        136  system/start*\n");
+    works(&["disk", "get", "my.disk", "notes/first note", "b.txt"]);
+    assert_eq!(std::fs::read(folder.join("b.txt")).unwrap(), b"Hello");
+    works(&["disk", "remove", "my.disk", "notes"]);
+    assert_eq!(works(&["disk", "list", "my.disk"]).lines().count(), 2);
+
+    assert!(fails(&["disk", "new", "my.disk"]).contains("there is a file already"));
+    assert!(fails(&["disk", "list", "a.txt"]).contains("this is not a disk of Slime Station 1"));
+    assert!(fails(&["disk", "get", "my.disk", "gone", "b.txt"]).contains("there is no `gone` on the disk"));
+    assert!(fails(&["disk", "put", "my.disk", "a.txt", "a", "--time", "noon"]).contains("`noon` is not a date"));
+    assert!(fails(&["disk", "put", "my.disk", "a.txt", "a", "--force"]).contains("there is no option `--force`"));
+    assert!(fails(&["disk", "eat", "my.disk"]).starts_with("usage:"));
 }

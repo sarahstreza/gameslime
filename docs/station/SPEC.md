@@ -71,7 +71,7 @@ Not measured: the cost of sharing one machine's memory between workers (each wor
 [Game Slime 2's CPU](../2/ISA.md), with the same opcodes and costs, at 49.152 MHz. The [assembler](ASM.md) is the same too. What an operating system needs on top of that is in [registers](#registers), and not in new instructions.
 
 - **Addresses have 28 bits**, not 24, so that there is room for more memory. A pair always had room for them. The top 4 bits must be 0.
-- **Interrupts** come from vertical blank, a chosen line, the [timer](#timer) and the [keyboard](#keyboard). Of several, the one with the lowest bit in `INT_ENABLE` goes first. Their handlers are in registers, which start with what the ROM's header says.
+- **Interrupts** come from vertical blank, a chosen line, the [timer](#timer), the [keyboard](#keyboard) and the [ports](#ports). Of several, the one with the lowest bit in `INT_ENABLE` goes first. Their handlers are in registers, which start with what the ROM's header says.
 
 ### Timing
 
@@ -115,6 +115,7 @@ A second fault before that stops the machine with its own report. So does the fi
 
 | Range | Size | Contents |
 |---|---|---|
+| `$0C00000–$0C000FF` | 256 bytes | [Settings](#settings-and-clock) |
 | `$0D00000–$0D05FFF` | 24 KB | Sprite table and palettes |
 | `$0E00000–$0E1FFFF` | 128 KB | ROM |
 | `$0FF0000–$0FFFFFF` | 64 KB | Registers |
@@ -123,13 +124,13 @@ A second fault before that stops the machine with its own report. So does the fi
 
 - **More memory follows the first**, without a gap.
 - **The tables and registers are where the console has them.** A program that uses names, such as `VIDEO`, can be built for either machine.
-- Everything else is unmapped, so using an address of 0 by mistake is caught. There is no save RAM. Programs keep things on a disk.
+- Everything else is unmapped, so using an address of 0 by mistake is caught. There is no save RAM. Programs keep things on a disk, and the settings are for the computer itself.
 
-At reset all RAM and registers are 0, except for `PC`, `SP`, the handlers and both master volumes, which are 256.
+At reset all RAM and registers are 0, except for `PC`, `SP`, the handlers, the settings, the clock, what the ports say about their devices, and both master volumes, which are 256.
 
 ### Registers
 
-Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers), except that `LINE` goes to 639 and `INT_ENABLE` has more bits: `INT_VBLANK` 1, `INT_LINE` 2, `INT_TIMER` 4 and `INT_KEYS` 8. Those of 4 bytes can only be written whole, with `stp`. A handler is the address of code, or 0 for none.
+Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers), except that `LINE` goes to 639 and `INT_ENABLE` has more bits: `INT_VBLANK` 1, `INT_LINE` 2, `INT_TIMER` 4, `INT_KEYS` 8 and `INT_DEVICES` 16. Those of 4 bytes can only be written whole, with `stp`. A handler is the address of code, or 0 for none.
 
 | Address | Access | Name | Contents |
 |---|---|---|---|
@@ -142,20 +143,23 @@ Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers
 | `$FF0814` | Both | `HANDLER_LINE` | The same for the chosen line |
 | `$FF0818` | Both | `HANDLER_TIMER` | The same for the timer |
 | `$FF081C` | Both | `HANDLER_KEYS` | The same for the keyboard |
-| `$FF0820` | Both | `HANDLER_FAULT` | The same for [faults](#faults) |
-| `$FF0824` | Both | `FAULT_STACK` | Address of the record of the stack for faults, 4 bytes |
-| `$FF0828` | Read | `FAULT_PC` | Address of the instruction that failed, 4 bytes |
-| `$FF082C` | Read | `FAULT_SP` | The program's `SP`, 4 bytes |
-| `$FF0830` | Read | `FAULT_TEXT` | The next character of the report, or 0 after the last |
-| `$FF0832` | Write | `FAULT_DONE` | 1 to allow another fault |
-| `$FF0834` | Write | `STACK` | Address of the record of a [stack](#stacks) to change to, 4 bytes |
-| `$FF0838` | Read | `STACK_POINTER` | `SP`, 4 bytes |
-| `$FF0840` | Read | `KEY_COUNT` | How many [key events](#keyboard) wait |
-| `$FF0842` | Read | `KEY_CODE` | The key of the oldest |
-| `$FF0844` | Read | `KEY_CHAR` | Its character |
-| `$FF0846` | Read | `KEY_MODIFIERS` | What was held with it |
-| `$FF0848` | Write | `KEY_NEXT` | 1 to remove the oldest |
-| `$FF0850` | Read | `KEYS_DOWN` | One bit for each key that is down, 32 bytes |
+| `$FF0820` | Both | `HANDLER_DEVICES` | The same for the devices in the [ports](#ports) |
+| `$FF0830` | Both | `HANDLER_FAULT` | The same for [faults](#faults) |
+| `$FF0834` | Both | `FAULT_STACK` | Address of the record of the stack for faults, 4 bytes |
+| `$FF0838` | Read | `FAULT_PC` | Address of the instruction that failed, 4 bytes |
+| `$FF083C` | Read | `FAULT_SP` | The program's `SP`, 4 bytes |
+| `$FF0840` | Read | `FAULT_TEXT` | The next character of the report, or 0 after the last |
+| `$FF0842` | Write | `FAULT_DONE` | 1 to allow another fault |
+| `$FF0844` | Write | `STACK` | Address of the record of a [stack](#stacks) to change to, 4 bytes |
+| `$FF0848` | Read | `STACK_POINTER` | `SP`, 4 bytes |
+| `$FF084C` | Read | `CLOCK` | The date and time, in seconds since 1995 began, 4 bytes. [Settings](#settings-and-clock) set it |
+| `$FF0850` | Read | `KEY_COUNT` | How many [key events](#keyboard) wait |
+| `$FF0852` | Read | `KEY_CODE` | The key of the oldest |
+| `$FF0854` | Read | `KEY_CHAR` | Its character |
+| `$FF0856` | Read | `KEY_MODIFIERS` | What was held with it |
+| `$FF0858` | Write | `KEY_NEXT` | 1 to remove the oldest |
+| `$FF0860` | Read | `KEYS_DOWN` | One bit for each key that is down, 32 bytes |
+| `$FF0900` | Both | `DEVICE1` | The [device](#ports) in port 1. The others follow at `$FF0940`, `$FF0980` and `$FF09C0` |
 
 ## Keyboard
 
@@ -164,7 +168,7 @@ Every press and release is an event. Up to 64 of them wait in line, and later on
 - **Events arrive at the start of vertical blank**, with the pads. If there are any, so does the keyboard interrupt.
 - **`KEY_CODE`** has the key's number in bits 0–7, as USB keyboards count them. It says where the key is and not what is printed on it. Bit 15, `KEY_RELEASED`, is a release, and bit 14, `KEY_REPEATED`, is a key that is still held.
 - **`KEY_CHAR`** is the character that the press types in the user's own layout, as a Unicode number up to `$FFFF`, or 0 if it types none. Releases have 0. So programs need no keyboard layouts. Enter always types 10, Tab 9, Backspace 8, Escape 27 and Delete 127. Control and Command do not change the character of a key.
-- **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen.
+- **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen. They lack some keys, so the page has buttons for Escape, Tab, Delete and the arrows there.
 - **`KEY_MODIFIERS`** is a sum of `MODIFIER_SHIFT` 1, `MODIFIER_CONTROL` 2, `MODIFIER_ALT` 4 and `MODIFIER_COMMAND` 8.
 - **`KEYS_DOWN`** is for games. The key with number n is bit n mod 16 of word n ÷ 16.
 
@@ -178,30 +182,89 @@ The names of the keys, such as `KEY_ENTER`, are in the [assembler's list](ASM.md
 
 ## Ports
 
-Four ports, all the same. Any device works in any of them, and any can be empty. As delivered, port 1 has a 40 MB hard drive, port 2 a cartridge reader and port 3 a network adapter. Port 4 is empty.
+Four ports, all the same. Any device works in any of them, and any can be empty. As delivered, port 1 has a 40 MB hard drive, port 2 a cartridge reader and port 3 a network adapter. Port 4 is empty. The network adapter is not built yet.
 
-Each port has the same registers: what kind of device it is and its name, a command, a status, an address in RAM and a count. A device takes commands and moves blocks of bytes to or from RAM while the CPU goes on, and then causes an interrupt. A program that knows the commands of one kind of device can use any device of that kind.
+A device moves blocks of 512 bytes, `BLOCK_SIZE`, to or from memory while the CPU goes on. `DEVICE1` to `DEVICE4` are the addresses of the ports' registers, `DEVICE_SIZE` or 64 bytes apart:
 
-| Kind | Commands |
-|---|---|
-| Disk | Read and write blocks of 512 bytes, and say how many there are |
-| Cartridge reader | The same, but it only reads. The save RAM of a cartridge can be written |
-| Network adapter | Send and receive [messages](../2/SPEC.md#link-port) |
-| Printer and others | Kinds reserved for later |
+| Offset | Access | Name | Contents |
+|---|---|---|---|
+| +0 | Read | `DEVICE_TYPE` | What is in the port, from the next table |
+| +2 | Read | `DEVICE_BUSY` | 1 while a command is carried out |
+| +4 | Read | `DEVICE_BLOCKS` | How many blocks it has, 4 bytes |
+| +8 | Read | `DEVICE_DELAY` | Lines before the first byte of each command |
+| +10 | Read | `DEVICE_RATE` | Bytes moved on each line after that |
+| +12 | Both | `DEVICE_BLOCK` | The command's first block, from 0, 4 bytes |
+| +16 | Both | `DEVICE_ADDRESS` | Where in memory it reads to or writes from, 4 bytes |
+| +20 | Both | `DEVICE_COUNT` | How many blocks |
+| +22 | Write | `DEVICE_COMMAND` | `READ_BLOCKS` 1 or `WRITE_BLOCKS` 2, which starts it |
+| +32 | Read | `DEVICE_NAME` | Its name, 32 bytes that end in 0 |
 
-- **Speed:** the first hard drive moves 4 MB per second after a delay of 10 ms, like a good one of 1995. The delay is always the same, so results are too. Another drive can have other numbers and another size, which programs ask it for.
-- **The keyboard, the mouse and the pads** have sockets of their own and take no port.
+With nothing in the port, all that can only be read is 0.
+
+| Type | | Commands |
+|---|---|---|
+| 0 | `TYPE_NONE` | None |
+| 1 | `TYPE_DISK` | Read and write |
+| 2 | `TYPE_CARTRIDGE` | Read. The cartridge's bytes are blocks from 0, with 0 after the last |
+
+- **A command takes time.** After `DEVICE_DELAY` lines have started, each further one makes `DEVICE_RATE` bytes due. A block moves whole, at the start of the line when its last byte is due.
+- **When the last block has moved**, `DEVICE_BUSY` is 0 and the devices' interrupt comes. All four share it, so the handler looks at each port that it had given something to do.
+- **Different devices work at the same time.** One device has one command at a time.
+- **What moves is what is there at that moment.** Changing the memory before the command has finished changes what is written.
+- **Errors stop the program**, and it has changed nothing: a command for an empty port or a busy one, writing to what can only be read, blocks past the last, a count of 0, and memory at an odd address or not all in work RAM or in video RAM. So does writing `DEVICE_BLOCK`, `DEVICE_ADDRESS` or `DEVICE_COUNT` while it is busy.
+- **What is in the ports** only changes while the computer is off.
+
+| Device of the first model | Size | Delay | Rate |
+|---|---|---|---|
+| Hard drive | 40 MB, 81,920 blocks | 384 lines, 10 ms | 105 bytes a line, 4 MB per second |
+| Cartridge reader | What the cartridge has | 1 line | 512 bytes a line, 20 MB per second |
+
+Another device can have other numbers, so a program asks for them. The delay is always the same, so results are too.
+
+Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the network adapter, and a printer. **The keyboard, the mouse and the pads** have sockets of their own and take no port.
+
+## Settings and clock
+
+**`SETTINGS`** is 256 bytes of memory, `SETTINGS_SIZE`, that stay when the computer is off and belong to no disk. New ones are all 0. The machine itself uses only the first 4 bytes. The rest is for the [BIOS](#bios).
+
+**`CLOCK`** is seconds since 1995 began, in the person's own time. It starts from the host's clock when the computer is switched on, and then counts cycles. The host can put it right, as the page does after it was asleep. The first 4 bytes of the settings are added to it, so that it can be set: they are how many seconds it is ahead of the host's, or behind if they are negative.
+
+## Programs
+
+A program is one file, the same on a cartridge and on a disk. Its header is that of a [Game Slime 2 cartridge](../2/SPEC.md#cartridge-and-tools), with 3 as the console. It is loaded, with its header, at `$1010000` in work RAM, and its variables come after it. A file whose start is in ROM is a ROM for the machine itself.
 
 ## BIOS
 
-A program in ROM, written in the machine's own assembly. At power-on it counts the memory, lists what is in the ports and starts the first device in the boot order that has something to start. Pressing Delete opens the setup:
+The machine's ROM, written in its own assembly: [`games/station/bios`](../../games/station/bios/bios.asm). At power-on it counts the memory and lists what is in the ports. For 2 seconds it waits for the Delete key, which opens the setup, or for Enter, which goes on at once. Then it starts the first port that has something to start:
 
-- Boot order, and a one-time choice of device
-- Date and time
-- What is in each port
-- How to show the cartridges of the older consoles
+- **A cartridge reader** whose cartridge is a [program](#programs) for this computer
+- **A disk** with the program [`system/start`](DISK.md#starting-the-computer)
 
-The settings are kept in 256 bytes of their own, apart from the disk. The clock starts from the host's time and then counts cycles, and the setup changes how far apart the two are.
+For a port with anything else, it says why it cannot start that, and tries the next. If there is nothing to start, it offers the setup, or to look again.
+
+**The setup** has these lines. Up and down choose one, left and right change it, and Escape leaves:
+
+- The order in which ports are tried, with what is in each. As long as nobody changes it, cartridges come first and then disks, so a cartridge in the reader starts.
+- The date and time
+- A port to start from now, without changing the order
+
+What it changes is in the [settings](#settings-and-clock) at once:
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 | How far the clock is ahead of the host's |
+| 4 | 4 | The ports in the order to try them, 1 to 4, a byte for each. 0 stands for the order that comes by itself |
+| 8 | 248 | 0; reserved |
+
+**A program starts** with the machine as it is after a reset:
+
+- `r0` is the port that it came from, 1 to 4. The other registers hold nothing in particular.
+- Its header sets the handlers of vertical blank and lines, and its stack, which is what its variables leave of work RAM.
+- Interrupts are off, and all of `INT_ENABLE`.
+- Work RAM has the program at `$1010000` and is 0 everywhere else. Video RAM, palettes and sprites are 0, layers are off, and it is silent.
+- `CLOCK`, the settings and the ports are as they were.
+
+Nothing of the BIOS stays in memory, and there is no way to call it.
 
 ## Older cartridges
 
@@ -223,7 +286,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 
 **A program can run anywhere in memory.** Jumps hold whole addresses, so the assembler lists where the addresses in a program are, and Ooze adjusts them when it loads the program.
 
-**Its file system** has folders, long names, sizes, dates and a mark for programs. There is one user and there are no permissions.
+**Its [file system](DISK.md)** has folders, long names, sizes, dates and a mark for programs. There is one user and there are no permissions.
 
 **Installing and upgrading:**
 
@@ -233,7 +296,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 - **Settings and the user's own programs are not in it**, so an upgrade leaves them alone.
 - The BIOS finds the system through the file system, and not at a fixed place on the disk. So it does not matter where on the disk an upgrade puts it.
 
-**Tools on the host:** `slime asm` also builds programs for this machine, and a new `slime disk` makes a disk image and moves files in and out of it.
+**Tools on the host:** `slime asm` also builds programs for this machine, and `slime disk` makes disks and moves files in and out of them.
 
 ## Network
 
@@ -262,11 +325,11 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first is built, and [`games/station/station.asm`](../../games/station/station.asm) shows what it can do.
+Each step is one pull request, ending in something that runs on the page. The first two are built. [`games/station/system`](../../games/station/system/system.asm) is what the disk starts until there is Ooze, and [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
-2. **Ports, the hard drive and the BIOS**: devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
-3. **Older cartridges**: the reader, and all of the library in 640×480, 3D included. This is also where 3D moves to several workers.
+2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
+3. **Older cartridges**: all of the library in 640×480, 3D included, and how to show them as a line of the setup. This is also where 3D moves to several workers.
 4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
 5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, with a demo of 2,000 triangles at 60 frames per second.

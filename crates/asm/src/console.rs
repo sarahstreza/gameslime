@@ -169,7 +169,7 @@ impl Console {
                 ".vblank",
                 ".word",
             ],
-            Console::Two | Console::Station => &[
+            Console::Two => &[
                 ".art",
                 ".asset",
                 ".byte",
@@ -184,6 +184,28 @@ impl Console {
                 ".long",
                 ".macro",
                 ".reset",
+                ".sticks",
+                ".title",
+                ".var",
+                ".vblank",
+                ".word",
+            ],
+            Console::Station => &[
+                ".art",
+                ".asset",
+                ".byte",
+                ".console",
+                ".endasset",
+                ".endm",
+                ".fill",
+                ".float",
+                ".id",
+                ".include",
+                ".line",
+                ".long",
+                ".macro",
+                ".reset",
+                ".rom",
                 ".sticks",
                 ".title",
                 ".var",
@@ -253,6 +275,8 @@ impl Console {
         ];
         if self == Console::Two {
             kinds.push(("save RAM", SAVE.into()..SAVE_END.into()));
+        } else {
+            kinds.push(("the settings", SAVE.into()..i64::from(SAVE) + Station::SAVE_SIZE as i64));
         }
         kinds
     }

@@ -1,6 +1,7 @@
 //! Why the machine stopped. Anything the specification does not define ends here.
 
 use crate::copier::CopyError;
+use crate::device::DeviceError;
 use crate::float;
 use crate::isa::{self, DecodeError, LONGEST};
 use crate::machine::Cpu;
@@ -65,6 +66,11 @@ pub enum Stop {
     Copy(CopyError),
     Video(VideoError),
     Sound(SoundError),
+    /// A command that the device in a port cannot carry out. Ports count from 1.
+    Device {
+        port: u8,
+        error: DeviceError,
+    },
     /// A list of commands for the 3D unit, before it had finished the last one.
     SceneBusy,
     /// Commands count from 0.
@@ -140,6 +146,7 @@ impl fmt::Display for Stop {
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
             Stop::Video(error) => write!(f, "cannot draw {error}"),
             Stop::Sound(error) => write!(f, "cannot play {error}"),
+            Stop::Device { port, error } => write!(f, "cannot use port {port}: {error}"),
             Stop::SceneBusy => write!(f, "wrote to SCENE while the 3D unit works; wait until SCENE_BUSY is 0"),
             Stop::Scene { command, problem } => write!(f, "3D command {command}: {problem}"),
         }

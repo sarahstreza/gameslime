@@ -49,7 +49,7 @@ pub(crate) struct Stack {
 /// Where the CPU goes at each interrupt, or 0. Their order is that of the bits of `INT_ENABLE`, and
 /// the first that is due goes first.
 pub(crate) type Handlers = [u32; HANDLERS.len()];
-const HANDLERS: [&str; 4] = ["vertical blank", "line", "timer", "keyboard"];
+const HANDLERS: [&str; 5] = ["vertical blank", "line", "timer", "keyboard", "device"];
 
 #[derive(Clone, Debug)]
 pub struct Machine<M: Model = Two> {
@@ -106,7 +106,7 @@ impl<M: Model> Machine<M> {
                 sleep: Sleep::Awake,
             },
             stack,
-            handlers: [cart.vblank, cart.line, 0, 0],
+            handlers: [cart.vblank, cart.line, 0, 0, 0],
             devices: M::Devices::default(),
             cart,
             ram: vec![0; specs.ram as usize],

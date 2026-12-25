@@ -10,8 +10,12 @@ license.workspace = true
 slime-core = { path = "../core" }
 slime-core2 = { path = "../core2" }
 
+[build-dependencies]
+slime-asm = { path = "../asm" }
+
 [dev-dependencies]
 slime-asm = { path = "../asm" }
+slime-disk = { path = "../disk" }
 
 [lints]
 workspace = true

@@ -1,5 +1,6 @@
 import { Console, FrameClock } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
+import { Disk, checkDisk, diskFile } from "./disk.js";
 import { Commands, Gamepads } from "./gamepads.js";
 import { Keyboard } from "./keyboard.js";
 import { Pad } from "./pad.js";
@@ -54,12 +55,80 @@ const allowSound = () => {
 
 const gamepads = new Gamepads();
 
-/** Play a loaded game until it stops or `signal` aborts. */
-const play = (game, id, speaker, signal) => {
+/** What the settings of the computer are kept under. They stay the same whatever is in its ports. */
+const COMPUTER = "station";
+const newDisk = async () => new Uint8Array(await load("station/station.disk"));
+const notice = (text) => show("notice", text);
+
+/** Put the disk and the settings in a computer, and let the page's buttons work it. */
+const setUpComputer = async (game, restart, signal) => {
+  game.loadSave(readSave(COMPUTER, storage));
+  const disk = await Disk.open(newDisk, notice);
+  signal.addEventListener("abort", () => disk.close(), { once: true });
+  if (signal.aborted) return disk.close();
+  game.insertDisk(disk.pieces);
+  disk.pieces = [];
+  game.setClock(new Date());
+  // While the page is hidden, the computer and its clock stand still.
+  document.addEventListener("visibilitychange", () => document.hidden || game.setClock(new Date()), { signal });
+
+  const dialog = element("disk-dialog");
+  const listen = (id, listener) => element(id).addEventListener("click", listener, { signal });
+  const change = async (question, bytes) => {
+    if (!confirm(question)) return;
+    try {
+      await disk.replace(bytes);
+      dialog.close();
+      restart();
+    } catch (error) {
+      show("disk-error", `Could not change the disk: ${error.message}`);
+    }
+  };
+  listen("restart", restart);
+  listen("disk", () => {
+    show("disk-error", "");
+    dialog.showModal();
+  });
+  listen("save-disk", () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([diskFile(game.disk)], { type: "application/octet-stream" }));
+    link.download = "slime-station.disk";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  });
+  listen("load-disk", () => element("disk-file").click());
+  listen("new-disk", async () => {
+    try {
+      await change("Replace everything on the computer's disk with what a new one has?", await newDisk());
+    } catch (error) {
+      show("disk-error", error.message);
+    }
+  });
+  element("disk-file").addEventListener("change", async ({ target }) => {
+    const [file] = target.files;
+    target.value = ""; // so that the same file can be chosen again
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      checkDisk(bytes);
+      await change(`Replace everything on the computer's disk with ${file.name}?`, bytes);
+    } catch (error) {
+      show("disk-error", `${file.name}: ${error.message}`);
+    }
+  }, { signal });
+  signal.addEventListener("abort", () => dialog.close(), { once: true });
+  return disk;
+};
+
+/** Play a loaded game until it stops or `signal` aborts. `disk` is the computer's, if it is one. */
+const play = (game, id, disk, speaker, signal) => {
   const pad = new Pad(element("pad"), gamepads, signal, { keys: !game.keyboard });
-  const keyboard = game.keyboard ? new Keyboard(element("typing"), signal) : undefined;
+  const keyboard = game.keyboard ? new Keyboard(element("typing"), element("keys"), signal) : undefined;
   // A tap on the screen or a button of the page takes the focus from the keyboard.
-  if (keyboard) element("player").parentElement.addEventListener("click", () => keyboard.focus(), { signal });
+  if (keyboard) {
+    element("player").parentElement.addEventListener("click", () => element("disk-dialog").open || keyboard.focus(), { signal });
+    element("disk-dialog").addEventListener("close", () => keyboard.focus(), { signal });
+  }
   const clock = new FrameClock();
   const update = (now) => {
     if (signal.aborted) return;
@@ -76,6 +145,7 @@ const play = (game, id, speaker, signal) => {
     }
     const save = game.takeSave();
     if (save) writeSave(id, save, storage);
+    disk?.write(game.takeDiskChanges(), notice);
     draw(game);
     show("log", game.log);
     if (error) show("error", error.message);
@@ -95,18 +165,26 @@ const useKeyboard = (used) => {
   document.body.classList.toggle("computer", used);
 };
 
-/** Load a game and play it. It waits for the Play button unless a tap has already allowed sound. */
-const open = async ({ cartridge: file }, signal) => {
+/**
+ * Load a game and play it. It waits for the Play button unless a tap has already allowed sound.
+ * `restart` opens it again.
+ */
+const open = async ({ cartridge: file }, restart, signal) => {
   const button = element("play");
   button.hidden = speaker !== undefined;
   button.disabled = true;
   show("log", "");
   show("error", "");
+  notice("");
   screen.clearRect(0, 0, canvas.width, canvas.height);
   try {
-    const [wasm, cartridge] = await Promise.all([load("slime.wasm"), load(file)]);
-    const id = gameId(cartridge);
-    const game = await Console.start(wasm, cartridge, readSave(id, storage));
+    // The computer also starts without a cartridge.
+    const [wasm, cartridge] = await Promise.all([load("slime.wasm"), file && load(file)]);
+    const game = await Console.start(wasm, cartridge);
+    const id = game.keyboard ? COMPUTER : gameId(cartridge);
+    let disk;
+    if (game.keyboard) disk = await setUpComputer(game, restart, signal);
+    else game.loadSave(readSave(id, storage));
     if (signal.aborted) return;
     useSticks(game.sticks);
     useKeyboard(game.keyboard);
@@ -119,7 +197,7 @@ const open = async ({ cartridge: file }, signal) => {
       button.hidden = true;
     }
     const sound = await speaker;
-    if (!signal.aborted) play(game, id, sound, signal);
+    if (!signal.aborted) play(game, id, disk, sound, signal);
   } catch (error) {
     if (!signal.aborted) show("error", error.message);
   }
@@ -217,9 +295,13 @@ try {
   let leave = new AbortController();
   /** Whether the list is the page before this one in the browser's history. */
   let listIsBehind = false;
-  const route = () => {
+  const start = (game) => {
     leave.abort();
     leave = new AbortController();
+    open(game, () => start(game), leave.signal);
+  };
+  const route = () => {
+    leave.abort();
     useSticks(false);
     useKeyboard(false);
     const game = gameAt(location.hash, games);
@@ -229,7 +311,7 @@ try {
     document.body.classList.toggle("playing", game !== undefined);
     document.body.classList.toggle("no-controls", game?.controls.length === 0);
     document.title = game ? `${game.title} · Game Slime` : "Game Slime";
-    if (game) open(game, leave.signal);
+    if (game) start(game);
   };
   const leaveGame = () => {
     if (listIsBehind) history.back();

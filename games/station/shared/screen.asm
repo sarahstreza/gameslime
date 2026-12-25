@@ -161,6 +161,55 @@ bar_print:
         pop  r8
         ret
 
+; Write two digits in the bar.
+; In: r0 = column, r1 = number, 0-99.
+bar_two_digits:
+        push r8
+        push r9
+        ext  p1, r1
+        mov  r4, #10
+        mod  r9, p1, r4
+        div  p1, p1, r4
+        mov  r1, r2
+        mov  r8, r0
+        add  r1, #'0'
+        call bar_char
+        mov  r0, r8
+        add  r0, #1
+        mov  r1, r9
+        add  r1, #'0'
+        call bar_char
+        pop  r9
+        pop  r8
+        ret
+
+; Write the time of day at the right of the bar: 00:00:00.
+; In: p0 = seconds since any midnight.
+bar_time:
+        pushp p4
+        movp p4, p0
+        mov  r0, #COLUMNS - 3
+        call @two
+        mov  r0, #COLUMNS - 6
+        call @two
+        mov  r2, #24
+        mod  r1, p4, r2
+        mov  r0, #COLUMNS - 9
+        call bar_two_digits
+        mov  r0, #COLUMNS - 4
+        mov  r1, #':'
+        call bar_char
+        mov  r0, #COLUMNS - 7
+        mov  r1, #':'
+        call bar_char
+        popp p4
+        ret
+
+@two:   mov  r2, #60                    ; two digits of p4, and then the rest of it
+        mod  r1, p4, r2
+        div  p4, p4, r2
+        jmp  bar_two_digits
+
 ; Write a letter and go on to the next place. 10 goes to a new row.
 ; In: r0 = character.
 put_char:
