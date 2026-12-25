@@ -557,6 +557,7 @@ arrange_restart:
         mov  r0, #NOBODY
         stw  [ball_last], r0
         stw  [ball_before], r0
+        stw  [ball_player], r0
         ldw  r0, [restart_side]
         stw  [side_with_ball], r0
         call clear_offside

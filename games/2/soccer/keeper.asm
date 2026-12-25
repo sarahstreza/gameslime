@@ -13,6 +13,16 @@ think_keeper:
         ldw  r1, [ball_held]
         test r1, r1
         jne  keeper_holds
+        ; At the feet. Neither the crouch nor the stance with the ball in the hands ends by itself, and in them
+        ; nobody plays on: the whole match would wait for this keeper.
+        call calm_down
+        cmp  r0, #ACT_HOLD
+        jne  @stands
+        mov  r0, #ACT_RUN
+        stw  [p7 + P_ACTION], r0
+@stands:
+        call has_pad
+        jeq  @done                    ; the pad plays them like anybody else
         jmp  think_on_ball
 @without:
         ldw  r0, [p7 + P_ACTION]
@@ -55,7 +65,7 @@ find_number:
         shrp p0, #7
         ret
 
-; From the crouch back to running.
+; From the crouch back to running. Out: r0 = the action.
 calm_down:
         ldw  r0, [p7 + P_ACTION]
         cmp  r0, #ACT_READY
@@ -122,68 +132,105 @@ keeper_place:
         jmp  act
 @done:  ret
 
+; Where the ball will cross a line across the pitch, by its worked-out path, which knows of the air, the bend
+; and the bounces. In: p5 = the x of the line. Out: Z is set if it will, and then `cross_time`, `cross_y` and
+; `cross_z`. Changes p0 to p4.
+        .var cross_time, 4
+        .var cross_y, 4
+        .var cross_z, 4
+find_crossing:
+        movp p4, #path
+        mov  r4, #0
+        ldp  p0, [p4]
+        subf p0, p5                   ; p0 = how far it is before the line at one point,
+@next:  ldp  p1, [p4 + PATH_SIZE]
+        subf p1, p5                   ; and p1 at the next one
+        movp p3, p0
+        mulf p3, p1
+        cmpf p3, #0
+        jgts @same_side
+        movp p3, p0
+        subf p3, p1
+        cmpf p3, #0
+        jeq  @same_side
+        divf p0, p3                   ; the share of the way between them
+        ext  p1, r4
+        itof p1, p1
+        addf p1, p0
+        mulf p1, #PATH_STEP
+        stp  [cross_time], p1
+        .macro between axis, to
+        ldp  p1, [p4 + PATH_SIZE + \axis]
+        ldp  p3, [p4 + \axis]
+        subf p1, p3
+        mulf p1, p0
+        addf p1, p3
+        stp  [\to], p1
+        .endm
+        between 4, cross_y
+        between 8, cross_z
+        cmp  r0, r0
+        ret
+@same_side:
+        movp p0, p1
+        addp p4, #PATH_SIZE
+        add  r4, #1
+        cmp  r4, #PATH_POINTS - 1
+        jne  @next
+        cmp  r4, #0
+        ret
+
 ; Does the free ball fly at the goal? Then move or dive in time. Sets `threat`.
 watch_shot:
         ldp  p0, [p6 + T_WAY]
-        ldp  p4, [ball_speed_x]
-        movp p1, p4
+        ldp  p1, [ball_speed_x]
         mulf p1, p0
-        cmpf p1, #-7
+        cmpf p1, #-5
         jgts @done
         mulf p0, #-LONG_HALF
-        ldp  p1, [ball_x]
-        subf p0, p1
-        divf p0, p4                   ; the time until it is at the line
-        cmpf p0, #0
-        jles @done
-        cmpf p0, #1.5
-        jgts @done
-        ; Where will it be there?
-        ldp  p1, [ball_speed_z]
-        mulf p1, p0
-        ldp  p2, [ball_z]
-        addf p1, p2
+        movp p5, p0
+        call find_crossing
+        jne  @done
+        ldp  p1, [cross_z]
+        stp  [line_z], p1
         absf p1
         cmpf p1, #GOAL_HALF + 0.9
         jgts @done
-        .macro height_at to, time, other
-        movp \to, \time
-        mulf \to, #-GRAVITY * 0.5
-        ldp  \other, [ball_speed_y]
-        addf \to, \other
-        mulf \to, \time
-        ldp  \other, [ball_y]
-        addf \to, \other
-        .endm
-        height_at p1, p0, p2
+        ldp  p1, [cross_y]
         cmpf p1, #GOAL_TALL + 0.5
         jgts @done
-        mov  r0, #1
-        stw  [threat], r0
-        ; It takes a moment to see where it goes: from 4 frames to 14.
+        ldp  p0, [cross_time]
+        stp  [line_time], p0
+        ; It takes a moment to see where it goes: from 8 frames to 18.
         ldw  r0, [p7 + P_STRENGTH]
         shr  r0, #3
-        mov  r1, #17
+        mov  r1, #21
         sub  r1, r0
         ldw  r0, [ball_free]
         cmp  r0, r1
         jltu @wait
         ; When does it pass the keeper, and where?
         ldp  p5, [p7 + P_X]
-        ldp  p1, [ball_x]
-        subf p5, p1
-        divf p5, p4                   ; p5 = the time until then
+        call find_crossing
+        jne  @past
+        ; Over their head? Then back to the line, where it comes down.
+        ldp  p0, [cross_y]
+        cmpf p0, #2.45
+        jgts @back
+        ldp  p0, [line_time]
+        cmpf p0, #1.5
+        jgts @done                    ; there is time to go and get it
+        mov  r0, #1
+        stw  [threat], r0
+        ldp  p5, [cross_time]         ; p5 = the time until then
         cmpf p5, #0.02
         jgts @before
         movf p5, #0.02
 @before:
-        ldp  p4, [ball_speed_z]
-        mulf p4, p5
-        ldp  p1, [ball_z]
-        addf p4, p1
+        ldp  p4, [cross_z]
         ldp  p1, [p7 + P_Z]
         subf p4, p1                   ; p4 = how far to the side
-        height_at p2, p5, p1
+        ldp  p2, [cross_y]            ; p2 = how high
         cmpf p2, #0
         jges @high
         movf p2, #0
@@ -214,8 +261,8 @@ watch_shot:
         ldw  r2, [p7 + P_STRENGTH]
         ext  p1, r2
         itof p1, p1
-        mulf p1, #0.028
-        addf p1, #3.0                 ; the most that this keeper can do
+        mulf p1, #0.03
+        addf p1, #1.8                 ; the most that this keeper can do
         cmpf p0, p1
         jles @fast
         movp p0, p1
@@ -251,15 +298,41 @@ watch_shot:
         movf p0, #4.4
         stp  [p7 + P_WANT], p0
         ret
-@wait:  ldp  p0, [p7 + P_X]
+@past:  ; It is behind the keeper already.
+        call calm_down
+        jmp  @hurry
+@back:  ; With the back to the goal, at least half a meter in front of the line.
+        call calm_down
+        ldw  r0, [p7 + P_FLAGS]
+        or   r0, #FLAG_WATCH
+        stw  [p7 + P_FLAGS], r0
+@hurry: mov  r0, #1
+        stw  [threat], r0
+        ldp  p0, [p6 + T_WAY]
+        mulf p0, #-LONG_HALF + 0.5
+        stp  [p7 + P_WANT_X], p0
+        ldp  p0, [line_z]
+        limit p0, -GOAL_HALF, GOAL_HALF
+        stp  [p7 + P_WANT_Z], p0
+        ldp  p0, [p7 + P_TOP]
+        stp  [p7 + P_WANT], p0
+        ret
+@wait:  ldp  p0, [line_time]
+        cmpf p0, #1.5
+        jgts @done
+        mov  r0, #1
+        stw  [threat], r0
+        ldp  p0, [p7 + P_X]
         stp  [p7 + P_WANT_X], p0
         ldp  p0, [p7 + P_Z]
         stp  [p7 + P_WANT_Z], p0
 @done:  ret
+        .var line_time, 4             ; when it gets to the goal, and where
+        .var line_z, 4
 
-; In: r0 = the action, r1 = the side.
+; In: r0 = the action, r1 = the side. That goes to P_AIM, as `find_first` writes to P_MARK all the time.
 begin_save:
-        stw  [p7 + P_MARK], r1
+        stw  [p7 + P_AIM], r1
         mov  r2, #0
         stw  [p7 + P_KICK], r2
         mov  r2, #$4000
@@ -290,7 +363,7 @@ keeper_reach:
         subf p5, p1
         ldp  p1, [p6 + T_WAY]
         mulf p5, p1
-        ldw  r0, [p7 + P_MARK]
+        ldw  r0, [p7 + P_AIM]
         test r0, r0
         jne  @side
         negf p5                       ; p5 = how far to the side of the dive
@@ -311,12 +384,19 @@ keeper_reach:
         jgts @done
         jmp  @reached
 @dive:  movf p1, #1.25                ; how high the arms are
+        movf p2, #0.9
+        ; From frame 28 on they fall, by 45 millimeters each, down to the grass.
         ldw  r6, [p7 + P_TIME]
-        movf p2, #0.85
-        cmp  r6, #30
-        jltu @arms
-        movf p1, #0.35
-        movf p2, #0.55
+        sub  r6, #28
+        jles @arms
+        ext  p3, r6
+        itof p3, p3
+        mulf p3, #0.045
+        subf p1, p3
+        cmpf p1, #0.45
+        jges @arms
+        movf p1, #0.45
+        movf p2, #0.6
         jmp  @arms
 @low:   movf p1, #0.35
         movf p2, #0.6
@@ -344,16 +424,39 @@ keeper_reach:
         ldp  p0, [ball_speed_x]
         ldp  p1, [ball_speed_z]
         length p4, p0, p1, p2
-        ; Rarely it goes through the hands of a bad one: up to one in six.
-        ldw  r1, [p7 + P_STRENGTH]
-        mov  r0, #99
-        sub  r0, r1
-        mov  r1, #150
-        mul  p1, r0, r1
-        ldw  r0, [RANDOM]
-        cmp  r0, r2
-        jltu @through
-        call count_save
+        ; A hard one can go through the hands: with each meter per second above 17 one in 40 more often, and
+        ; more so at the end of a stretch. One straight at the keeper hardly ever does.
+        movp p0, p4
+        subf p0, #17
+        mulf p0, #0.025
+        cmpf p0, #0
+        jles @sure                    ; never a slow one
+        movp p1, p5
+        subf p1, #1.0
+        mulf p1, #0.6
+        cmpf p1, #0
+        jles @no_stretch
+        addf p0, p1
+@no_stretch:
+        ldw  r5, [p7 + P_ACTION]
+        cmp  r5, #ACT_CATCH
+        jeq  @straight
+        cmp  r5, #ACT_LEAP
+        jne  @hands
+@straight:
+        mulf p0, #0.25
+@hands: ; That is for a keeper of 75. The best ones do so half as often.
+        ldw  r2, [p7 + P_STRENGTH]
+        neg  r2
+        add  r2, #110
+        ext  p1, r2
+        itof p1, p1
+        mulf p1, #1.0 / 35.0
+        mulf p0, p1
+        random_part p1, r2
+        cmpf p1, p0
+        jlts @through
+@sure:  call count_save
         ; Held, or only turned away?
         mov  r1, #$E800
         ldw  r5, [p7 + P_ACTION]      ; (r8 is part of p4)
@@ -381,16 +484,38 @@ keeper_reach:
         cmp  r4, #$8000
         jltu @front
         mulf p0, #-1.4
-@front: stp  [ball_speed_x], p0
+@front: movp p2, p0
         random_part p0, r0
         mulf p0, #6
         addf p0, #5
         mulf p0, p1
-        ldw  r4, [p7 + P_MARK]
-        test r4, r4
+        ldw  r6, [p7 + P_AIM]
+        test r6, r6
         jne  @left
         negf p0
 @left:  stp  [ball_speed_z], p0
+        ; But never into the own goal: if it would not pass the post, it goes to the front.
+        movp p3, p2
+        mulf p3, p1
+        cmpf p3, #0
+        jges @beside
+        ldp  p3, [ball_x]
+        absf p3
+        negf p3
+        addf p3, #LONG_HALF           ; how far it is to the line
+        mulf p3, p0
+        movp p0, p2
+        absf p0
+        divf p3, p0
+        ldp  p0, [ball_z]
+        addf p3, p0
+        absf p3
+        cmpf p3, #GOAL_HALF + 0.8
+        jges @beside
+        absf p2
+        mulf p2, p1
+@beside:
+        stp  [ball_speed_x], p2
         random_part p0, r0
         mulf p0, #4.5
         stp  [ball_speed_y], p0
@@ -424,11 +549,13 @@ count_save:
 @done:  ret
         .var excited, 2
 
-; A keeper gets to a ball on the grass.
+; A keeper gets to a ball on the grass, perhaps out of the crouch.
 keeper_gets:
+        call calm_down
         ldw  r1, [p7 + P_TEAM]
         record p6, r1, 7, teams
-        ; Only in the box, and not when a teammate passed it back.
+        ; Only in the box, and not when a teammate passed it back to them with the foot. A tackle, or a pass
+        ; that was for somebody else, does not count.
         ldp  p0, [p7 + P_X]
         ldp  p1, [p6 + T_WAY]
         mulf p0, p1
@@ -438,6 +565,10 @@ keeper_gets:
         absf p1
         cmpf p1, #BOX_HALF
         jgts give_ball
+        call find_number
+        ldw  r1, [ball_to]
+        cmp  r0, r1
+        jne  @hands
         ldw  r0, [ball_before]
         cmp  r0, #NOBODY
         jeq  @hands
@@ -473,7 +604,13 @@ keeper_holds:
         stp  [p7 + P_WANT_X], p0
         ldp  p0, [p7 + P_Z]
         stp  [p7 + P_WANT_Z], p0
-        ldw  r0, [p7 + P_ACTION]
+        call calm_down
+        cmp  r0, #ACT_RUN
+        jne  @busy
+        mov  r0, #ACT_HOLD
+        mov  r1, #0
+        call act
+@busy:  ldw  r0, [p7 + P_ACTION]
         cmp  r0, #ACT_HOLD
         jne  @done                    ; still on the ground, or throwing
         ldw  r8, [p7 + P_RUN]

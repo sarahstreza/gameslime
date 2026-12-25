@@ -210,6 +210,8 @@ release_kick:
         mov  r0, #1
         stw  [ball_kicked], r0
         call touch_ball
+        ldw  r0, [ball_last]
+        stw  [ball_player], r0
         ; For the numbers after the match.
         ldw  r0, [p7 + P_TEAM]
         stw  [pass_side], r0
@@ -245,6 +247,7 @@ touch_ball:
         ldw  r0, [p7 + P_TEAM]
         stw  [side_with_ball], r0
         ret
+        .var ball_player, 2           ; who kicked it or had it at their feet last. Whom it only hits does not count
         .var ball_before, 2           ; who had touched it before the last one did
         .var side_with_ball, 2        ; the team that has the ball, or had it last
         .var touch_time, 2            ; frames since the last kick
@@ -273,8 +276,8 @@ lead_teammate:
         mulf p3, p2
         addf p1, p3
         ; Not over the line.
-        limit p0, -LONG_HALF + 1.0, LONG_HALF - 1.0
-        limit p1, -WIDE_HALF + 1.0, WIDE_HALF - 1.0
+        limit p0, -LONG_HALF + 2.0, LONG_HALF - 2.0
+        limit p1, -WIDE_HALF + 2.5, WIDE_HALF - 2.5
         ret
 
 ; The teammate that a kick means who goes in some direction.
