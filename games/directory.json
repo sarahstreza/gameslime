@@ -62,7 +62,7 @@
   },
   {
     "game": "2/airlines",
-    "about": "Fly a small plane anywhere on Earth, from any of 4,500 real airports with their real runways. Take off, look around, and land in one piece. For Game Slime 2. A flight simulator that is still growing.",
+    "about": "Fly a small plane anywhere on Earth, from any of 4,500 real airports with their real runways. Take off, look around, and land in one piece, by day or by night, in sunshine or in fog. For Game Slime 2. A flight simulator that is still growing.",
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["R2 L2", "Power"], ["L R", "Rudder"], ["A", "Brakes"],
       ["B + stick or cross", "Flaps ◀ ▶, trim ▲ ▼"], ["Right stick", "Look around"],

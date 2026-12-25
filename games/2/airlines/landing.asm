@@ -349,8 +349,12 @@ judge_landing:
 @look:  ldw  r0, [landing]
         test r0, r0
         jeq  @done
-        ldp  p0, [air_speed]
-        cmpf p0, #2
+        ldp  p0, [speed_x]            ; over the ground, because there is wind
+        mulf p0, p0
+        ldp  p1, [speed_z]
+        mulf p1, p1
+        addf p0, p1
+        cmpf p0, #4
         jgts @done
         mov  r0, #0
         stw  [landing], r0

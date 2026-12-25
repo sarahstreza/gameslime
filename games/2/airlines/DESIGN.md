@@ -15,7 +15,7 @@ Each stage is a whole game that can be played on the page.
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
-| 2 | The whole planet and its airports, a map, time of day, weather, faster time | The planet and the map are built |
+| 2 | The whole planet and its airports, a map, time of day, weather, faster time | All but faster time is built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Planned |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
@@ -47,6 +47,18 @@ What was decided for the later ones:
 - **What stands on the land follows from its kind.** Each cell has dice of its own, so the same trees are always in the same place, and none of them is stored. [`kinds.asm`](kinds.asm) says what grows where.
 - **Text and dials are flat pixels**, over the 3D picture. Only the ground in 3D is smoothed.
 - **What is painted on a runway is made of shapes**, not of a texture. A smoothed texture seen at such a flat angle turns lines into mud.
+
+## The sky
+
+[`sky.asm`](sky.asm) has all of it, with a table for the colors of the day and one for the weather.
+
+- **The sun goes where it really would**, for the place and the time, on a day in late April. TIME in the menu is that of the sun, so sunset in Seattle and in Singapore both look like one. The clock then runs on during the flight. The moon is always full, and across from the sun.
+- **The height of the sun decides every color**: the sky, the haze, the light on the land and the clouds. The sky is repainted a few rows at a time.
+- **At night towns glow**, with textures of their own that need no light, and runways have lamps along their edges: white at the sides, green where one comes in, and red at the far end. In fog they are on as well.
+- **There are five weathers, and CHANGING**, which goes from one to another every seven minutes or so, over about two. They change what one sees, how gray it is, the wind and its gusts.
+- **A few clouds are pictures that face the camera**, one at most in each square of 4.9 km, always the same ones. An overcast is one sheet. Inside of either one sees almost nothing, and over the sheet the sun shines. Fog is such a sheet on the ground, that lets one see 1.8 km.
+- **The wind comes from about ahead of the runway that was chosen**, as at a real airport, and it is stronger higher up.
+- **Soft edges in the sky are dots.** The sky is a layer behind the 3D picture, so there is nothing for a cloud to be mixed with.
 
 ## The map
 

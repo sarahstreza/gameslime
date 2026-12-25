@@ -71,7 +71,8 @@ open_map:
         stw  [LAYER0_MODE], r0
         stw  [LAYER1_MODE], r0
         stw  [LAYER2_CUT_TOP], r0
-        fill_bytes 0, SPRITES, SIGNS * SPRITE_SIZE
+        fill_bytes 0, SPRITES, (SIGNS + DROPS) * SPRITE_SIZE
+        stw  [drops_shown], r0
         call clear_text
         movp p0, #MAP_AT
         stp  [LAYER2_IMAGE], p0

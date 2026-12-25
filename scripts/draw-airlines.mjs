@@ -184,6 +184,62 @@ paint("trees", 128, 64, (x, y) => {
 });
 // Walls: windows of an office, and the sides of a low building.
 paint("office", 32, 32, (x, y) => (x % 4 === 0 || y % 4 === 3 ? [166, 168, 172] : shade([64, 86, 112], 0.75 + 0.6 * random(floor(x / 4), floor(y / 4), 231))));
+// The same at night: dark, but for the windows where somebody still works.
+paint("office_night", 32, 32, (x, y) => {
+  if (x % 4 === 0 || y % 4 === 3) return [18, 18, 26];
+  const lit = random(floor(x / 4), floor(y / 4), 241);
+  return lit > 0.62 ? shade([255, 214, 130], 0.6 + lit * 0.4) : [14, 18, 30];
+});
+// And the streets from above. Seen from far away, these become the glow of a town.
+const street = (every, lamp, seed, share, base) => (x, y) => {
+  const [a, b] = [x % every, y % every];
+  if ((a === 0 && y % lamp === 0) || (b === 0 && x % lamp === 0)) return random(x, y, seed) < 0.8 ? [255, 190, 96] : [255, 236, 200];
+  if (a === 0 || b === 0) return shade([124, 82, 46], 0.8 + 0.5 * random(x, y, seed + 1));
+  return random(x, y, seed + 2) < share ? pick([[255, 220, 150], [220, 200, 170], [255, 170, 90]], random(x, y, seed + 3)) : shade(base, 0.8 + 0.4 * random(x, y, seed + 4));
+};
+paint("suburb_night", LAND, LAND, street(32, 4, 251, 0.03, [14, 17, 22]));
+paint("city_night", LAND, LAND, street(16, 2, 261, 0.09, [26, 23, 28]));
+paint("downtown_night", LAND, LAND, street(16, 2, 271, 0.22, [40, 34, 38]));
+// ---- The sky ----
+// Blending needs something behind it, and there the sky is not part of the 3D picture. So soft edges are dots, in this order.
+const DOTS = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const dots = (x, y, share) => share * 16 > DOTS[(y % 4) * 4 + (x % 4)] + 0.5;
+/** Four clouds: heaps of balls with a flat floor. */
+const heaps = [0, 1, 2, 3].map((i) => Array.from({ length: 13 }, (_, k) => {
+  const [a, b, c] = [1, 2, 3].map((j) => random(k, j, 281 + i));
+  const x = 64 + (a - 0.5) * 84;
+  const size = (11 + c * 10) * (1 - abs(x - 64) / 95);
+  return [x, 50 - size * 0.4 - b * (26 - abs(x - 64) * 0.42), size];
+}));
+paint("clouds", 256, 128, (px, py) => {
+  const heap = heaps[floor(px / 128) + 2 * floor(py / 64)];
+  const [x, y] = [px % 128, py % 64];
+  const rag = (rough(px, py, 256, 32, 291) - 0.5) * 9;
+  let [deep, light] = [-9, 0];
+  for (const [cx, cy, size] of heap) {
+    const inside = size - hypot(x - cx, (y - cy) * 1.15) + rag;
+    deep = max(deep, inside);
+    if (inside > 0) light = max(light, 0.5 + ((cy - y) / size) * 0.42 + ((cx - x) / size) * 0.16);
+  }
+  deep = min(deep, (54 + rag * 0.25 - y) * 1.6); // the floor
+  if (x < 2 || x > 125 || y < 2 || !dots(px, py, deep / 5)) return undefined;
+  const high = max(0, min(1, light * 0.75 + (50 - y) / 110 + (random(px, py, 292) - 0.5) * 0.05));
+  return blend([150, 158, 176], [255, 255, 255], high);
+});
+paint("cloud_sheet", LAND, LAND, (x, y) => shade(blend([176, 182, 194], [236, 238, 242], rough(x, y, LAND, 4, 301)), 0.97 + 0.06 * random(x, y, 302)));
+// Between them and a sky without a sheet there are holes in it.
+paint("cloud_broken", LAND, LAND, (x, y) => {
+  const deep = rough(x, y, LAND, 4, 301) + (rough(x, y, LAND, 16, 303) - 0.5) * 0.3 - 0.47;
+  return dots(x, y, 0.5 + deep * 9) ? shade(blend([196, 202, 212], [250, 250, 252], min(1, max(0, deep * 3))), 0.97 + 0.06 * random(x, y, 302)) : undefined;
+});
+paint("sun", 64, 64, (x, y) => {
+  const away = hypot(x - 31.5, y - 31.5);
+  if (away < 7.5) return [255, 255, 255];
+  return dots(x, y, 0.8 * (1 - (away - 6) / 25) ** 2.2 + 0.0) && away < 31 ? [255, 244, 222] : undefined;
+});
+paint("moon", 32, 32, (x, y) => (hypot(x - 15.5, y - 15.5) < 7 ? shade([232, 232, 220], 0.8 + 0.3 * rough(x, y, 32, 4, 311)) : undefined));
+paint("rain_drop", 3, 14, (x, y) => (x === floor((13 - y) / 5) ? [190, 204, 222] : undefined));
+
 paint("glow", 16, 16, (x, y) => shade([255, 255, 255], max(0, 1 - hypot(x - 7.5, y - 7.5) / 7.5)));
 
 const model = () => new Model("draw-airlines.mjs");
@@ -403,12 +459,48 @@ flat("apron_mesh", "CONCRETE_PAINT", [[whole, [0, 0, 5, 7]]]);
 for (let i = 0; i < 13; i++) flat(`digit_${"0123456789LCR"[i].toLowerCase()}`, "DIGIT_PAINT", [[whole, [i / 16, 0, (i + 1) / 16, 1]]]);
 {
   // A lamp that is seen from every side.
-  for (const [name, color] of [["white_lamp", [255, 255, 240]], ["red_lamp", [255, 50, 40]]]) {
+  for (const [name, color] of [["white_lamp", [255, 255, 240]], ["red_lamp", [255, 50, 40]], ["green_lamp", [60, 255, 110]]]) {
     const shape = model();
     shape.material("LAMP_PAINT");
     shape.lathe([[0, 0.5, 0, 1], [0.5, 0, 1, 0], [0, -0.5, 0, -1]], 4, { color });
     write(shape, name);
   }
+}
+
+// ---- Far away in the sky ----
+
+{
+  // Something flat that the game turns to the camera, 2 wide around 0. Its texture is a part of a picture.
+  const board = (name, material, [u, v, u2, v2], [wide, low, high]) => {
+    const shape = model();
+    shape.material(material);
+    const at = (x, y, a, b) => shape.corner([x, y, 0], { place: [a, b], normal: [0, 0, -1], color: [255, 255, 255] });
+    shape.face(at(-wide, high, u, v), at(wide, high, u2, v), at(wide, low, u2, v2), at(-wide, low, u, v2));
+    write(shape, name);
+  };
+  board("sun_board", "SUN_PAINT", [0, 0, 1, 1], [1, -1, 1]);
+  board("moon_board", "MOON_PAINT", [0, 0, 1, 1], [1, -1, 1]);
+  for (let i = 0; i < 4; i++) board(`cloud_${i}`, "CLOUD_PAINT", [(i % 2) / 2, floor(i / 2) / 2, (i % 2) / 2 + 0.5, floor(i / 2) / 2 + 0.5], [1, 0, 1]);
+  const stars = model();
+  stars.material("STAR_PAINT");
+  for (let i = 0; i < 150; i++) {
+    const [turn, up] = [random(i, 1, 321) * 2 * PI, 0.02 + 0.96 * random(i, 2, 321)];
+    const out = Math.sqrt(1 - up * up);
+    const to = [sin(turn) * out, up, cos(turn) * out];
+    const [a, b] = [[cos(turn), 0, -sin(turn)], [-sin(turn) * up, out, -cos(turn) * up]];
+    const light = 90 + 165 * random(i, 3, 321) ** 2;
+    const color = shade(pick([[255, 255, 255], [220, 230, 255], [255, 236, 210]], random(i, 4, 321)), light / 255);
+    const half = light > 190 ? 0.0032 : 0.0022;
+    const at = (x, y) => stars.corner(to.map((value, k) => (value + a[k] * x * half + b[k] * y * half) * 100), { normal: [0, 1, 0], color });
+    stars.face(at(-1, 1), at(1, 1), at(1, -1), at(-1, -1));
+  }
+  write(stars, "stars");
+  // The clouds of a gray day: one sheet, 8 of its textures wide.
+  const sheet = model();
+  sheet.material("SHEET_PAINT");
+  const grid = Array.from({ length: 5 }, (_, j) => Array.from({ length: 5 }, (_, i) => sheet.corner([i / 4 - 0.5, 0, j / 4 - 0.5], { place: [i * 1.75, 7 - j * 1.75], normal: [0, 1, 0], color: [255, 255, 255] })));
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) sheet.face(grid[j + 1][i], grid[j + 1][i + 1], grid[j][i + 1], grid[j][i]);
+  write(sheet, "sheet");
 }
 
 // ---- The Sessile 172 ----
@@ -767,9 +859,15 @@ direct("runway_digits", 3);
 direct("concrete", 6);
 direct("trees", 4);
 direct("office", 5);
+direct("office_night", 5);
+for (const name of ["suburb", "city", "downtown"]) direct(`${name}_night`, 7);
+direct("clouds", 5);
+direct("cloud_sheet", 7);
+direct("cloud_broken", 7);
+for (const name of ["sun", "moon", "rain_drop"]) direct(name);
 for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring"]) direct(name);
 lines.push("");
-const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp"];
+const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 for (const name of ["strip_mesh", "strip_end_mesh", "far_strip_mesh", "strip_marks", "strip_end_marks", "small_strip_marks", "small_end_marks", "apron_mesh", "taxiway_mesh", ...[..."0123456789lcr"].map((digit) => `digit_${digit}`)]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 lines.push(`        .asset sessile, mesh, file="art/sessile.obj", parts=1, radius=6.5`, "");

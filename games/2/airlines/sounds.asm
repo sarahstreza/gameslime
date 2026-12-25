@@ -147,6 +147,9 @@ hear_plane:
         movp p1, p0
         mulf p1, p0
         mulf p1, #0.008
+        ldp  p3, [rain_heard]
+        mulf p3, #1.0
+        addf p1, p3
         ftoi p1, p1
         stw  [WIND + SYNTH_LEFT], r2
         stw  [WIND + SYNTH_RIGHT], r2

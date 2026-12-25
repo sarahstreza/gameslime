@@ -257,7 +257,7 @@ move_surfaces:
         ; Push before the wing stalls.
         ldp  p0, [air_angle]
         ldp  p1, [p7 + P_STALL]
-        subf p1, #0.06
+        subf p1, #0.08                ; room for a gust
         subf p0, p1
         ldp  p1, [spin_pitch]
         mulf p1, #0.15                ; where it will be in a moment

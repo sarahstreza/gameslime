@@ -53,13 +53,15 @@ impl Pilot {
         pilot.hold(0, [0, 0], 20);
         pilot.press(START);
         assert_eq!(pilot.stage(), "menu");
-        // From where it starts down to the third and the fourth line.
+        // From where it starts down to the third and the sixth line.
         pilot.press(DOWN);
         pilot.press(DOWN);
         if start == 1 {
             pilot.press(RIGHT);
         }
-        pilot.press(DOWN);
+        for _ in 0..3 {
+            pilot.press(DOWN);
+        }
         if helped == 0 {
             pilot.press(LEFT);
         }
@@ -127,7 +129,12 @@ impl Pilot {
     }
 
     fn number(&self, name: &str) -> f32 {
-        f32::from_bits(self.long(self.at(name)))
+        self.number_at(name, 0)
+    }
+
+    /// The number so many bytes after the start of a variable.
+    fn number_at(&self, name: &str, offset: u32) -> f32 {
+        f32::from_bits(self.long(self.at(name) + offset))
     }
 
     fn set(&mut self, name: &str, value: u16) {
@@ -138,6 +145,19 @@ impl Pilot {
     fn shown(&self, row: u32, column: u32, letters: u32) -> String {
         let tile = |at| self.word(TEXT + (row * 64 + column + at) * 4) as u8;
         (0..letters).map(|at| if tile(at) == 0 { ' ' } else { char::from(tile(at)) }).collect()
+    }
+
+    fn set_number(&mut self, name: &str, value: f32) {
+        (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    /// Start the flight again, at a time and in a weather by their numbers in the menu.
+    fn again(&mut self, time: u16, weather: u16) {
+        self.set("time_chosen", time);
+        self.set("weather_chosen", weather);
+        self.press(START);
+        self.press(A);
+        assert_eq!([self.stage(), &self.broken()], ["play", ""]);
     }
 
     fn stage(&self) -> &str {
@@ -217,12 +237,12 @@ impl Pilot {
             };
             let up = (0.03 + (sink - speed) * 0.05).clamp(-0.08, 0.16);
             let drift = self.drift();
-            let bank = (-right * 0.004 - drift * 0.05).clamp(-0.3, 0.3);
+            let bank = (-right * 0.01 - drift * 0.1).clamp(-0.3, 0.3);
             self.steer(up, bank, power.clamp(0.0, 1.0), 4);
             assert!(self.frames < 12_000, "it never comes down: {height} m, {to_go} m to go");
             assert_eq!(self.broken(), "");
         }
-        while self.number("air_speed") > 1.0 {
+        while self.number("speed_x").hypot(self.number("speed_z")) > 1.0 {
             self.hold(A, [0, 0], 4);
             assert!(self.frames < 14_000, "it does not stop");
         }
@@ -299,7 +319,7 @@ fn it_lands_and_the_logbook_keeps_it() {
     let [sink, past, aside] = ["worst_touch", "strip_past", "strip_aside"].map(|name| pilot.number(name));
     assert!((1.0..480.0).contains(&sink), "it came down with {sink} feet a minute");
     assert!((50.0..700.0).contains(&past), "it touched {past} m behind the start of the runway");
-    assert!(aside < 5.0, "it touched {aside} m from the middle");
+    assert!(aside < 8.0, "it touched {aside} m from the middle");
     assert_eq!(pilot.get("late"), 0);
     // It is in save RAM.
     let landings = u16::from_le_bytes([8, 9].map(|at| pilot.machine.save()[at]));
@@ -311,14 +331,14 @@ fn what_was_chosen_is_still_there_the_next_time() {
     let mut pilot = Pilot::new();
     pilot.hold(0, [0, 0], 20);
     pilot.press(START);
-    // Another airport, the other end of its runway, in the air, and no help.
-    for _ in 0..4 {
+    // Another airport, the other end of its runway, in the air, at sunset, without clouds, and no help.
+    for _ in 0..6 {
         pilot.press(RIGHT);
         pilot.press(DOWN);
     }
-    let names = ["port_chosen", "strip_chosen", "start_chosen", "helped"];
+    let names = ["port_chosen", "strip_chosen", "start_chosen", "time_chosen", "weather_chosen", "helped"];
     let chosen = names.map(|name| pilot.get(name));
-    assert_eq!(chosen[1..], [1, 1, 0]);
+    assert_eq!(chosen[1..], [1, 1, 1, 1, 0]);
     pilot.press(A);
     assert_eq!(pilot.stage(), "play");
     let mut again = Pilot::new();
@@ -409,6 +429,96 @@ fn the_map_finds_airports() {
     pilot.set("late", 0);
     pilot.hold(0, [0, 0], 60);
     assert_eq!(pilot.get("late"), 0);
+}
+
+const NIGHT: u16 = 2;
+const RAIN: u16 = 3;
+const FOG: u16 = 4;
+const CHANGING: u16 = 5;
+
+#[test]
+fn every_sky_is_in_time() {
+    let mut pilot = Pilot::flying(1, 1);
+    for (time, weather) in (0..6).flat_map(|weather| [(0, weather), (NIGHT, weather)]) {
+        pilot.again(time, weather);
+        let (base, deep) = (pilot.number("cloud_base"), 260.0);
+        // Below the clouds, in the middle of them, right over them, and high up.
+        for height in [250.0, base + deep / 2.0, base + deep + 70.0, 3_000.0] {
+            pilot.set_number("plane_y", pilot.number("land_level") + height.max(250.0));
+            // Finer land has to come first.
+            pilot.hold(0, [0, 0], 60);
+            pilot.set("longest_list", 0);
+            pilot.set("late", 0);
+            pilot.hold(0, [0, 0], 60);
+            let name = format!("time {time}, weather {weather}, {height} m high");
+            assert!(pilot.get("longest_list") < LINES, "{name}: a picture takes {} lines", pilot.get("longest_list"));
+            assert_eq!(pilot.get("late"), 0, "{name}");
+            let sight = pilot.number("view_far");
+            if height > base + deep {
+                assert!(sight > 60_000.0, "{name}: one sees only {sight} m");
+            } else if weather == RAIN {
+                assert!(sight < 10_000.0, "{name}: one sees {sight} m");
+            } else if weather == FOG {
+                assert!(sight < 2_500.0, "{name}: one sees {sight} m");
+            }
+            if (2..=RAIN).contains(&weather) && height == base + deep / 2.0 {
+                assert!(sight < 300.0, "{name}: one sees {sight} m inside of a cloud");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_weather_changes() {
+    let mut pilot = Pilot::flying(0, 1);
+    pilot.again(0, CHANGING);
+    let mut seen = [false; 5];
+    for _ in 0..40 {
+        // It is time for another one, and that comes slowly.
+        pilot.set_number("weather_left", 0.0);
+        let before = pilot.number("gray_clouds");
+        pilot.hold(0, [0, 0], 4);
+        seen[usize::from(pilot.get("weather_now"))] = true;
+        assert!((pilot.number("gray_clouds") - before).abs() < 0.01);
+    }
+    assert_eq!(seen, [true; 5]);
+    // Halfway to an overcast, its sheet has holes. That is in time too.
+    pilot.set("weather_now", 2);
+    pilot.set_number("weather_left", 1_000.0);
+    pilot.set_number("gray_clouds", 0.4);
+    pilot.hold(0, [0, 0], 30);
+    pilot.set("late", 0);
+    pilot.hold(0, [0, 0], 30);
+    assert_eq!(pilot.get("late"), 0);
+    assert!(pilot.number("gray_clouds") > 0.4);
+}
+
+#[test]
+fn the_sun_goes_its_way_everywhere() {
+    let mut pilot = Pilot::flying(0, 1);
+    let ports = pilot.word(pilot.long(pilot.at("ports")) + 6);
+    // Some airports from the south to the north.
+    for port in (0..ports).step_by(usize::from(ports / 24)) {
+        pilot.set("port_chosen", port);
+        pilot.set("strip_chosen", 0);
+        let north = place(&pilot, port)[1];
+        let mut heights = [0.0; 6];
+        for time in 0..6 {
+            pilot.again(time, 1);
+            heights[usize::from(time)] = pilot.number_at("sun_way", 4).asin().to_degrees();
+        }
+        let [_, sunset, night, sunrise, _, noon] = heights;
+        // On that day it stands over 12 degrees north, and the game's noon is half an hour late.
+        let [(sin, cos), (up, across)] = [north, 12.0].map(|angle: f64| angle.to_radians().sin_cos());
+        let highest = (sin * up + cos * across * 8.24_f64.to_radians().cos()).asin().to_degrees() as f32;
+        assert!((noon - highest).abs() < 0.2, "{north} north: the sun is {noon} high at noon, and not {highest}");
+        if north < 75.0 {
+            for (name, height) in [("sunset", sunset), ("sunrise", sunrise)] {
+                assert!((0.0..4.0).contains(&height), "{north} north: at {name} the sun is {height} high");
+            }
+            assert!(night < 0.0, "{north} north: the sun is {night} high at night");
+        }
+    }
 }
 
 /// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.

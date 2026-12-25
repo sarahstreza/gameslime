@@ -13,6 +13,7 @@
         .include "shared/letters.asm"
         .include "airlines/sounds.asm"
         .include "airlines/view.asm"
+        .include "airlines/sky.asm"
         .include "airlines/kinds.asm"
         .include "airlines/ground.asm"
         .include "airlines/land.asm"
@@ -43,7 +44,6 @@ start:  mov  r0, #1
         stw  [helped], r0
         call load_packs
         call load_art
-        call make_sky
         call make_slots
         call set_layers
         call set_sound
@@ -78,6 +78,8 @@ start:  mov  r0, #1
         jleu @steps
         mov  r0, #6
 @steps: stw  [steps], r0
+        mov  r0, #0
+        stw  [flown], r0
         call start_picture
         call read_pad
         ldw  r0, [stage_time]
@@ -140,6 +142,13 @@ go_to:  mov  r2, #0
 
 ; Fly on for as long as the last picture took.
 fly_on: ldw  r0, [steps]
+        stw  [flown], r0
+        mov  r1, #CLOCK_STEP
+        mul  p0, r0, r1
+        ldp  p1, [clock]
+        addp p0, p1
+        stp  [clock], p0
+        ldw  r0, [steps]
 @step:  push r0
         call fly_step
         call watch_wheels
@@ -150,6 +159,7 @@ fly_on: ldw  r0, [steps]
         sub  r0, #1
         jne  @step
 @done:  ret
+        .var flown, 2                 ; how much time that was, in 1/60 of a second
 
 ; ---- Flying ----
 
@@ -162,6 +172,7 @@ play_begins:
         stw  [view], r0
         call begin_landing
         call take_place
+        call begin_day
         movp p0, #0
         call play_tune
         mov  r0, #1
@@ -234,7 +245,9 @@ show_pause:
         print_at pause_again, 9, 12, WHITE_TEXT
         print_at pause_menu, 9, 14, WHITE_TEXT
         print_at pause_levers, 9, 16, GREEN_TEXT
-        ret
+        ; What time is it here?
+        movp p1, #TEXT + (6 * 64 + 26) * 4
+        jmp  show_clock
 @hide:  jmp  clear_message
 pause_text:  .byte "PAUSE", 0
 pause_start: .byte "START: FLY ON", 0
