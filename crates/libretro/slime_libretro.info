@@ -1,0 +1,32 @@
+# What frontends show and know of the core before they load it.
+
+# Software Information
+display_name = "Game Slime (Game Slime and Game Slime 2)"
+categories = "Emulator"
+authors = "Sarah Streza"
+corename = "Game Slime"
+supported_extensions = "slime"
+license = "Unlicense"
+permissions = ""
+
+# Hardware Information
+manufacturer = "Game Slime"
+systemname = "Game Slime"
+systemid = "game_slime"
+
+# Libretro Features
+supports_no_game = "false"
+savestate = "true"
+savestate_features = "deterministic"
+cheats = "false"
+input_descriptors = "true"
+memory_descriptors = "true"
+libretro_saves = "true"
+core_options = "false"
+load_subsystem = "false"
+hw_render = "false"
+needs_fullpath = "false"
+disk_control = "false"
+is_experimental = "false"
+
+description = "Plays .slime cartridges for both fantasy consoles, Game Slime and Game Slime 2. The cartridge decides which one runs. Save states work with rewind, run-ahead and netplay, and are the same on every kind of device, so that one made on a PC goes on on a phone."

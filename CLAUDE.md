@@ -8,6 +8,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 
 - `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
 - `docs/2/SPEC.md`: Game Slime 2, a second console, with its CPU in `docs/2/ISA.md` and how its assembler differs in `docs/2/ASM.md`. The SPEC says which parts are built.
+- `docs/LIBRETRO.md`: what the libretro core does, and how to install it.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in each core's `src/isa.rs` drives its CPU and the tables in its ISA page. After changing one, run `cargo run -p slime-docgen`.
 
@@ -43,6 +44,7 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
 | `crates/consoles` | Both consoles behind one interface, for what plays games. The cartridge decides which one runs |
 | `crates/web` | That as a WASM module, called only by `web/console.js` |
+| `crates/libretro` | That as a libretro core, for RetroArch. Its tests load the finished library. `scripts/build-libretro.sh` builds it for each platform |
 | `crates/docgen` | Writes the generated tables in both ISA pages |
 | `crates/hashes` | Fixed cartridges for comparing builds |
 | `games` | Source of the games. Cartridges are built, not committed. `directory.json` lists those the page shows, `pictures` holds the input that plays to each one's picture, if it needs any, and `shared` holds files that games include. A long game keeps its parts in a folder of its own name. For Slime Survivors, in `survivors`, Galaxy of Slime, in `galaxy`, and Slime Wing, in `2/wing`, read its `DESIGN.md` first. Draw Galaxy's art with `node scripts/draw-galaxy.mjs`. Its people, jobs and dialogue are in `galaxy/quests.yaml`. `2` holds Game Slime 2's programs, with its own `shared`. Draw the art of `2/squadron` with `node scripts/draw-squadron.mjs`, make the models and textures of `2/chrome` with `node scripts/draw-chrome.mjs` and of `2/wing` with `node scripts/draw-wing.mjs`, and make the drums and blasts in `2/shared/sounds` with `node scripts/make-sounds.mjs` |
