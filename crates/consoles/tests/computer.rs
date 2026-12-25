@@ -132,6 +132,13 @@ fn says_what_it_cannot_start() {
         (Some(damaged("hello.asm")), "Port 2 has a damaged cartridge for an older console."),
         (Some(b"hello".to_vec()), "Port 2 has nothing that this computer can start."),
         (Some(program('c', 3000)[..2000].to_vec()), "Port 2 has nothing that this computer can start."),
+        (
+            Some(build(
+                "test.asm",
+                Some(".console 3\n.title \"Tool\"\n.id \"tool\"\n.system \"ooze\"\n.reset start\nstart: jmp start\n"),
+            )),
+            "Port 2 has a program that only an operating system can start.",
+        ),
         (None, "Port 1 has a disk without a system."),
     ];
     std::thread::scope(|scope| {

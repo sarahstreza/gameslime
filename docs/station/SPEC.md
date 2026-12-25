@@ -246,6 +246,16 @@ Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the ne
 
 A program is one file, the same on a cartridge and on a disk. Its header is that of a [Game Slime 2 cartridge](../2/SPEC.md#cartridge-and-tools), with 3 as the console. It is loaded, with its header, at `$1010000` in work RAM, and its variables come after it. A file whose start is in ROM is a ROM for the machine itself.
 
+A program can also be for an operating system, which loads several and puts each where there is room. Its header has more:
+
+| Offset | Size | Contents |
+|---|---|---|
+| `$44` | 4 | Where in the file its list of addresses starts. The program's variables take the same place, once the system has read the list |
+| `$48` | 4 | How many addresses the list has |
+| `$4C` | 8 | Name of the system that it needs, such as `ooze`, padded with zeros |
+
+Each entry of the list is 4 bytes and says where in the file an address is, counted from the start of the file. Those of the header are in it too. Every address there is right for a program at `$1010000`, so a system that loads it somewhere else adds the difference to each. The BIOS does not start such a program.
+
 ## BIOS
 
 The machine's ROM, written in its own assembly: [`games/station/bios`](../../games/station/bios/bios.asm). At power-on it counts the memory and lists what is in the ports. For 2 seconds it waits for the Delete key, which opens the setup, or for Enter, which goes on at once. Then it starts the first port that has something to start:

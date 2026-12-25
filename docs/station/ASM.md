@@ -57,6 +57,7 @@ on_keys:
 
 - **A program is loaded into work RAM**, from a cartridge or a disk, by the [BIOS](SPEC.md#bios). So it can change its own data, and `.var` is for what starts at 0 and takes no space in the file.
 - **`.rom`** makes the machine's ROM instead, for a BIOS: code and data from `$E00080`, up to 128 KB, and `.var` from `$1000000`.
+- **`.system "ooze"`** makes a program for [Ooze](SPEC.md#software), or for another operating system with a name of up to 8 small letters. Such a system can load it anywhere in memory, so the file ends with [a list of the addresses in it](SPEC.md#programs). The assembler counts from `$1010000` all the same, and the `.map` file has those addresses. Whatever depends on the real place in another way is an error, such as `lo( )` of a label. `.vblank` and `.line` are errors too.
 - **`.vblank` and `.line`** set what `HANDLER_VBLANK` and `HANDLER_LINE` hold at first. Other handlers are only in registers.
 - **The assembler counts on the first model's 8 MB** for `.var`. A program that wants more memory than that asks `RAM_SIZE`.
 

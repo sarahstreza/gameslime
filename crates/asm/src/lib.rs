@@ -58,7 +58,14 @@ pub fn assemble(path: &str, read: Read) -> Result<Output, Vec<Error>> {
     }
     let mut program = Program::collect(source, read);
     program.lay_out();
-    let (rom, map) = program.write();
+    let (mut rom, map) = program.write();
+    if program.settings.contains_key(".system") && program.errors.borrow().is_empty() {
+        // Whatever differs in a program that is laid out elsewhere is an address in it.
+        let mut elsewhere = Program::collect(source::expand(path, read), read);
+        elsewhere.moved = output2::ELSEWHERE;
+        elsewhere.lay_out();
+        program.append_addresses(&mut rom, &elsewhere.write().0);
+    }
     let mut errors = program.errors.into_inner();
     // The sort keeps the order of errors about the same line.
     errors.sort_by_key(|(line, _)| *line);
