@@ -18,15 +18,11 @@ Each stage is a whole game that can be played on the page.
 | 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Built |
-| 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
-
-What was decided for the later ones:
-
-- **Small planes have round dials, and jets have glass screens.**
+| 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Built |
 
 ## Flying
 
-- **The forces are real.** Lift, drag, the engine, each control surface and each wheel push on the plane 60 times a second, with the published numbers of a real Cessna 172. It takes off with 55 knots, climbs about 750 feet a minute with 75, and stalls around 45.
+- **The forces are real.** For the Sessile 172: lift, drag, the engine, each control surface and each wheel push on the plane 60 times a second, with the published numbers of a real Cessna 172. It takes off with 55 knots, climbs about 750 feet a minute with 75, and stalls around 45.
 - **The help is a pilot with a hand on the stick**, and not another set of rules. With HELP on, the plane keeps its nose and its wings where they are when the stick is let go, uses the rudder in turns, and pushes before the wing stalls. Without it, all of that is the player's work.
 - **Pulling back climbs**, as in a plane. The menu turns it around.
 - **The cross steers until a stick has moved**, because a keyboard has no stick. From then on it sets the flaps and the trim, which B with the cross or the stick always does.
@@ -46,7 +42,7 @@ What was decided for the later ones:
 - **X also says an order back**, as pilots must. The report of the landing counts how often, but an order holds without it.
 - **The green mark shows what they mean**: the way along the taxiway, the corners of the pattern, the final leg. While it does, the goal from the map has to wait. So nobody needs to know the words to follow them.
 - **Real frequencies, where there is a list of them.** Airports without one get theirs from a table, always the same. The runway in use follows from the wind, as in the weather report.
-- **The pattern is flown as in the books**: 1,000 feet high, on the side that is closer to where the plane comes from, and to the left at first.
+- **The pattern is flown as in the books**: 1,000 feet high, or up to twice that in a faster plane, on the side that is closer to where the plane comes from, and to the left at first.
 - **Without a tower the pilot tells the others** what the plane is about to do, on the frequency they share. Nobody answers.
 - **Time is normal while somebody speaks**, and goes back to what it was.
 - **A long runway is entered at its middle**, at Alpha 2, if half of it is enough for the plane. Nobody wants to roll for two miles.
@@ -59,7 +55,7 @@ What was decided for the later ones:
 
 - **There is one receiver**, and it is set by name and not by turning a dial, because one cannot know what there is. It lists the beams of the airports around, for the side where one lands in this wind, and the five closest beacons, with their real frequencies. Those of the beams come from the script, because no free list has them.
 - **A beam is shown twice.** The arrow on the compass has a middle that moves to the side where the line is, and a diamond next to the horizon shows the glide path. That is how it really works, and it takes practice. So two pink bars on the horizon say what to do: keep them crossed in the middle, and the plane lands. A start in the air has them from the beginning if one sees less than 6 km.
-- **The autopilot follows the same bars.** It holds a height, and a heading, or flies to the green mark, to a beacon or along a beam. It never lets the plane stall or fly into the ground. The power stays with the pilot, as in small planes.
+- **The autopilot follows the same bars.** It holds a height, and a heading, or flies to the green mark, to a beacon or along a beam. It never lets the plane stall or fly into the ground. The power stays with the pilot in planes with propellers. In a jet the autopilot has that too, and R2 and L2 set the speed that it holds. On the glide path it slows down for the landing, as far as the flaps allow.
 - **It does not land.** At 200 feet over the ground it gives the plane back, and that is where low clouds let one see the runway.
 - **Moving the stick turns it off**, because nobody looks for a button when something is wrong.
 
@@ -70,7 +66,7 @@ What was decided for the later ones:
 - **With HELP on, what was said back is set on the autopilot.** So X is all one has to press, and the pink bars, or the autopilot, follow what the controller says. Without help the pilot sets it.
 - **Controllers know the hills.** They look at the same land as the picture, and give heights 1,000 feet over the highest of it between the plane and where they send it. A beam that a mountain is in is not offered: Innsbruck has none for this reason. The last part is by sight there.
 - **Nothing is lost by a mistake.** Who flies through the beam gets new headings, who goes around is led back, and who does not follow a heading hears it again. "Cancel IFR" ends it all.
-- **Time runs at most 4 times faster in turns**, and while there are headings to follow. A turn takes as long as always, and at 16 times the speed it would go around half a county.
+- **Time runs at most 4 times faster in turns**, or twice as fast in a jet, and while there are headings to follow. A turn takes as long as always, and at 16 times the speed it would go around half a county.
 
 ## Pictures
 
@@ -105,7 +101,7 @@ What was decided for the later ones:
 
 ## Sound
 
-- **The engine must not tire anyone**, because it never stops. It is a low drone with little above 600 Hz, and an octave of it that small speakers can play. It is loud while its turns change, and then steps back.
+- **The engine must not tire anyone**, because it never stops. That of the Sessile is a low drone with little above 600 Hz, and an octave of it that small speakers can play. It is loud while its turns change, and then steps back.
 
 - **Voices are syllables**, made of two tones and noise by [`make-airlines-sounds.mjs`](../../../scripts/make-airlines-sounds.mjs). Each person has their own pitch, and the pilot sounds closer than the rest.
 
@@ -232,4 +228,22 @@ After `BEAC`, a version and a word with how many there are come the beacons, fro
 
 ## Planes
 
-A plane is a record in [`planes.asm`](planes.asm): a model, where the eyes are, and the numbers for the flight. [`scripts/draw-airlines.mjs`](../../../scripts/draw-airlines.mjs) makes the models, and all other pictures but the land.
+The menu has five, from the easiest to the heaviest. Nothing has to be earned first.
+
+| Plane | Takes off at | Lands with | What is new about it |
+|---|---|---|---|
+| Sessile 172 | 55 knots | 65 | |
+| Beachcomber 55 | 80 | 98 | Two propellers, and wheels that go up |
+| Learnt 45 | 125 | 127 | Jets, screens, air brakes, and power for steep climbs |
+| Boring 737 | 140 | 138 | 60 tons, which want to be told early what comes next |
+| Boring 747 | 145 | 150 | 265 tons, and a long way from the eyes to the wheels |
+
+- **Small planes have round dials, and jets have glass screens.** On those, speed and height are numbers in front of running tapes. The horizon and the compass are in the same places in both, so whoever can read one can read the other.
+- **The Sessile has the published numbers of the plane that it is not.** The others have those that could be found, and the rest was chosen so that they take off, climb and land at the right speeds, with the nose where it belongs. What makes a big plane feel big is that everything about it takes longer: turning, leaning, and getting power from its engines.
+- **B and A together move the wheels.** With HELP on, they also go up and come out by themselves, until the pilot has done it once in a flight. Whoever comes close to the ground without them is told, help or not.
+- **In a jet, A opens the air brakes in the air**, and on the runway the brakes of the wheels, the air brakes and the engines all work together.
+- **A jet flies slowly only with its flaps out.** The tips say when. It starts on the runway with the first step of them, and in the air with all.
+- **While it rolls with HELP on, a plane stays straight** once the stick is let go. A big one is hard to catch when it has begun to turn.
+- **Any runway can be tried with any plane.** The menu says if one is short for it, and lets one go. The tower sends big planes to its long runways, and to their ends.
+
+A plane is a record in [`planes.asm`](planes.asm): a model, where the eyes are, and the numbers for the flight. Where the moving parts hang is in [`joints.asm`](joints.asm), which comes from the script with the models. [`scripts/draw-airlines.mjs`](../../../scripts/draw-airlines.mjs) makes the models, and all other pictures but the land.

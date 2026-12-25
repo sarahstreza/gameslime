@@ -1,7 +1,7 @@
 ; The title, the menu that follows it, and what is kept in save RAM.
 
-MENU_ROW   = 12                       ; each item has two rows
-MENU_ITEMS = 7
+MENU_ROW   = 10                       ; each item has two rows
+MENU_ITEMS = 8
 VALUE_AT    = 11                      ; the column of what is chosen
 
         .var item, 2                  ; the one that is lit
@@ -23,14 +23,9 @@ title_begins:
         stp  [lat], p0
         movf p0, #640
         stp  [plane_y], p0
-        movf p0, #0.72
-        stp  [throttle], p0
-        stp  [power], p0
-        movf p0, #50
-        stp  [speed_z], p0
         mov  r0, #0
-        mov  r1, #300
-        call point_plane
+        stw  [plane_angles + 2], r0
+        call pose_plane
         mov  r0, #-9000
         stw  [chase_heading + 2], r0
         mov  r0, #VIEW_AROUND
@@ -43,7 +38,7 @@ title_begins:
         mov  r0, #0
         stw  [numbers_shown], r0
         stw  [readout], r0
-        mov  r0, #1
+        mov  r0, #LOGO_TITLE
         stw  [logo_shown], r0
         mov  r0, #SCREEN_HEIGHT
         stw  [strip_from], r0
@@ -150,7 +145,7 @@ menu:   call fly_itself
         movp p0, #play_begins
         jmp  go_to
 @done:  ret
-choices: .long choose_port, choose_strip, choose_start, choose_time, choose_weather, choose_help, choose_stick
+choices: .long choose_plane, choose_port, choose_strip, choose_start, choose_time, choose_weather, choose_help, choose_stick
 
 fly_itself:
         ldw  r0, [helped]
@@ -172,12 +167,67 @@ fly_itself:
         addf p0, #0.012
         limit p0, -0.06, 0.08
         stp  [hold_pitch], p0
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_APPROACH]
+        mulf p0, #1.45
+        call keep_speed
         call fly_on
         pop  r0
         stw  [helped], r0
         ret
 
 ; ---- What can be chosen. In: r8 = 1 or -1 ----
+
+        .var plane_chosen, 2
+; It also flies behind the menu.
+choose_plane:
+        ldw  r0, [plane_chosen]
+        add  r0, r8
+        mov  r1, #PLANES
+        call wrap
+        stw  [plane_chosen], r0
+        call take_plane
+        call load_panel
+        jmp  pose_plane
+; Changes p0.
+take_plane:
+        ldw  r0, [plane_chosen]
+        ext  p0, r0
+        shlp p0, #2
+        addp p0, #planes
+        ldp  p0, [p0]
+        stp  [plane], p0
+        ret                           ; load_panel shows its panel
+
+; Let the plane of the title fly as fast as it likes to. Changes everything.
+pose_plane:
+        ldw  r8, [plane_angles + 2]
+        ldw  r9, [chase_heading + 2]
+        push r9
+        call still_plane
+        movf p0, #0.5
+        stp  [throttle], p0
+        stp  [power], p0
+        movf p0, #0
+        stp  [wheels], p0
+        stp  [wheel_lever], p0
+        ldp  p7, [plane]
+        ldp  p1, [p7 + P_APPROACH]
+        mulf p1, #1.45
+        sin  p0, r8
+        mulf p0, p1
+        stp  [speed_x], p0
+        cos  p0, r8
+        mulf p0, p1
+        stp  [speed_z], p0
+        ldp  p0, [p7 + P_TRIM]
+        stp  [trim], p0
+        mov  r0, r8
+        mov  r1, #300
+        call point_plane
+        pop  r9
+        stw  [chase_heading + 2], r9
+        ret
 
 ; The next one of the well-known airports.
 choose_port:
@@ -278,14 +328,17 @@ choose_stick:
         .endm
 
 show_menu:
+        mov  r0, #LOGO_MENU
+        stw  [logo_shown], r0
         fill_bytes 0, TEXT + MENU_ROW * 64 * 4, 18 * 64 * 4
-        print_at from_word, 3, MENU_ROW, GREEN_TEXT
-        print_at strip_word, 3, MENU_ROW + 2, GREEN_TEXT
-        print_at start_word, 3, MENU_ROW + 4, GREEN_TEXT
-        print_at time_word, 3, MENU_ROW + 6, GREEN_TEXT
-        print_at weather_word, 3, MENU_ROW + 8, GREEN_TEXT
-        print_at help_word, 3, MENU_ROW + 10, GREEN_TEXT
-        print_at stick_word, 3, MENU_ROW + 12, GREEN_TEXT
+        print_at plane_word, 3, MENU_ROW, GREEN_TEXT
+        print_at from_word, 3, MENU_ROW + 2, GREEN_TEXT
+        print_at strip_word, 3, MENU_ROW + 4, GREEN_TEXT
+        print_at start_word, 3, MENU_ROW + 6, GREEN_TEXT
+        print_at time_word, 3, MENU_ROW + 8, GREEN_TEXT
+        print_at weather_word, 3, MENU_ROW + 10, GREEN_TEXT
+        print_at help_word, 3, MENU_ROW + 12, GREEN_TEXT
+        print_at stick_word, 3, MENU_ROW + 14, GREEN_TEXT
         ; The arrow.
         ldw  r0, [item]
         ext  p1, r0
@@ -297,13 +350,13 @@ show_menu:
         call chosen_strip
         movp p0, p6
         addp p0, #AIRPORT_CODE
-        movp p1, #TEXT + (MENU_ROW * 64 + VALUE_AT) * 4
+        movp p1, #TEXT + ((MENU_ROW + 2) * 64 + VALUE_AT) * 4
         mov  r4, #WHITE_TEXT
         call print
         ; As much of the name as fits.
         movp p0, p6
         addp p0, #AIRPORT_NAME
-        movp p1, #TEXT + (MENU_ROW * 64 + VALUE_AT + 5) * 4
+        movp p1, #TEXT + ((MENU_ROW + 2) * 64 + VALUE_AT + 5) * 4
         mov  r4, #23
         call print_name
         movp p0, p7
@@ -312,16 +365,17 @@ show_menu:
         test r4, #1
         jeq  @end
         addp p0, #4
-@end:   movp p1, #TEXT + ((MENU_ROW + 2) * 64 + VALUE_AT) * 4
+@end:   movp p1, #TEXT + ((MENU_ROW + 4) * 64 + VALUE_AT) * 4
         mov  r4, #WHITE_TEXT
         call print
+        call @long
         call show_choices
-        print_at fly_text, 3, MENU_ROW + 14, GOLD_TEXT
+        print_at fly_text, 3, MENU_ROW + 16, GOLD_TEXT
         ; The logbook, once there is something in it.
         ldw  r0, [landings]
         test r0, r0
         jeq  @done
-        print_at logbook_text, 1, MENU_ROW + 16, WHITE_TEXT
+        print_at logbook_text, 1, MENU_ROW + 18, WHITE_TEXT
         ldw  r0, [landings]
         mov  r1, #10
         call @kept
@@ -333,26 +387,53 @@ show_menu:
 ; In: r0 = a number, r1 = the column for it.
 @kept:  ext  p1, r1
         shlp p1, #2
-        addp p1, #TEXT + (MENU_ROW + 16) * 64 * 4
+        addp p1, #TEXT + (MENU_ROW + 18) * 64 * 4
         ext  p0, r0
         mov  r8, #4
         jmp  print_value
 @done:  ret
 
+; How long is that runway? In: p7 = it. Changes everything.
+@long:  ldp  p0, [p7 + STRIP_LONG]
+        pushp p0
+        mulf p0, #2 / FOOT
+        ftoi p0, p0
+        movp p1, #TEXT + ((MENU_ROW + 4) * 64 + VALUE_AT + 4) * 4
+        mov  r8, #5
+        call print_value
+        print_at feet_word, VALUE_AT + 10, MENU_ROW + 4, WHITE_TEXT
+        popp p1
+        ; One may try anyway.
+        ldp  p0, [plane]
+        ldp  p0, [p0 + P_NEEDS]
+        mulf p0, #0.3
+        cmpf p1, p0
+        jges @enough
+        print_at short_word, VALUE_AT + 13, MENU_ROW + 4, GOLD_TEXT
+@enough:
+        ret
+feet_word:  .byte "FT", 0
+short_word: .byte "SHORT FOR IT", 0
+
 show_choices:
+        ldp  p0, [plane]
+        ldp  p0, [p0 + PLANE_NAME]
+        movp p1, #TEXT + (MENU_ROW * 64 + VALUE_AT) * 4
+        mov  r4, #WHITE_TEXT
+        call print
         call @start
         call @time
         call @weather
         call @help
-        one_of up_climbs, pull_text, push_text, 6
+        one_of up_climbs, pull_text, push_text, 7
         ret
 @time:  ldw  r0, [time_chosen]
-        movp p1, #TEXT + ((MENU_ROW + 6) * 64 + VALUE_AT) * 4
+        movp p1, #TEXT + ((MENU_ROW + 8) * 64 + VALUE_AT) * 4
         movp p2, #time_names
         jmp  @name
 @weather:
         ldw  r0, [weather_chosen]
-        movp p1, #TEXT + ((MENU_ROW + 8) * 64 + VALUE_AT) * 4
+        movp p1, #TEXT + ((MENU_ROW + 10) * 64 + VALUE_AT) * 4
         movp p2, #weather_names
 @name:  ext  p0, r0
         shlp p0, #2
@@ -361,11 +442,12 @@ show_choices:
         mov  r4, #WHITE_TEXT
         jmp  print
 @start: ldw  r0, [start_chosen]
-        movp p1, #TEXT + ((MENU_ROW + 4) * 64 + VALUE_AT) * 4
+        movp p1, #TEXT + ((MENU_ROW + 6) * 64 + VALUE_AT) * 4
         movp p2, #start_names
         jmp  @name
-@help:  one_of helped, alone_text, help_text, 5
+@help:  one_of helped, alone_text, help_text, 6
         ret
+plane_word:   .byte "PLANE", 0
 from_word:    .byte "FROM", 0
 strip_word:   .byte "RUNWAY", 0
 start_word:   .byte "START", 0
@@ -404,7 +486,7 @@ logbook_text: .byte "LANDINGS       CLEARED       BEST", 0 ; the last one in fee
 
 ; Save RAM starts with this, or it holds nothing of ours yet.
 KEEP_MARK = $5A1A
-KEPT_SIZE = 24
+KEPT_SIZE = 26
 
         .var kept, KEPT_SIZE
 KEPT_STICK    = 2
@@ -417,6 +499,7 @@ KEPT_STRIP    = 16
 KEPT_TIME     = 18
 KEPT_WEATHER  = 20
 KEPT_BOOK     = 22
+KEPT_PLANE    = 24
 
 load_save:
         movp p4, #home_code
@@ -450,8 +533,11 @@ load_save:
         call swap_weather
         stw  [weather_chosen], r0
 @place: movp p4, #kept + KEPT_CODE
-@port:  movp p0, #sessile_172
-        stp  [plane], p0
+        ldw  r0, [kept + KEPT_PLANE]
+        cmp  r0, #PLANES
+        jgeu @port
+        stw  [plane_chosen], r0
+@port:  call take_plane
         ; The airport with that code.
         ldp  p5, [p4]
         mov  r8, #0
@@ -519,5 +605,7 @@ save_all:
         stp  [kept + KEPT_CODE], p1
         ldw  r0, [strip_chosen]
         stw  [kept + KEPT_STRIP], r0
+        ldw  r0, [plane_chosen]
+        stw  [kept + KEPT_PLANE], r0
         copy_bytes kept, SAVE, KEPT_SIZE
         ret

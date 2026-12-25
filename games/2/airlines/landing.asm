@@ -155,7 +155,14 @@ take_place:
         subf p6, p0
         subf p6, #0.08                ; the wheels carry it already
         stp  [plane_y], p6
-        mov  r9, #0
+        ; What needs flaps for a landing also takes off with some.
+        ldp  p0, [p7 + P_APPROACH_FLP]
+        cmpf p0, #0.9
+        jles @clean
+        movf p0, #FLAP_STEP
+        stp  [flap_lever], p0
+        stp  [flaps], p0
+@clean: mov  r9, #0
         jmp  @point
 @final: ldp  p0, [final_away]
         addf p0, #AIM_POINT
@@ -188,6 +195,7 @@ take_place:
         mov  r1, r9
 ; Point the plane somewhere. In: r0 = the heading, r1 = how far up.
 point_plane:
+        stw  [hold_course], r0
         stw  [chase_heading + 2], r0
         movp p4, #body_right
         call set_axes
@@ -205,9 +213,13 @@ point_plane:
 still_plane:
         fill_bytes 0, speed_x, 6 * 4
         fill_bytes 0, elevator, 9 * 4
+        movf p0, #1
+        stp  [wheels], p0
+        stp  [wheel_lever], p0
         fill_bytes 0, want_pitch, 3 * 4
         movf p0, #0
         stp  [power], p0
+        stp  [air_brakes], p0
         stp  [hold_pitch], p0
         stp  [hold_roll], p0
         stp  [stick_x], p0
@@ -511,6 +523,18 @@ give_tips:
         test r0, r0
         movp p0, #stall_tip
         jne  show_tip
+        ; So is this one: nobody should land without wheels.
+        ldp  p1, [wheel_lever]
+        cmpf p1, #0.5
+        jges @rolls_on
+        ldp  p1, [above_ground]
+        cmpf p1, #180
+        jgts @rolls_on
+        ldp  p1, [speed_y]
+        cmpf p1, #-1
+        movp p0, #wheels_tip
+        jlts show_tip
+@rolls_on:
         ldw  r0, [too_low]
         test r0, r0
         jeq  @helped
@@ -533,6 +557,15 @@ give_tips:
         ldw  r0, [wheels_down]
         test r0, r0
         jne  @ground
+        call is_flaps_time
+        movp p0, #flaps_tip
+        jne  show_tip
+        call is_brakes_time
+        movp p0, #brakes_tip
+        jne  show_tip
+        ldw  r0, [pilot_on]           ; there is nothing to do
+        test r0, r0
+        jne  @nothing
         ldw  r0, [start_chosen]
         ldw  r1, [tip_step]
         test r1, r1
@@ -578,10 +611,15 @@ give_tips:
         movp p0, #bars_tip
         cmpf p1, #90
         jgts show_tip
-@sees:  ldp  p1, [above_ground]
+@sees:  ; Faster planes come down faster, and so they begin earlier.
+        ldp  p1, [plane]
+        ldp  p1, [p1 + P_APPROACH]
+        mulf p1, #0.4
+        ldp  p0, [above_ground]
+        cmpf p0, p1
         movp p0, #flare_tip
-        cmpf p1, #14
         jles show_tip
+        ldp  p1, [above_ground]
         movp p0, #lamps_tip
         cmpf p1, #150
         jles show_tip
@@ -623,15 +661,62 @@ give_tips:
         movp p0, #power_tip
         cmpf p1, #0.9
         jlts show_tip
-        ldp  p1, [knots]
+        ldp  p1, [plane]
+        ldp  p1, [p1 + P_ROTATE]
+        subf p1, #3
+        ldp  p0, [knots]
+        cmpf p1, p0
         movp p0, #roll_tip
-        cmpf p1, #52
-        jlts show_tip
+        jgts show_tip
         movp p0, #pull_tip
         jmp  show_tip
 @nothing:
         movp p0, #0
-; In: p0 = two texts after each other, or 0. Changes p1 to p3.
+; Is it so slow that a jet needs more flaps? The answer is in the flags: not equal. Changes p0 to p3.
+is_flaps_time:
+        mov  r4, #0
+        ldp  p3, [plane]
+        ldw  r0, [p3 + P_FLAGS]
+        test r0, #FLAG_JET
+        jeq  @say
+        ldp  p0, [flap_lever]
+        cmpf p0, #0.9
+        jges @say
+        ldp  p0, [speed_y]            ; after a takeoff it only gets faster
+        cmpf p0, #1
+        jgts @say
+        call least_speed
+        mulf p1, #1.94384 * 1.05
+        ldp  p0, [knots]
+        cmpf p0, p1
+        jges @say
+        mov  r4, #1
+@say:   test r4, r4
+        ret
+
+; Does a jet come in much too fast? In the same way. Changes p0 to p3.
+is_brakes_time:
+        mov  r4, #0
+        ldp  p3, [plane]
+        ldw  r0, [p3 + P_FLAGS]
+        test r0, #FLAG_JET
+        jeq  @say
+        ldp  p0, [wheel_lever]
+        cmpf p0, #0.5
+        jlts @say
+        ldp  p0, [speed_y]
+        cmpf p0, #-2
+        jges @say
+        ldp  p1, [p3 + P_LAND]
+        mulf p1, #1.25
+        ldp  p0, [knots]
+        cmpf p0, p1
+        jles @say
+        mov  r4, #1
+@say:   test r4, r4
+        ret
+
+; In: p0 = two templates after each other, or 0. Changes everything.
 show_tip:
         ldp  p1, [tip]
         cmpp p0, p1
@@ -640,14 +725,23 @@ show_tip:
         fill_bytes 0, TEXT + 64 * 4, 3 * 64 * 4
         cmpp p0, #0
         jeq  @done
+        call compose_label
         movp p1, #TEXT + (64 + 2) * 4
         mov  r4, #GOLD_TEXT
         call print
+        ldp  p0, [tip]
+@over:  ldb  r2, [p0]
         addp p0, #1
+        test r2, r2
+        jne  @over
+        call compose_label
         movp p1, #TEXT + (3 * 64 + 2) * 4
         mov  r4, #GOLD_TEXT
         jmp  print
 @done:  ret
+wheels_tip: .byte "THE WHEELS ARE STILL INSIDE!", 0, "HOLD B AND PRESS A.", 0
+flaps_tip: .byte "TO FLY SLOWER IT NEEDS MORE FLAPS:", 0, "HOLD B, AND PUSH THE STICK RIGHT.", 0
+brakes_tip: .byte "TOO FAST? A OPENS THE AIR BRAKES.", 0, "LAND WITH ", SAY_LAND, " KNOTS.", 0
 stall_tip: .byte "TOO SLOW! NOSE DOWN, AND MORE POWER.", 0, 0
 fast_tip:  .byte "TIME CAN RUN FASTER ONLY WITH", 0, "1000 FEET OF AIR BELOW.", 0
 ramp_tip:  .byte "X OPENS THE RADIO. ASK FOR THE WAY,", 0, "OR JUST TAXI TO THE RUNWAY.", 0
@@ -655,17 +749,17 @@ taxi_tip:  .byte "FOLLOW THE GREEN MARK SLOWLY.", 0, "R2: MORE POWER, A: BRAKE, 
 hold_tip:  .byte "STOP BEFORE THE RUNWAY WITH A. THEN", 0, "TUNE THE TOWER WITH X, AND CALL IT.", 0
 again_tip: .byte "R2: TAKE OFF ONCE MORE.", 0, "X: ASK THE WAY TO A PARKING PLACE.", 0
 power_tip: .byte "HOLD R2 FOR FULL POWER.", 0, "STEER WITH THE STICK.", 0
-roll_tip:  .byte "STAY IN THE MIDDLE.", 0, "AT 55 KNOTS, PULL THE STICK BACK.", 0
+roll_tip:  .byte "STAY IN THE MIDDLE.", 0, "AT ", SAY_ROTATE, " KNOTS, PULL THE STICK BACK.", 0
 pull_tip:  .byte "PULL BACK GENTLY.", 0, 0
-climb_tip: .byte "CLIMB WITH 75 KNOTS. IF IT IS SLOWER,", 0, "LOWER THE NOSE A LITTLE.", 0
+climb_tip: .byte "CLIMB WITH ", SAY_CLIMB, " KNOTS. IF IT IS SLOWER,", 0, "LOWER THE NOSE A LITTLE.", 0
 trim_tip:  .byte "LET GO, AND THE NOSE STAYS THERE.", 0, "LEAN TO ONE SIDE TO TURN.", 0
 look_tip:  .byte "SELECT SHOWS THE PLANE FROM OUTSIDE.", 0, "L2 IS LESS POWER.", 0
 radio_tip: .byte "X OPENS THE RADIO. TELL THE TOWER", 0, "THAT YOU WOULD LIKE TO LAND.", 0
 map_tip:   .byte "START, AND THEN X, OPENS THE MAP.", 0, "IT LEADS YOU TO ANY AIRPORT.", 0
 pilot_tip: .byte "X, AND THEN Y, HAS THE AUTOPILOT.", 0, "IT HOLDS WHAT YOU SET.", 0
-bars_tip:  .byte "KEEP THE PINK BARS CROSSED IN THE", 0, "MIDDLE. POWER KEEPS 65 KNOTS.", 0
+bars_tip:  .byte "KEEP THE PINK BARS CROSSED IN THE", 0, "MIDDLE. POWER KEEPS ", SAY_LAND, " KNOTS.", 0
 goal_tip:  .byte "THE GREEN MARK IS OVER YOUR AIRPORT.", 0, "AT THE EDGE, IT SHOWS WHERE TO TURN.", 0
-aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH 65 KNOTS.", 0
+aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH ", SAY_LAND, " KNOTS.", 0
 lamps_tip: .byte "AIM FOR TWO RED AND TWO WHITE LAMPS.", 0, "MORE RED IS TOO LOW.", 0
 flare_tip: .byte "HOLD L2. RAISE THE NOSE BIT BY BIT,", 0, "AND LET IT SINK.", 0
 brake_tip: .byte "HOLD A TO BRAKE.", 0, 0

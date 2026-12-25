@@ -33,6 +33,12 @@
         .asset rain_drop, direct, file="art/rain_drop.png"
         .asset glow, direct, file="art/glow.png"
         .asset panel, direct, file="art/panel.png"
+        .asset glass_panel, direct, file="art/glass_panel.png"
+        .asset speed_tape, direct, file="art/speed_tape.png"
+        .asset height_tape, direct, file="art/height_tape.png"
+        .asset wheels_up_lamps, direct, file="art/wheels_up_lamps.png"
+        .asset wheels_way_lamps, direct, file="art/wheels_way_lamps.png"
+        .asset wheels_out_lamps, direct, file="art/wheels_out_lamps.png"
         .asset compass_card, direct, file="art/compass_card.png"
         .asset long_hand, direct, file="art/long_hand.png"
         .asset short_hand, direct, file="art/short_hand.png"
@@ -103,3 +109,7 @@
         .asset digit_c, mesh, file="art/digit_c.obj"
         .asset digit_r, mesh, file="art/digit_r.obj"
         .asset sessile, mesh, file="art/sessile.obj", parts=1, radius=6.5
+        .asset beachcomber, mesh, file="art/beachcomber.obj", parts=1, radius=7
+        .asset learnt, mesh, file="art/learnt.obj", parts=1, radius=11
+        .asset boring_737, mesh, file="art/boring_737.obj", parts=1, radius=26
+        .asset boring_747, mesh, file="art/boring_747.obj", parts=1, radius=48

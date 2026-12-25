@@ -128,6 +128,7 @@ read_left:
 
 ; Turn what is held into what the pilot wants.
 fly_by_hand:
+        call tend_wheels
         ldp  p0, [stick_x]
         soften
         stp  [want_roll], p0
@@ -155,7 +156,16 @@ fly_by_hand:
         jne  @brake
         test r5, #PAD_A
         jeq  @brake
+        test r5, #PAD_B               ; both are for the wheels
+        jne  @wheels
         movf p0, #1
+        jmp  @brake
+@wheels:
+        ldw  r4, [pressed]
+        test r4, #PAD_A
+        jeq  @brake
+        call pull_wheels
+        movf p0, #0
 @brake: ; A parked plane stays where it is until it gets some power.
         ldw  r4, [stands]
         test r4, r4
@@ -181,12 +191,23 @@ fly_by_hand:
 @less:  test r5, #PAD_L2
         jeq  @power
         subf p0, #0.6
-@power: mulf p0, p3
+@power: ldw  r5, [auto_power]
+        test r5, r5
+        jeq  @lever
+        ; The autopilot has the lever, and only wants to know how fast.
+        mulf p0, p3
+        mulf p0, #40
+        ldp  p1, [want_knots]
+        addf p0, p1
+        limit p0, 60.0, 400.0
+        stp  [want_knots], p0
+        jmp  @trims
+@lever: mulf p0, p3
         ldp  p1, [throttle]
         addf p0, p1
         limit p0, 0.0, 1.0
         stp  [throttle], p0
-        ; The trim.
+@trims: ; The trim.
         ldw  r5, [levers]
         movf p0, #0
         test r5, #PAD_DOWN
@@ -239,3 +260,83 @@ fly_by_hand:
         effect sound_click
 @done:  ret
 FLAP_STEP = 0.3333
+
+; ---- The wheels ----
+
+; The pilot pulls their lever. Keeps p3 to p7. Changes the others.
+pull_wheels:
+        ldp  p0, [plane]
+        ldw  r4, [p0 + P_FLAGS]
+        test r4, #FLAG_WHEELS
+        jeq  @done
+        ldw  r1, [wheels_down]
+        test r1, r1
+        jne  @done
+        mov  r1, #1
+        stw  [wheels_own], r1
+        movf p1, #1
+        ldp  p0, [wheel_lever]
+        subf p1, p0
+        jmp  move_wheels
+@done:  ret
+; In: p1 = where to. Changes p0 to p2.
+move_wheels:
+        stp  [wheel_lever], p1
+        effect sound_wheels
+        ret
+
+; With help they go up after a takeoff, and come out before a landing. Once the pilot has moved them, they are
+; the pilot's until the plane is far from the ground, or stands on it. Changes p0 to p2.
+tend_wheels:
+        ldp  p0, [plane]
+        ldw  r4, [p0 + P_FLAGS]
+        test r4, #FLAG_WHEELS
+        jeq  @done
+        ldw  r4, [wheels_down]
+        test r4, r4
+        jne  @ours
+        ldp  p1, [above_ground]
+        cmpf p1, #900
+        jles @low
+@ours:  mov  r4, #0
+        stw  [wheels_own], r4
+@low:   ldw  r4, [helped]
+        test r4, r4
+        jeq  @done
+        ldw  r4, [wheels_own]
+        test r4, r4
+        jne  @done
+        ldp  p1, [wheel_lever]
+        cmpf p1, #0.5
+        jlts @inside
+        ; Up, once it climbs for good.
+        ldp  p1, [above_ground]
+        cmpf p1, #110
+        jles @done
+        ldp  p2, [speed_y]
+        cmpf p2, #2
+        jles @fast
+        movf p1, #0
+        jmp  move_wheels
+@fast:  ldp  p2, [air_speed]
+        ldp  p1, [p0 + P_APPROACH]
+        mulf p1, #1.8
+        cmpf p2, p1
+        jles @done
+        movf p1, #0
+        jmp  move_wheels
+@inside:
+        ldp  p1, [above_ground]
+        cmpf p1, #550
+        jgts @done
+        ldp  p2, [speed_y]
+        cmpf p2, #-1
+        jges @done
+        ldp  p2, [air_speed]
+        ldp  p1, [p0 + P_APPROACH]
+        mulf p1, #1.5
+        cmpf p2, p1
+        jgts @done
+        movf p1, #1
+        jmp  move_wheels
+@done:  ret

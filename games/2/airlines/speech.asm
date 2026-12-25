@@ -42,6 +42,9 @@ SAY_IFR_PORT = 136                    ; its airport,
 SAY_IFR_HIGH = 137                    ; and its height on the way there
 SAY_TOLD_HEIGHT = 138                 ; the last height that a controller has said
 SAY_WAY_MILES = 139                   ; how far it is to that runway
+SAY_ROTATE  = 140                     ; knots of this plane: to pull back at the takeoff,
+SAY_CLIMB   = 141                     ; to climb,
+SAY_LAND    = 142                     ; and to land
 SAY_PILOT_AT = 28                     ; where these are in the table
 SAY_AHEAD   = 24                      ; where the goal is, as on a clock, and how far
 
@@ -52,6 +55,7 @@ say_table:
         .long say_spot, say_other, say_kind
         .long say_pilot_state, say_steer, say_want_heading, say_want_height, say_nav
         .long say_turn, say_level, say_ils, say_ifr_port, say_ifr_high, say_told_height, say_way_miles
+        .long say_rotate, say_climb, say_land
 
 SPEECH_SIZE = 360
         .var speech, SPEECH_SIZE

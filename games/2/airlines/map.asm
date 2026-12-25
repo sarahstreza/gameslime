@@ -151,7 +151,7 @@ close_map:
         ldw  r0, [map_from]
         test r0, r0
         jne  @flight
-        mov  r0, #1
+        mov  r0, #LOGO_MENU
         stw  [logo_shown], r0
         movp p0, #menu
         stp  [stage], p0

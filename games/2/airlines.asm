@@ -54,6 +54,7 @@ start:  mov  r0, #1
         call set_layers
         call set_sound
         call load_save
+        call load_panel
         movp p0, #title_begins
         call go_to
         mov  r0, #INT_VBLANK
@@ -296,7 +297,13 @@ choose_rate:
 @slow:  mov  r8, #1
         jmp  @set
 @pilot: ; A turn takes as long as always, and at 16 times the speed it would go around half a county.
-        cmp  r8, #TURN_RATE
+        mov  r9, #TURN_RATE
+        ldp  p0, [plane]
+        ldw  r2, [p0 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @rate
+        shr  r9, #1                   ; it is twice as fast, and turns half as well
+@rate:  cmp  r8, r9
         jleu @set
         ldp  p0, [guide_bank]
         absf p0
@@ -307,7 +314,7 @@ choose_rate:
         jeq  @turns
         cmp  r0, #IFR_APPROACH
         jne  @set
-@turns: mov  r8, #TURN_RATE
+@turns: mov  r8, r9
         ldw  r0, [pressed]
         test r0, #PAD_Y
         jne  @slow
@@ -318,20 +325,32 @@ choose_rate:
         ret
 
 ; Move the nose so that the plane climbs with `fast_wanted` meters a second. Once for each picture.
-; Changes p0, p1 and p7.
+; Changes p0, p1, p3 and p4.
 climb_by_pitch:
         ; Without enough power for that it gets slow, and then it climbs less, or sinks.
-        ldp  p7, [plane]
+        ldp  p0, [plane]
+        ldp  p4, [p0 + P_APPROACH]
+        mulf p4, #1 / 34.0            ; how much faster this plane is than the Sessile
+        call least_speed
         ldp  p0, [knots]
         mulf p0, #1 / 1.94384
-        ldp  p1, [p7 + P_APPROACH]
         subf p0, p1
         addf p0, #0.5
         ldp  p1, [fast_wanted]
         cmpf p0, p1
         jles @able
         movp p0, p1
-@able:  limit p0, -6.0, 4.0
+@able:  divf p0, p4
+        limit p0, -6.0, 4.0
+        mulf p0, p4
+        ; Jets have power for more.
+        cmpf p0, #0
+        jles @sinks
+        ldw  r2, [p3 + P_FLAGS]
+        test r2, #FLAG_JET
+        jeq  @sinks
+        mulf p0, #2
+@sinks:
         ease fast_climb, 0.1
         ldp  p1, [speed_y]
         subf p0, p1                   ; how much faster it should climb,
@@ -339,9 +358,20 @@ climb_by_pitch:
         stp  [fast_miss], p0
         negf p1
         addf p1, p0                   ; and how much that has changed
+        ; A heavy plane follows its nose late, so that takes more patience.
+        ldp  p3, [p3 + P_PATTERN]
+        mulf p3, p3
         mulf p0, #0.0005
+        divf p0, p3
         mulf p1, #0.012
         addf p0, p1
+        ; And the faster it is, the more a little does.
+        ldp  p1, [air_speed]
+        cmpf p1, #38
+        jles @slowly
+        mulf p0, #38
+        divf p0, p1
+@slowly:
         limit p0, -0.004, 0.004
         ldp  p1, [hold_pitch]
         addf p0, p1
