@@ -223,12 +223,12 @@ large_airport:
         stands hangar, 9000.0, -414.0, 198.0, 1.3, 1.2, 0
         stands hangar, 9000.0, -477.0, 198.0, 1.3, 1.2, 0
         stands hangar, 9000.0, -540.0, 198.0, 1.3, 1.2, 0
-        stands parked, 4000.0, -252.0, 112.0, 2.4, 2.4, $8000
-        stands parked, 4000.0, -132.0, 112.0, 2.4, 2.4, $8000
-        stands parked, 4000.0, -12.0, 112.0, 2.4, 2.4, $8000
-        stands parked, 4000.0, 108.0, 112.0, 2.4, 2.4, $8000
-        stands parked, 4000.0, 228.0, 112.0, 2.4, 2.4, $8000
-        stands parked, 4000.0, 348.0, 112.0, 2.4, 2.4, $8000
+        stands airliner, 4000.0, -252.0, 112.0, 1.0, 1.0, $8000
+        stands airliner, 4000.0, -132.0, 112.0, 1.0, 1.0, $8000
+        stands airliner, 4000.0, -12.0, 112.0, 1.0, 1.0, $8000
+        stands airliner, 4000.0, 108.0, 112.0, 1.0, 1.0, $8000
+        stands airliner, 4000.0, 228.0, 112.0, 1.0, 1.0, $8000
+        stands airliner, 4000.0, 348.0, 112.0, 1.0, 1.0, $8000
         .long 0
 
 ; In: p4 and p6 = where the group is, from the plane, p0 = how far away that is, p1 = its look, p7 = the
@@ -293,11 +293,24 @@ draw_group:
         add  r0, r1
         stw  [p5 + PLACE_ANGLE_Y], r0
         ldp  p0, [p7 + GROUP_MESH]
+        ldp  p1, [group_away]
+        call plain_from_far
         call add_mesh
 @skip:  addp p7, #GROUP_SIZE
         jmp  @next
 @done:  popp p7
         ret
+; Six airliners in a row are a lot to draw, so far away they are simple ones.
+; In: p0 = a mesh, p1 = how many meters away it is. Out: p0 = the mesh to draw.
+plain_from_far:
+        cmpp p0, #airliner
+        jne  @same
+        cmpf p1, #PLAIN_FROM
+        jles @same
+        movp p0, #airliner_far
+@same:  ret
+PLAIN_FROM = 900.0
+
         .var group_away, 4
         .var group_x, 4
         .var group_z, 4

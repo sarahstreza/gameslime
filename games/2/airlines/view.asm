@@ -118,7 +118,11 @@ load_art:
         copy_asset rain_drop, RAIN_AT
         jmp  load_letters
 
+OTHERS_TEXT = 4 << 8                  ; ink for what is said to others
+others_colors: .word rgb(168, 196, 220), rgb(32, 36, 64)
+
 set_layers:
+        copy_bytes others_colors, PALETTES + 4 * PALETTE_SIZE + 30, 4
         movp p0, #SKY_AT
         stp  [LAYER0_IMAGE], p0
         mov  r0, #SKY_WIDE
@@ -330,6 +334,7 @@ make_picture:
         mov  r0, #FEW_CHUNKS
         stw  [chunks_most], r0
         call draw_airports
+        call draw_traffic
         call draw_landmarks
         call draw_scenery
         call draw_clouds

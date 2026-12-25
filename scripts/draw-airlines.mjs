@@ -550,8 +550,15 @@ function blade(shape, front, back, thick, color, under = color, edge = color) {
   face([up(a, -t), up(a, t), up(c, s), up(c, -s)], edge);
 }
 const HINGE = -0.95; // where flaps and ailerons begin, along z
-function plane(parts, sides) {
+/** A model that stands so high over its own ground. */
+const standing = (up) => {
   const shape = model();
+  const { corner } = shape;
+  shape.corner = ([x, y, z], rest) => corner.call(shape, [x, y + up, z], rest);
+  return shape;
+};
+function plane(parts, sides) {
+  const shape = parts ? model() : standing(1.38);
   if (parts) shape.part("HULL_PART");
   shape.material("SOFT_PAINT");
   hull(shape, sides);
@@ -622,8 +629,83 @@ function plane(parts, sides) {
   }
   return shape;
 }
+// ---- Planes with jet engines ----
+
+const [STEEL, WING] = [[168, 174, 180], [206, 210, 212]];
+/** A tube along z around [x, y]. A frame has its z, its radius, how high its middle is, and half its height. */
+function tube(shape, frames, sides, paint, [x, y] = [0, 0]) {
+  const rings = frames.map(([z, radius, middle = 0, tall = radius]) => Array.from({ length: sides + 1 }, (_, i) => {
+    // Around to the right from the top, seen from ahead.
+    const angle = PI / 2 + (i / sides) * 2 * PI;
+    return { point: [x + cos(angle) * radius, y + middle + sin(angle) * tall, z], normal: [cos(angle), sin(angle), 0.05] };
+  }));
+  for (let i = 1; i < rings.length; i++) for (let j = 0; j < sides; j++) {
+    const strip = [rings[i][j], rings[i][j + 1], rings[i - 1][j + 1], rings[i - 1][j]];
+    const color = paint(i, strip.reduce((sum, { normal }) => sum + normal[1], 0) / 4);
+    shape.face(...strip.map(({ point, normal }) => shape.corner(point, { normal, color })));
+  }
+}
+/**
+ * An airliner with its wheels down. All measures are in meters from its middle, with its nose ahead.
+ * `glass` is the piece of the hull with the windscreen. Wings are made of ribs: how far out, how high, and
+ * where each begins and ends.
+ */
+function jet({ frames, sides, glass, windows, wing, stab, fin, engines, wheels, up = 0 }) {
+  const shape = standing(up);
+  shape.material("SOFT_PAINT");
+  tube(shape, frames, sides, (i, up) => (i === glass && up > 0.3 && up < 0.95 ? GLASS : up < -0.45 ? STEEL : CREAM));
+  for (const [x, y, z, radius, long] of engines) for (const side of [-1, 1]) {
+    tube(shape, [[z + long / 2, 0.01], [z + long / 2 - 0.05, radius * 0.95]], sides - 2, () => DARK, [side * x, y]);
+    tube(shape, [[z + long / 2, radius * 0.95], [z, radius], [z - long / 2, radius * 0.55], [z - long / 2, 0.01]], sides - 2, (i) => (i === 3 ? DARK : SLIME), [side * x, y]);
+  }
+  shape.material("FLAT_PAINT");
+  for (const [front, back, x, y, tall] of windows) for (const side of [-1, 1]) {
+    const row = [[side * x, y + tall, front], [side * x, y + tall, back], [side * x, y, back], [side * x, y, front]];
+    shape.face(...(side < 0 ? row.reverse() : row).map((point) => shape.corner(point, { color: GLASS, normal: [side, 0, 0] })));
+  }
+  for (const [ribs, thick] of [[wing, 0.4], [stab, 0.2]]) for (const side of [-1, 1]) for (let i = 1; i < ribs.length; i++) {
+    const [near, far] = [ribs[i - 1], ribs[i]];
+    const line = (at) => [near, far].map((rib) => [side * rib[0], rib[1], rib[at]]).sort((a, b) => a[0] - b[0]);
+    blade(shape, line(2), line(3), thick, WING, STEEL);
+  }
+  for (const side of [1, -1]) {
+    const points = side > 0 ? fin : [...fin].reverse();
+    shape.face(...points.map(([y, z]) => shape.corner([-0.08 * side, y, z], { color: DEEP, normal: [-side, 0, 0] })));
+  }
+  for (const [x, z, floor_, wide] of wheels) for (const side of x ? [-1, 1] : [1]) box(shape, [side * x, z], [wide, -floor_ - 1, 1.1], TIRE, TIRE, { base: floor_ });
+  return shape;
+}
+/** The same from far away: a hull with four sides, and everything else is flat. */
+function farJet({ frames, wing, stab, fin, engines, up = 0 }) {
+  const shape = standing(up);
+  shape.material("SOFT_PAINT");
+  tube(shape, [frames[0], frames[2], frames.at(-3), frames.at(-1)], 4, () => CREAM);
+  shape.material("FLAT_PAINT");
+  const flat = (points, color, normal) => {
+    for (const order of [points, [...points].reverse()]) shape.face(...order.map((point) => shape.corner(point, { color, normal })));
+  };
+  for (const ribs of [wing, stab]) for (const side of [-1, 1]) {
+    const [near, far] = [ribs[0], ribs.at(-1)];
+    flat([[side * near[0], near[1], near[2]], [side * far[0], far[1], far[2]], [side * far[0], far[1], far[3]], [side * near[0], near[1], near[3]]], WING, [0, 1, 0]);
+  }
+  flat(fin.map(([y, z]) => [0, y, z]), DEEP, [1, 0, 0]);
+  for (const [x, y, z, radius, long] of engines) for (const side of [-1, 1]) flat([[side * x, y + radius, z + long / 2], [side * x, y + radius, z - long / 2], [side * x, y - radius, z - long / 2], [side * x, y - radius, z + long / 2]], SLIME, [side, 0, 0]);
+  return shape;
+}
+const BORING_737 = {
+  frames: [[15.6, 0.1, -0.55], [14.8, 0.9, -0.45, 0.95], [13.2, 1.55, -0.15, 1.6], [11.6, 1.88, 0, 2], [-7, 1.88, 0, 2], [-13, 1.2, 0.5, 1.4], [-18.4, 0.25, 1.1, 0.5]],
+  glass: 2,
+  windows: [[11, -9, 1.9, 0.35, 0.4]],
+  wing: [[1.2, -1.1, 4.4, -3.4], [5.6, -0.6, 1.6, -3.6], [17, 0.7, -5.2, -6.8]],
+  stab: [[0.6, 1.1, -14.2, -17.6], [7, 1.7, -17.6, -19.1]],
+  fin: [[1.6, -11.4], [8.2, -16.8], [8.2, -19.2], [1.3, -17.6]],
+  engines: [[4.9, -1.9, 3.9, 1.05, 4.4]],
+  wheels: [[2.8, -1.4, -3.4, 0.9], [0, 12, -3.4, 0.5]],
+};
 write(plane(true, 12), "sessile");
 write(plane(false, 6), "parked");
+write(jet({ ...BORING_737, sides: 8, up: 3.4 }), "airliner");
+write(farJet({ ...BORING_737, up: 3.4 }), "airliner_far");
 {
   // What the plane's shadow looks like from above.
   const shape = model();
@@ -877,7 +959,7 @@ direct("cloud_broken", 7);
 for (const name of ["sun", "moon", "rain_drop"]) direct(name);
 for (const name of ["glow", "panel", "compass_card", "long_hand", "short_hand", "turn_plane", "fixed_wings", "fixed_plane", "slip_ball", "knob", "shade", "logo", "map_cross", "map_ring", "goal_mark", "goal_way_mark"]) direct(name);
 lines.push("");
-const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
+const meshes = ["conifers", "round_trees", "palms", "houses", "blocks", "barn", "skyline", "noodle", "tower", "hangar", "terminal", "parked", "airliner", "airliner_far", "shadow", "horizon", "white_lamp", "red_lamp", "green_lamp", "sun_board", "moon_board", "cloud_0", "cloud_1", "cloud_2", "cloud_3", "stars", "sheet"];
 for (const name of meshes) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 for (const name of ["strip_mesh", "strip_end_mesh", "far_strip_mesh", "strip_marks", "strip_end_marks", "small_strip_marks", "small_end_marks", "apron_mesh", "taxiway_mesh", ...[..."0123456789lcr"].map((digit) => `digit_${digit}`)]) lines.push(`        .asset ${name}, mesh, file="art/${name}.obj"`);
 lines.push(`        .asset sessile, mesh, file="art/sessile.obj", parts=1, radius=6.5`, "");

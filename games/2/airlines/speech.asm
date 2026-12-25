@@ -28,13 +28,15 @@ SAY_WITH    = 21                      ; which weather report the pilot has heard
 SAY_SERVICE = 22                      ; what approach control does for those who fly by sight
 SAY_GOAL    = 23
 SAY_SPOT    = 25                      ; where one gets onto the runway, if that is not its end
+SAY_OTHER   = 26                      ; another plane that is on the frequency
+SAY_KIND    = 27                      ; and what kind it is
 SAY_AHEAD   = 24                      ; where the goal is, as on a clock, and how far
 
 say_table:
         .long say_me, say_full, say_station, say_runway, say_wind, say_letter, say_place, say_height
         .long say_pressure, say_side, say_next, say_squawk, say_to_goal, say_time, say_sky, say_warmth
         .long say_airport, say_taxi, say_entry, say_circuit, say_with, say_service, say_goal, say_ahead
-        .long say_spot
+        .long say_spot, say_other, say_kind
 
 SPEECH_SIZE = 360
         .var speech, SPEECH_SIZE
@@ -240,12 +242,7 @@ say_pilot:
 ; The controller has a voice that goes with the frequency.
 say_controller:
         pushp p0
-        ldw  r0, [tuned]
-        mov  r1, #40503
-        mul  p1, r0, r1
-        shr  r2, #9                   ; 0 to 127
-        add  r2, #196
-        mov  r5, r2
+        call station_voice
         popp p0
         mov  r4, #WHITE_TEXT
         ldw  r2, [station_kind]
@@ -254,6 +251,15 @@ say_controller:
         mov  r4, #GOLD_TEXT
 @say:   call say_this
         copy_bytes speech, speech_kept, SPEECH_SIZE
+        ret
+; Out: r5. Changes p0 and p1.
+station_voice:
+        ldw  r0, [tuned]
+        mov  r1, #40503
+        mul  p1, r0, r1
+        shr  r2, #9                   ; 0 to 127
+        add  r2, #196
+        mov  r5, r2
         ret
 say_this:
         mov  r6, #1
@@ -273,6 +279,7 @@ begin_speech:
         stw  [speech_wait], r0
         stw  [voice_wait], r0
         stw  [voice_before], r0
+        stw  [overheard], r0
         mov  r0, #SPEECH_TALKS
         stw  [speech_on], r0
         ret
