@@ -880,13 +880,13 @@ A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this he
 
 ## The PC, later
 
-After this console comes a fantasy PC, made of the same parts: the same CPU, copier, layers, sprites, 3D unit and sound, with a 640×480 screen and more input and output. It is not designed yet, and none of it is built. What is built for the console must not stand in its way:
+After this console comes a fantasy PC, made of the same parts: the same CPU, copier, layers, sprites, 3D unit and sound, with a 640×480 screen and more input and output. None of it is built. Its design is a [draft](../station/SPEC.md). What is built for the console must not stand in its way:
 
 - **The parts stay apart from the console around them.** What differs on the PC, such as the size of the screen and the list of devices, belongs in one place, not in each part.
 - **More I/O has room.** Registers for devices can go from `$FF0800` to `$FFFFFF`, and the console leaves those addresses alone.
 - Every position and size already holds it, and `CUT` fields and line tables count from the screen's own edges.
 - Only the core knows the size. The page and the runner ask for it, and games use `SCREEN_WIDTH` and `SCREEN_HEIGHT`.
-- **It has four times the pixels**, so drawing costs four times as much. On the phone that is about 7 ms for the 2D trial and 18 ms for 3D over 3.3 screens. The first fits in a frame and the second does not, so the 3D unit will need a smaller picture that a layer enlarges, or fewer frames per second.
+- **It has four times the pixels**, so drawing costs four times as much. On the phone that is about 7 ms for the 2D trial and 18 ms for 3D over 3.3 screens. The first fits in a frame and the second does not. The PC is therefore for desktop computers and tablets, and [divides 3D between several threads](../station/SPEC.md#what-was-measured).
 - **480 visible lines need another division of the frame,** such as 640 lines of 640 cycles.
 
 ## Decisions
