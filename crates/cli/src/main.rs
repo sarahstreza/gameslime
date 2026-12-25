@@ -11,13 +11,14 @@ use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine, SAVE_SIZE};
 use slime_core2::input::Pad;
 use slime_core2::keyboard::KeyEvent;
-use slime_core2::{Machine as Machine2, Model, Station, Two};
+use slime_core2::{Device, Machine as Machine2, Model, Station, Two};
 use std::path::Path;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   slime asm <game.asm>                          write game.slime and game.map
   slime run <game.slime> [options]              play, then print the debug log and registers
+  slime run --disk <file.disk> [options]        start Slime Station 1 without a cartridge
     --frames <count>    how long to play, at 60 frames per second (default 60)
     --input <file>      play with scripted buttons and keys: lines such as
                         `60 port1 +right` and `60 type \"hello\"`
@@ -25,6 +26,8 @@ const USAGE: &str = "usage:
     --wav <file>        save the sound
     --save-in <file>    start with this save RAM instead of zeros
     --save-out <file>   write the final save RAM
+    --disk <file>       the disk of Slime Station 1, which keeps what the program writes on it
+    --time <time>       the time on its clock, such as \"1995-12-25 09:30\" (default: 1995 begins)
   slime disk new <file.disk> [name]             make an empty 40 MB disk for Slime Station 1
   slime disk list <file.disk> [folder]          show the files in it, or in a folder
   slime disk put <file.disk> <file> <path>      copy a file onto it, and make the folders of its path
@@ -68,13 +71,16 @@ fn asm(path: &str) -> Result<(), String> {
 
 /// What `slime run` was asked to do.
 struct Options<'a> {
-    path: &'a str,
+    /// The cartridge. Only Slime Station 1 starts without one.
+    path: Option<&'a str>,
     frames: u64,
     input: Option<&'a str>,
     png: Option<&'a str>,
     wav: Option<&'a str>,
     save_in: Option<&'a str>,
     save_out: Option<&'a str>,
+    disk: Option<&'a str>,
+    time: Option<u32>,
 }
 
 impl<'a> Options<'a> {
@@ -82,6 +88,7 @@ impl<'a> Options<'a> {
         let (mut path, mut frames) = (None, 60);
         let (mut input, mut png, mut wav) = (None, None, None);
         let (mut save_in, mut save_out) = (None, None);
+        let (mut disk, mut time) = (None, None);
         let mut args = args.iter();
         while let Some(&arg) = args.next() {
             let mut value = || args.next().copied().ok_or(format!("`{arg}` needs a value\n{USAGE}"));
@@ -95,12 +102,17 @@ impl<'a> Options<'a> {
                 "--wav" => wav = Some(value()?),
                 "--save-in" => save_in = Some(value()?),
                 "--save-out" => save_out = Some(value()?),
+                "--disk" => disk = Some(value()?),
+                "--time" => time = Some(slime_disk::date::parse(value()?)?),
                 _ if arg.starts_with('-') => return Err(format!("there is no option `{arg}`\n{USAGE}")),
                 _ if path.is_some() => return Err(format!("`{arg}` is a second cartridge\n{USAGE}")),
                 _ => path = Some(arg),
             }
         }
-        Ok(Options { path: path.ok_or(USAGE)?, frames, input, png, wav, save_in, save_out })
+        if path.is_none() && disk.is_none() {
+            return Err(USAGE.into());
+        }
+        Ok(Options { path, frames, input, png, wav, save_in, save_out, disk, time })
     }
 }
 
@@ -158,16 +170,23 @@ fn read_save(path: &str, size: usize) -> Result<Vec<u8>, String> {
 /// Play a cartridge, then print its debug log and the final registers. A machine that
 /// stops still writes every output.
 fn run(options: &Options) -> Result<(), String> {
-    let path = options.path;
-    let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    let Some(path) = options.path else { return run_station(options, slime_consoles::station(None)) };
+    let rom = disk::read(path)?;
     let refused = |error: slime_core2::CartError| format!("{path}: {error}");
-    if slime_core2::cart::is_for::<Two>(&rom) {
-        let cart = slime_core2::Cart::load(rom).map_err(refused)?;
-        return run2(options, Machine2::new(cart), false, |_, _| {});
+    if slime_core2::cart::is_program(&rom) {
+        return run_station(options, slime_consoles::station(Some(rom)));
     }
     if slime_core2::cart::is_for::<Station>(&rom) {
-        let machine = Machine2::station(rom).map_err(refused)?;
-        return run2(options, machine, true, |machine, event| machine.add_key(event));
+        return run_station(options, Machine2::station(rom).map_err(refused)?);
+    }
+    if options.disk.is_some() || options.time.is_some() {
+        return Err(format!(
+            "{path}: error: only Slime Station 1 has a disk and a clock\n  fix: leave out `--disk` and `--time`"
+        ));
+    }
+    if slime_core2::cart::is_for::<Two>(&rom) {
+        let cart = slime_core2::Cart::load(rom).map_err(refused)?;
+        return run2(options, &mut Machine2::new(cart), false, |_, _| {});
     }
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
     if let Some(path) = options.save_in {
@@ -204,15 +223,32 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
+/// The same for Slime Station 1, with its disk and its clock. The file of the disk changes if the disk
+/// does.
+fn run_station(options: &Options, mut machine: Machine2<Station>) -> Result<(), String> {
+    machine.set_clock(options.time.unwrap_or(0));
+    if let Some(path) = options.disk {
+        machine.plug(0, Some(Device::disk(disk::read(path)?)));
+    }
+    let result = run2(options, &mut machine, true, |machine, event| machine.add_key(event));
+    if let (Some(path), Some(device)) = (options.disk, machine.device_mut(0))
+        && device.take_change().is_some()
+    {
+        let data = device.data();
+        let end = data.iter().rposition(|byte| *byte != 0).map_or(0, |last| last + 1);
+        disk::write(path, &data[..end])?;
+    }
+    result
+}
+
 /// The same for Game Slime 2 and for Slime Station 1. `add_key` gives a key to a machine that has a
 /// keyboard.
 fn run2<M: Model>(
     options: &Options,
-    mut machine: Machine2<M>,
+    machine: &mut Machine2<M>,
     keyboard: bool,
     add_key: impl Fn(&mut Machine2<M>, KeyEvent),
 ) -> Result<(), String> {
-    let path = options.path;
     if let Some(path) = options.save_in {
         machine.load_save(&read_save(path, machine.save().len())?);
     }
@@ -223,7 +259,7 @@ fn run2<M: Model>(
         for input in script.changes(frame) {
             match input {
                 Input::Pad(port, pad) => machine.set_pad(*port, Some(*pad)),
-                Input::Keys(events) => events.iter().for_each(|event| add_key(&mut machine, *event)),
+                Input::Keys(events) => events.iter().for_each(|event| add_key(machine, *event)),
             }
         }
         let result = machine.run_frames(1);
@@ -243,7 +279,10 @@ fn run2<M: Model>(
     if let Some(path) = options.save_out {
         std::fs::write(path, machine.save()).map_err(|error| format!("{path}: {error}"))?;
     }
-    result.map_err(|report| with_source(path, &report, 0, report.cpu.pc))?;
+    result.map_err(|report| match options.path {
+        Some(path) => with_source(path, &report, 0, report.cpu.pc),
+        None => report.to_string(),
+    })?;
     println!("{}", machine.cpu);
     Ok(())
 }

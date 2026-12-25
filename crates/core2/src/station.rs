@@ -250,15 +250,19 @@ impl Machine<Station> {
         self.devices.ports.each_ref().map(Port::is_busy)
     }
 
-    /// Say what the host's clock shows as the machine is switched on: seconds since the start of 1995,
-    /// in the person's own time.
+    /// Say what the host's clock shows now: seconds since the start of 1995, in the person's own time.
     pub fn set_clock(&mut self, seconds: u32) {
-        self.devices.started = seconds;
+        self.devices.started = seconds.wrapping_sub(self.seconds());
+    }
+
+    /// How long the machine has been on.
+    fn seconds(&self) -> u32 {
+        (self.cycles() / (self.cycles_per_frame() * 60)) as u32
     }
 
     /// The host's clock, which goes on by counting cycles.
     fn host_clock(&self) -> u32 {
-        self.devices.started.wrapping_add((self.cycles() / (self.cycles_per_frame() * 60)) as u32)
+        self.devices.started.wrapping_add(self.seconds())
     }
 
     /// The machine's own clock. The first 4 bytes of the settings are how far it is ahead of the host's.

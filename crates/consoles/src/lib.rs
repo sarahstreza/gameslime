@@ -7,12 +7,18 @@
 pub use slime_core2::StateError;
 pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
 pub use slime_core2::keyboard::{Action, KEYS, KeyEvent, MODIFIERS};
-use slime_core2::{Machine, Model, Station, Two};
+use slime_core2::{Device, Machine, Model, Station, Two};
 
 /// Frames per second, of every console.
 pub const FRAME_RATE: u32 = 60;
 /// Samples of sound per second, of every console.
 pub const SAMPLE_RATE: u32 = slime_core2::sound::SAMPLE_RATE;
+
+/// The ROM of Slime Station 1, from `games/station/bios`.
+static BIOS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bios.slime"));
+/// Where its hard drive and its cartridges are.
+const DISK: usize = 0;
+const READER: usize = 1;
 
 // What they have in common has to stay so.
 const _: () = {
@@ -25,6 +31,13 @@ pub enum Console {
     Two(Box<Machine>),
     /// Slime Station 1, which is no console, but plays its programs in the same way.
     Station(Box<Machine<Station>>),
+}
+
+/// Slime Station 1 with its BIOS and nothing in its ports but a cartridge, if there is one.
+pub fn station(cartridge: Option<Vec<u8>>) -> Machine<Station> {
+    let mut machine = Machine::station(BIOS.to_vec()).expect("the BIOS is valid");
+    machine.plug(READER, cartridge.map(Device::cartridge));
+    machine
 }
 
 /// Do something that every console can do.
@@ -47,11 +60,15 @@ pub enum Memory {
 }
 
 impl Console {
-    /// Start a cartridge on its own console, or say why it cannot start.
+    /// Start a cartridge on its own console, or say why it cannot start. A program for Slime Station 1
+    /// goes in a port, for the BIOS to find. A ROM for it takes the BIOS's place.
     pub fn start(rom: Vec<u8>) -> Result<Console, String> {
         if slime_core2::cart::is_for::<Two>(&rom) {
             let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
             return Ok(Console::Two(Box::new(Machine::new(cart))));
+        }
+        if slime_core2::cart::is_program(&rom) {
+            return Ok(Console::Station(Box::new(station(Some(rom)))));
         }
         if slime_core2::cart::is_for::<Station>(&rom) {
             let machine = Machine::station(rom).map_err(|error| error.to_string())?;
@@ -59,6 +76,41 @@ impl Console {
         }
         let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
         Ok(Console::One(Box::new(slime_core::Machine::new(cart))))
+    }
+
+    /// Switch on Slime Station 1 without a cartridge.
+    pub fn computer() -> Console {
+        Console::Station(Box::new(station(None)))
+    }
+
+    /// Put a disk in the computer, before its first frame. What is missing at its end is 0.
+    pub fn insert_disk(&mut self, data: Vec<u8>) {
+        if let Console::Station(machine) = self {
+            machine.plug(DISK, Some(Device::disk(data)));
+        }
+    }
+
+    /// Everything on the computer's disk, or nothing if it has none.
+    pub fn disk(&self) -> &[u8] {
+        match self {
+            Console::Station(machine) => machine.device(DISK).map_or(&[], Device::data),
+            _ => &[],
+        }
+    }
+
+    /// Which 64 KB of the disk have changed, counted from 0: one at a time, until there are none.
+    pub fn take_disk_change(&mut self) -> Option<usize> {
+        match self {
+            Console::Station(machine) => machine.device_mut(DISK)?.take_change(),
+            _ => None,
+        }
+    }
+
+    /// Say what time it is now: seconds since 1995 began, in the person's own time.
+    pub fn set_clock(&mut self, seconds: u32) {
+        if let Console::Station(machine) = self {
+            machine.set_clock(seconds);
+        }
     }
 
     /// Go back to the moment when the console was switched on, but keep save RAM. Memory stays in

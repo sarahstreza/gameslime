@@ -42,7 +42,7 @@ pub fn read(path: &str) -> Result<Vec<u8>, String> {
     fs::read(path).map_err(|error| format!("{path}: {error}"))
 }
 
-fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
+pub fn write(path: &str, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|error| format!("{path}: {error}"))
 }
 

@@ -148,6 +148,7 @@ version = "0.1.0"
 dependencies = [
  "png",
  "slime-asm",
+ "slime-consoles",
  "slime-core",
  "slime-core2",
  "slime-disk",
@@ -160,6 +161,7 @@ dependencies = [
  "slime-asm",
  "slime-core",
  "slime-core2",
+ "slime-disk",
 ]
 
 [[package]]

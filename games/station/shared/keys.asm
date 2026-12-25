@@ -81,6 +81,13 @@ read_key:
         stw  [keys_out], r3
         ret
 
+; Out: r0 = how many events `read_key` can take without waiting.
+keys_ready:
+        ldw  r0, [keys_in]
+        ldw  r1, [keys_out]
+        sub  r0, r1
+        ret
+
 ; Let a person type a line where the cursor is, up to Enter.
 ; Out: `typed` = the line, ending in 0.
 read_line:

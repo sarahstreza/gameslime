@@ -395,27 +395,6 @@ show_clock:
         div  p4, p4, r2
         jmp  bar_two_digits
 
-; In: r0 = column, r1 = number, 0-99.
-bar_two_digits:
-        push r8
-        push r9
-        ext  p1, r1
-        mov  r4, #10
-        mod  r9, p1, r4
-        div  p1, p1, r4
-        mov  r1, r2
-        mov  r8, r0
-        add  r1, #'0'
-        call bar_char
-        mov  r0, r8
-        add  r0, #1
-        mov  r1, r9
-        add  r1, #'0'
-        call bar_char
-        pop  r9
-        pop  r8
-        ret
-
 ; The number of the last key, and what is held with it, in the middle of the bar.
 show_last_key:
         ldw  r0, [last_key]

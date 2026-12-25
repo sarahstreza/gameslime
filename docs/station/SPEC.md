@@ -227,7 +227,7 @@ Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the ne
 
 **`SETTINGS`** is 256 bytes of memory, `SETTINGS_SIZE`, that stay when the computer is off and belong to no disk. New ones are all 0. The machine itself uses only the first 4 bytes. The rest is for the [BIOS](#bios).
 
-**`CLOCK`** is seconds since 1995 began, in the person's own time. It starts from the host's clock when the computer is switched on, and then counts cycles. The first 4 bytes of the settings are added to it, so that it can be set: they are how many seconds it is ahead of the host's, or behind if they are negative.
+**`CLOCK`** is seconds since 1995 began, in the person's own time. It starts from the host's clock when the computer is switched on, and then counts cycles. The host can put it right, as the page does after it was asleep. The first 4 bytes of the settings are added to it, so that it can be set: they are how many seconds it is ahead of the host's, or behind if they are negative.
 
 ## Programs
 
@@ -235,14 +235,36 @@ A program is one file, the same on a cartridge and on a disk. Its header is that
 
 ## BIOS
 
-A program in ROM, written in the machine's own assembly. At power-on it counts the memory, lists what is in the ports and starts the first device in the boot order that has something to start. Pressing Delete opens the setup:
+The machine's ROM, written in its own assembly: [`games/station/bios`](../../games/station/bios/bios.asm). At power-on it counts the memory and lists what is in the ports. For 2 seconds it waits for the Delete key, which opens the setup, or for Enter, which goes on at once. Then it starts the first port that has something to start:
 
-- Boot order, and a one-time choice of device
-- Date and time
-- What is in each port
-- How to show the cartridges of the older consoles
+- **A cartridge reader** whose cartridge is a [program](#programs) for this computer
+- **A disk** with the program [`system/start`](DISK.md#starting-the-computer)
 
-It keeps all this in the [settings](#settings-and-clock).
+For a port with anything else, it says why it cannot start that, and tries the next. If there is nothing to start, it offers the setup, or to look again.
+
+**The setup** has these lines. Up and down choose one, left and right change it, and Escape leaves:
+
+- The order in which ports are tried, with what is in each. As long as nobody changes it, cartridges come first and then disks, so a cartridge in the reader starts.
+- The date and time
+- A port to start from now, without changing the order
+
+What it changes is in the [settings](#settings-and-clock) at once:
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 4 | How far the clock is ahead of the host's |
+| 4 | 4 | The ports in the order to try them, 1 to 4, a byte for each. 0 stands for the order that comes by itself |
+| 8 | 248 | 0; reserved |
+
+**A program starts** with the machine as it is after a reset:
+
+- `r0` is the port that it came from, 1 to 4. The other registers hold nothing in particular.
+- Its header sets the handlers of vertical blank and lines, and its stack, which is what its variables leave of work RAM.
+- Interrupts are off, and all of `INT_ENABLE`.
+- Work RAM has the program at `$1010000` and is 0 everywhere else. Video RAM, palettes and sprites are 0, layers are off, and it is silent.
+- `CLOCK`, the settings and the ports are as they were.
+
+Nothing of the BIOS stays in memory, and there is no way to call it.
 
 ## Older cartridges
 
@@ -307,7 +329,7 @@ Each step is one pull request, ending in something that runs on the page. The fi
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS**: devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
-3. **Older cartridges**: the reader, and all of the library in 640×480, 3D included. This is also where 3D moves to several workers.
+3. **Older cartridges**: all of the library in 640×480, 3D included, and how to show them as a line of the setup. This is also where 3D moves to several workers.
 4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
 5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, with a demo of 2,000 triangles at 60 frames per second.

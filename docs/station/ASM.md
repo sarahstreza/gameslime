@@ -96,16 +96,26 @@ Keys have the numbers of USB keyboards. A key's name is what is at its place on 
 ## Running it
 
 ```sh
-slime asm station/station.asm                              # writes station.slime and station.map
-slime run station/station.slime --frames 120 --png station.png --input keys.txt
+slime asm station/hello.asm                                # writes hello.slime and hello.map
+slime run station/hello.slime --frames 300 --png hello.png --input keys.txt
 ```
+
+A program is in port 2, as a cartridge, and the [BIOS](SPEC.md#bios) starts it after 3 to 4 seconds, about 220 frames. A `.rom` runs from the first frame, in the BIOS's place. To start from a disk instead, make one and leave out the cartridge:
+
+```sh
+slime disk new my.disk "My disk"
+slime disk put my.disk station/hello.slime system/start
+slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png hello.png
+```
+
+`--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.
 
 A [script](../ASM.md#running-it) for `--input` can also use the keyboard:
 
 ```
-30 type "hello\n"          ; frame 30 presses and releases H, frame 31 E, and so on. \n is Enter
-40 keys +enter
-42 keys -enter
+300 type "hello\n"         ; frame 300 presses and releases H, frame 301 E, and so on. \n is Enter
+340 keys +enter
+342 keys -enter
 ```
 
 `type` finds the keys on an American keyboard. `keys` presses and releases keys by the names above, in lowercase and without `KEY_`.
