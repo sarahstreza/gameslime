@@ -29,6 +29,7 @@
         .include "soccer/hud.asm"
         .include "soccer/menus.asm"
         .include "soccer/season.asm"
+        .include "soccer/manager.asm"
 
         .var stage, 4                 ; what happens now: an address, which each frame calls
         .var last_frame, 2            ; when the loop below ran last

@@ -26,10 +26,16 @@ SEASON_SAVE = SAVE + 64               ; the settings are before it
         .var career, CAREER_SIZE
 
 save_season:
+        ldw  r0, [career_kind]
+        test r0, r0
+        jne  save_manager
         copy_bytes career, SEASON_SAVE, CAREER_SIZE
         ret
 ; Out: Z is set if there is one.
 load_season:
+        ldw  r0, [career_kind]
+        test r0, r0
+        jne  load_manager
         copy_bytes SEASON_SAVE, career, CAREER_SIZE
         ldw  r0, [career + CAREER_MARK]
         cmp  r0, #SEASON_MARK
@@ -159,7 +165,7 @@ find_mine:
 ; The mean of everybody in it. Changes everything.
 rate_clubs:
         movp p4, #club_rates
-        movp p5, #players
+        ldp  p5, [players_at]
 @club:  mov  r4, #0
         mov  r6, #CLUB_PLAYERS
 @player:
@@ -220,7 +226,8 @@ credit_goal:
         mov  r6, r0
         ext  p0, r0
         shlp p0, #3
-        addp p0, #players
+        ldp  p1, [players_at]
+        addp p0, p1
         ldb  r4, [p0 + PLAYER_KIND]
         ldb  r5, [p0 + PLAYER_OVERALL]
         shr  r4, #3
@@ -506,8 +513,12 @@ find_scorers:
 new_career:
         push r0
         fill_bytes 0, career, CAREER_SIZE
-        mov  r0, #SEASON_MARK
-        stw  [career + CAREER_MARK], r0
+        mov  r4, #SEASON_MARK
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  @mark
+        mov  r4, #MANAGER_MARK
+@mark:  stw  [career + CAREER_MARK], r4
         pop  r0
         stw  [career + CAREER_CLUB], r0
         movp p6, #teams
@@ -669,17 +680,28 @@ season_begins:
         ret
 season_lines:
         line word_go_on, 0, 0
-        line word_new_season, 0, 0
+        line word_start_over, 0, 0
         line word_back, 0, 0
 SEASON_LINES = 3
+word_start_over: .byte "START OVER", 0
 word_season:     .byte "SEASON", 0
 word_new_season: .byte "NEW SEASON", 0
+word_manager:    .byte "MANAGER", 0
+word_new_job:    .byte "NEW JOB", 0
 draw_go_on:
         call hide_sprites
         clear_page 0
         box  80, 70, 160, 104, COLOR_DEEP
         box  80, 70, 160, 2, COLOR_GOLD
-        large word_season, 160, 78, WHITE
+        movp p0, #word_season
+        ldw  r2, [career_kind]
+        test r2, r2
+        jeq  @head
+        movp p0, #word_manager
+@head:  mov  r2, #160
+        mov  r3, #78
+        mov  r4, #WHITE
+        call draw_large_centered
         ldw  r0, [career + CAREER_CLUB]
         call club_record
         ldp  p0, [p0 + CLUB_NAME]
@@ -718,15 +740,32 @@ season_menu:
 own_chosen:
         ldw  r0, [teams + T_CLUB]
         call new_career
-        movp p0, #hub_begins
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  @go_on
+        ldw  r0, [career + CAREER_CLUB]
+        call first_job
+@go_on: movp p0, #hub_begins
         jmp  go_to
 
 ; What there is to do before the next match.
 hub_begins:
+        mov  r0, #1
+        stw  [career_match], r0
+        call use_book
+        call rate_clubs
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  @season
+        ldw  r0, [office + OFFICE_TRUST]
+        test r0, r0
+        jeq  sacked_begins
+        call mend_lineup
+        call rate_mine
+@season:
         ldw  r0, [career + CAREER_ROUND]
         cmp  r0, #ROUNDS
         jgeu season_ends
-        call rate_clubs
         call find_mine
         call load_teams
         ; A stadium in the colors of the club at home.
@@ -745,6 +784,12 @@ hub_begins:
         stw  [page_league], r0
         call make_table
         begin_list hub_lines, HUB_LINES, 90, 117, 140
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  @list
+        movp p0, #manager_lines       ; as many
+        stp  [list_lines], p0
+@list:
         call draw_hub
         movp p0, #hub
         stp  [stage], p0
@@ -760,6 +805,15 @@ hub_lines:
         line word_scorers, 0, 0
         line word_main_menu, 0, 0
 HUB_LINES = 7
+manager_lines:
+        line word_play_it, 0, 0
+        line word_leave_it, 0, 0
+        line word_your_team, 0, 0
+        line word_transfers, 0, 0
+        line word_office, 0, 0
+        line word_league, 0, 0
+        line word_main_menu, 0, 0
+word_league:    .byte "LEAGUE", 0
 word_play_it:   .byte "PLAY THE MATCH", 0
 word_leave_it:  .byte "ONLY SEE THE RESULT", 0
 word_your_team: .byte "TEAM SHEET", 0
@@ -920,11 +974,19 @@ hub:    call circle_camera
         jeq  @done
         shl  r0, #2
         ext  p0, r0
+        ldw  r2, [career_kind]
+        test r2, r2
+        jne  @manager
         addp p0, #hub_choices
+        ldp  p0, [p0]
+        jmp  go_to
+@manager:
+        addp p0, #manager_choices
         ldp  p0, [p0]
         jmp  go_to
 @done:  ret
 hub_choices: .long play_mine, see_result, see_team, see_table, see_results, see_scorers, title_begins
+manager_choices: .long play_mine, see_result, see_team, market_begins, office_begins, see_table, title_begins
 
 see_team:
         movp p0, #team_kept
@@ -947,17 +1009,17 @@ team_kept:
         .var page_league, 2
         .var page_round, 2
 
-        .macro league_page routine
+        .macro league_page routine, next
         movp p0, #\routine
         stp  [page_draw], p0
-        movp p0, #hub_begins
+        movp p0, #\next
         stp  [page_next], p0
         jmp  show_league
         .endm
 see_table:
-        league_page draw_table
+        league_page draw_table, hub_begins
 see_scorers:
-        league_page draw_scorers
+        league_page draw_scorers, hub_begins
 see_results:
         ; The last round that was played, or the first one.
         ldw  r0, [career + CAREER_ROUND]
@@ -965,7 +1027,7 @@ see_results:
         jeq  @first
         sub  r0, #1
 @first: stw  [page_round], r0
-        league_page draw_results
+        league_page draw_results, hub_begins
 show_league:
         movp p0, #league_stage
         stp  [stage], p0
@@ -977,6 +1039,8 @@ league_stage:
         ldw  r1, [keys]
         test r1, #PAD_A | PAD_B | PAD_START
         jne  @back
+        test r1, #PAD_X
+        jne  @other
         mov  r2, #0
         ldw  r0, [page_league]
         test r1, #PAD_L
@@ -1015,6 +1079,18 @@ league_stage:
         effect sound_move
         ldp  p0, [page_draw]
         jmp  p0
+@other: ; The next of the three pages.
+        effect sound_move
+        ldp  p0, [page_draw]
+        movp p1, #draw_results
+        cmpp p0, #draw_table
+        jeq  @page
+        movp p1, #draw_scorers
+        cmpp p0, #draw_results
+        jeq  @page
+        movp p1, #draw_table
+@page:  stp  [page_draw], p1
+        jmp  p1
 @back:  effect sound_choose
         ldp  p0, [page_next]
         jmp  go_to
@@ -1158,8 +1234,8 @@ word_l:   .byte "L", 0
 word_f:   .byte "F", 0
 word_a:   .byte "A", 0
 word_pts: .byte "PTS", 0
-word_leagues: .byte "L R  OTHER LEAGUES      B  BACK", 0
-word_rounds:  .byte "< >  ROUND      L R  OTHER LEAGUES      B  BACK", 0
+word_leagues: .byte "L R  LEAGUE     X  MORE     B  BACK", 0
+word_rounds:  .byte "< >  ROUND     L R  LEAGUE     X  MORE     B  BACK", 0
 
 draw_results:
         ldw  r7, [page_round]
@@ -1290,7 +1366,8 @@ draw_scorers:
         ldw  r0, [p7 + 2]
         ext  p0, r0
         shlp p0, #3
-        addp p0, #players
+        ldp  p1, [players_at]
+        addp p0, p1
         call player_name
         mov  r2, #40
         mov  r3, r9
@@ -1370,9 +1447,17 @@ mine_is_over:
         add  r8, #1
         cmp  r8, #2
         jne  @side
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  see_result
+        call ban_players
 see_result:
         call finish_round
-        call save_season
+        ldw  r0, [career_kind]
+        test r0, r0
+        jeq  @saved
+        call pass_week
+@saved: call save_season
         ; What the others did.
         mov  r0, #0
         stw  [with_people], r0
@@ -1381,7 +1466,12 @@ see_result:
         ldw  r0, [career + CAREER_ROUND]
         sub  r0, #1
         stw  [page_round], r0
-        league_page draw_results
+        ldw  r0, [career_kind]
+        test r0, r0
+        jne  @report
+        league_page draw_results, hub_begins
+@report:
+        league_page draw_results, report_begins
 
 ; ---- The end of a season
 
@@ -1412,6 +1502,9 @@ season_over:
         movp p0, #title_begins
         jmp  go_to
 @next:  effect sound_choose
+        ldw  r0, [career_kind]
+        test r0, r0
+        jne  summer_begins
         call move_clubs
         call new_year
         movp p0, #hub_begins

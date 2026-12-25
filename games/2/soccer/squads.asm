@@ -82,7 +82,7 @@ PLAYER_AGE       = 3
 PLAYER_KIND      = 4                  ; the style in bits 0 to 2, the position in bits 4 and 5
 PLAYER_OVERALL   = 5
 PLAYER_POTENTIAL = 6
-PLAYER_FORM      = 7
+PLAYER_FORM      = 7                  ; 0, unless a manager has to do without them: see manager.asm
 PLAYER_SIZE      = 8
 
 IS_KEEPER   = 0
@@ -226,6 +226,9 @@ choose_best:
         jne  @skip
         mov  r0, r11
         player_record
+        ldb  r2, [p0 + PLAYER_FORM]
+        test r2, r2
+        jne  @skip                    ; hurt or banned
         ldb  r2, [p0 + PLAYER_KIND]
         shr  r2, #4
         and  r2, #3

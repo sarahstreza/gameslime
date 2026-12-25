@@ -20,7 +20,7 @@ There are four countries with two divisions of 12 clubs: 96 clubs with 18 player
 |---|---|---|
 | 1 | A match with all its rules and its presentation, between any two clubs, against the console, somebody else or by itself | Built |
 | 2 | A season: 22 matches, results of all the others, tables, promotion and relegation, saved | Built |
-| 3 | A manager: lineups, transfers, a budget, training, injuries, players who grow and age, and a board that can lose its patience, over many seasons | Planned |
+| 3 | A manager: lineups, transfers, a budget, training, injuries, players who grow and age, and a board that can lose its patience, over many seasons | Built |
 
 ## A season
 
@@ -29,6 +29,21 @@ There are four countries with two divisions of 12 clubs: 96 clubs with 18 player
 - **It is saved after every round.** A match that is left early has not happened, and waits. Whoever wants another try can have it.
 - **Two clubs change places** between the divisions of a country, and the next season begins with the same club.
 - **Only the results are kept.** Tables are worked out from them when somebody looks. [`season.asm`](season.asm) has what is saved.
+
+## A manager
+
+A season in which the players change. It has its own save, next to that of a season without a manager.
+
+- **A page for each job, and no more.** The team sheet, transfers and the office are one press away from the next match, and nothing has to be done before playing it. Between two rounds, one page says who is hurt, who is back, who got better, and what came in.
+- **Clubs exchange players.** Whoever comes takes the place of somebody of the same position, and the difference is paid. So every squad has 18 players and enough for each position, always, and nobody has to fill holes. Each round has other players to choose from, about as good as the club.
+- **Money goes with the club.** What a match and a season bring is a part of what a player as good as the club is worth. A year is enough for one or two of those, for big clubs and small ones.
+- **Tired players start with less breath**, get hurt more often, and count less in a match that is only worked out. Rest and training for fitness help. No more than three are hurt at once.
+- **A red card costs the next match.** Whoever is out leaves the eleven by themselves, for the best on the bench. Coming back is up to the manager.
+- **Players grow while young, and more when they play** or when their position is trained. From 31 they get worse, and at 36 somebody of 17 or 18 takes their place. Keepers have three more years.
+- **Clubs keep their level.** Whoever comes from the youth is about as good as the one that place began with, so all of soccer neither rises nor sinks. When you change how players age, look at the mean of all of them over 30 years.
+- **The board wants a rank that fits the squad.** Its trust moves with every result, and more at the end of a season. A loss against a much better club costs less. Without any trust left, the manager is sacked, and weaker clubs offer a job. With a lot of it, better ones do after the season.
+
+[`manager.asm`](manager.asm) has all of it, with the numbers to turn.
 
 ## A match
 
