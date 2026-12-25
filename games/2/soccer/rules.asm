@@ -426,21 +426,19 @@ goal_scored:
         ldw  r0, [p6 + T_SCORE]
         add  r0, #1
         stw  [p6 + T_SCORE], r0
-        ; Whose goal is it? Whoever shot, if that was a moment ago. Else whoever touched it last.
+        ; Whose goal is it? Of whoever touched it last, or else of whoever played it last, if they are of
+        ; that team. So a shot that a keeper or a defender only turns stays a goal of who shot. It is an own
+        ; goal only when the other side had the ball or kicked it there.
         mov  r9, #0
-        ldw  r0, [shooter]
-        ldw  r1, [shot_was]
-        test r1, r1
-        jne  @shot
         ldw  r0, [ball_last]
-        cmp  r0, #PLAYERS
-        jltu @shot
-        ldw  r0, [shooter]
-@shot:  person_at p7, r0
-        ldw  r1, [p7 + P_TEAM]
-        cmp  r1, r8
+        call @of_team
+        jeq  @theirs
+        ldw  r0, [ball_player]
+        call @of_team
         jeq  @theirs
         mov  r9, #1
+        ldw  r0, [ball_last]
+        person_at p7, r0
 @theirs:
         stw  [scorer], r0
         stw  [own_goal], r9
@@ -465,11 +463,22 @@ goal_scored:
         go_phase PHASE_GOAL
         effect sound_whistle
         jmp  begin_joy
+; Is r0 somebody of the team r8? Out: Z is set if so, and p7 = the person. Changes r1.
+@of_team:
+        cmp  r0, #PLAYERS
+        jgeu @nobody
+        person_at p7, r0
+        ldw  r1, [p7 + P_TEAM]
+        cmp  r1, r8
+        ret
+@nobody:
+        mov  r1, #1
+        test r1, r1
+        ret
 
-; A shot that goes in is one on target. Out: shot_was = 1 if it was one.
+; A shot that goes in is one on target.
 count_goal:
         ldw  r0, [shot_counts]
-        stw  [shot_was], r0
         mov  r1, #0
         stw  [shot_counts], r1
         test r0, r0
@@ -482,7 +491,6 @@ count_goal:
         add  r0, #1
         stw  [p1 + T_ON_TARGET], r0
 @done:  ret
-        .var shot_was, 2
 
 ; Out: r0 = the minute of the match, from 1 on. A half stays at its last one. Changes p0 to p2.
 this_minute:

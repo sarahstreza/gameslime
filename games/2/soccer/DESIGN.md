@@ -52,6 +52,7 @@ A season in which the players change. It has its own save, next to that of a sea
 - **Passes help.** Of whoever stands about where the stick points, the pass goes to the one with the freest way. Shots go between the posts unless the player shoots badly. Settings turn both down in two steps.
 - **B defends by itself.** Held, it brings the player between the ball and the goal, and takes the ball when it is near enough. That is enough to defend. A and Y do more, and risk fouls.
 - **The keeper is never controlled**, except that X sends them out.
+- **A shot that somebody only turns stays a goal of who shot.** An own goal is one that the other side kicked, headed or carried in.
 - **Levels change the console's players, not the rules.** They run slower, aim worse, try the ball less often and look less often than their numbers say. In a match between two consoles both have the usual level.
 - **A match between two consoles must look like soccer.** When you change how players think, watch one, and count goals, shots and passes over several. [`minds.asm`](minds.asm) and the tables in [`squads.asm`](squads.asm) have what to turn.
 

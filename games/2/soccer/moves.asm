@@ -442,6 +442,7 @@ give_ball:
         subp p0, #people
         shrp p0, #7
         stw  [ball_owner], r0
+        stw  [ball_player], r0
         mov  r0, #NOBODY
         stw  [ball_to], r0
         mov  r0, #0

@@ -340,6 +340,62 @@ fn a_penalty_leaves_the_taker_alone_with_the_keeper() {
     }
 }
 
+const NOBODY: u16 = 0xFFFF;
+const P_SPEED_X: u32 = 12;
+
+impl Game {
+    /// A match in which only some people are left on the pitch.
+    fn alone(seed: u64, left: &[u32]) -> Game {
+        let mut game = Game::playing(seed, true);
+        game.press(B);
+        game.until(PLAY, 100);
+        for number in (0..22).filter(|number| !left.contains(number)) {
+            game.poke(game.person(number) + P_CARDS, &2u16.to_le_bytes());
+        }
+        game
+    }
+
+    fn put(&mut self, number: u32, x: f32, z: f32) {
+        for (at, value) in [(0, x), (8, z), (P_SPEED_X, 0.0), (P_SPEED_X + 8, 0.0)] {
+            self.set_number(self.person(number) + at, value);
+        }
+    }
+
+    /// Let a ball fly without moving anybody.
+    fn kick(&mut self, place: [f32; 3], speed: [f32; 3], by: u16) {
+        for (from, values) in [("ball_x", place), ("ball_speed_x", speed)] {
+            for (at, value) in values.into_iter().enumerate() {
+                self.set_number(self.at(from) + at as u32 * 4, value);
+            }
+        }
+        for (name, value) in
+            [("ball_owner", NOBODY), ("ball_to", NOBODY), ("ball_held", 0), ("ball_free", 0), ("touch_time", 0)]
+        {
+            self.set(name, value);
+        }
+        for name in ["ball_last", "ball_player", "shooter"] {
+            self.set(name, by);
+        }
+        self.set("side_with_ball", by / 11);
+        self.set_number(self.at("ball_curl"), 0.0);
+    }
+}
+
+#[test]
+fn a_shot_off_the_keeper_is_no_own_goal() {
+    for (player, own) in [(10, 0), (11, 1)] {
+        let mut game = Game::alone(5, &[11]);
+        let [way, _] = game.ways();
+        game.put(11, way * 40.0, 20.0);
+        game.kick([way * 50.0, 0.3, 1.0], [way * 15.0, 0.0, 0.0], player);
+        // The keeper was the last to touch it.
+        game.set("ball_last", 11);
+        game.until(GOAL, 60);
+        assert_eq!((game.get("own_goal"), game.get("scorer")), (own, player));
+        assert_eq!(game.team(0, T_SCORE), 1);
+    }
+}
+
 // Where things are in what a season saves, as in `season.asm`.
 const CAREER_CLUB: u32 = 2;
 const CAREER_YEAR: u32 = 4;
