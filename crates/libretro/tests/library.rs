@@ -449,7 +449,9 @@ fn states_go_from_one_device_to_another() {
 
 /// Write the states of some games and what comes after them, or check that the same comes.
 fn carry(folder: &Path, write: bool) {
-    for path in ["games/deepslime", "games/galaxy", "games/2/squadron", "games/2/chrome", "games/2/wing"] {
+    for path in
+        ["games/deepslime", "games/galaxy", "games/2/squadron", "games/2/chrome", "games/2/wing", "games/2/soccer"]
+    {
         let name = path.rsplit('/').next().unwrap();
         // The cartridge goes along, since a state is only for exactly the same one.
         let file = |extension: &str| folder.join(name).with_extension(extension);

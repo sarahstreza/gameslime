@@ -41,6 +41,16 @@
     "pictureFrame": 5700
   },
   {
+    "game": "2/soccer",
+    "about": "Soccer between 96 clubs of four countries that you have never heard of. For Game Slime 2. Quick matches against the console, a second pad, or just to watch, with all the rules, replays and team sheets. A season and a manager's job come next.",
+    "controls": [
+      ["Left stick or ◀ ▶ ▲ ▼", "Run and aim"], ["B", "Pass · hold to defend"], ["A", "Shoot · tackle"],
+      ["Y", "Cross · slide"], ["X", "Through ball · keeper out"], ["R2", "Sprint"], ["L2", "Shield · jockey"],
+      ["L", "Switch player"], ["START", "Pause"]
+    ],
+    "pictureFrame": 2200
+  },
+  {
     "game": "2/miri",
     "about": "Miri the Slime Girl runs, melts into a ball, and skates on rails and through loops. So far this is a room to try out how she moves, with stand-in art, before her game gets its stages. For Game Slime 2.",
     "controls": [

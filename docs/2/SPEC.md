@@ -930,10 +930,10 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 
-Games that the console should be able to run. The first is being built, and the others come later:
+Games that the console should be able to run. The ones with a name are complete or being built, and the others come later:
 
 - **A space shooter in the way of Star Fox**, fully in 3D and at a steady 60 frames per second. It joins levels on rails with open missions like those of TIE Fighter, and a flight through a trench. This is [Slime Wing](../../games/2/wing/DESIGN.md).
-- **A flight sim** that is a light version of Microsoft Flight Simulator, grown from the flight over islands.
+- **A flight sim** that is a light version of Microsoft Flight Simulator, grown from the flight over islands. This is [Slime Airlines](../../games/2/airlines/DESIGN.md).
 - **A turn-based strategy game with mechs**, like Front Mission.
-- **A soccer game** with the pace of FIFA from 2018 to 2022.
+- **A soccer game** with the pace of FIFA from 2015 to 2022. This is [Slime FC](../../games/2/soccer/DESIGN.md). It has single matches so far.
 - **A racing game** like Need for Speed.

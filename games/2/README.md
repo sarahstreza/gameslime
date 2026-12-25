@@ -7,7 +7,27 @@ cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-[`miri.asm`](https://sarahstreza.github.io/gameslime/#miri), [`airlines.asm`](https://sarahstreza.github.io/gameslime/#airlines), [`wing.asm`](https://sarahstreza.github.io/gameslime/#wing), [`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+[`soccer.asm`](https://sarahstreza.github.io/gameslime/#soccer), [`miri.asm`](https://sarahstreza.github.io/gameslime/#miri), [`airlines.asm`](https://sarahstreza.github.io/gameslime/#airlines), [`wing.asm`](https://sarahstreza.github.io/gameslime/#wing), [`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+
+## `soccer.asm`
+
+*Slime FC*, a soccer game with the pace of FIFA from 2015 to 2022. Any two of 96 invented clubs from four countries meet in a quick match: against the console, a second pad, or with the console on both sides. All 22 players and three referees are on the pitch, always at 60 frames per second. It has offside, fouls, cards, free kicks with walls, penalties, throw-ins, substitutions, formations, replays and four cameras, and settings for most of it. A season and a manager's job come next. [`soccer/DESIGN.md`](soccer/DESIGN.md) explains the decisions.
+
+| Button | With the ball | Without it |
+|---|---|---|
+| Left stick or cross | Run, and aim | Run |
+| B | Pass | Hold it to stay between the ball and the goal, and to take the ball when it is near |
+| X | Pass ahead of somebody | Send the keeper out |
+| Y | High ball, or a cross | Slide |
+| A | Shoot: longer is harder and higher. With L2 it curls | Tackle |
+| R or R2 | Sprint | Sprint |
+| L2 | Shield the ball | Stay in front of them |
+| L | | Switch to another player |
+| START | Pause, with the team sheets and settings | Pause |
+
+A, B and START skip an introduction or a replay.
+
+The clubs, people, crests and pitch come from [`scripts/draw-soccer.mjs`](../../scripts/draw-soccer.mjs), and the crowd's voices from [`scripts/make-soccer-sounds.mjs`](../../scripts/make-soccer-sounds.mjs).
 
 ## `miri.asm`
 
