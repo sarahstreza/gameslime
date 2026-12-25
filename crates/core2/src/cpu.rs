@@ -4,7 +4,7 @@ use crate::alu::{self, Flags, Shift};
 use crate::float::{self, Math};
 use crate::isa::{self, Args};
 use crate::machine::{Machine, Sleep};
-use crate::memory::{ADDRESSES, RAM_END};
+use crate::model::Model;
 use crate::stop::Stop;
 
 /// Bits of the flags word that an interrupt pushes.
@@ -23,11 +23,11 @@ const MATH: [Math; 4] = [Math::Add, Math::Sub, Math::Mul, Math::Div];
 
 /// An address, if it is one.
 #[inline]
-fn address(value: u32) -> Result<u32, Stop> {
-    if value < ADDRESSES { Ok(value) } else { Err(Stop::AddressTooLarge(value.into())) }
+fn address<M: Model>(value: u32) -> Result<u32, Stop> {
+    if value < M::ADDRESSES { Ok(value) } else { Err(M::not_an_address(value.into())) }
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Run the instruction at `PC` and return its cost in cycles.
     #[inline]
     pub(crate) fn execute(&mut self) -> Result<u64, Stop> {
@@ -64,27 +64,34 @@ impl Machine {
     #[inline]
     fn at(&self, pair: u8, offset: u32) -> Result<u32, Stop> {
         let sum = i64::from(self.p(pair)) + i64::from(offset as i32);
-        if (0..i64::from(ADDRESSES)).contains(&sum) { Ok(sum as u32) } else { Err(Stop::AddressTooLarge(sum)) }
+        if (0..i64::from(M::ADDRESSES)).contains(&sum) { Ok(sum as u32) } else { Err(M::not_an_address(sum)) }
     }
 
     /// Continue at another address. A bad one stops the machine here, where the mistake is.
     #[inline]
     fn go(&mut self, target: u32) -> Result<(), Stop> {
-        let target = address(target)?;
+        self.check_code(target)?;
+        self.cpu.pc = target;
+        Ok(())
+    }
+
+    /// Check that code can start at an address.
+    #[inline]
+    pub(crate) fn check_code(&self, target: u32) -> Result<(), Stop> {
+        let target = address::<M>(target)?;
         if target % 2 != 0 {
             return Err(Stop::OddAddress(target));
         }
         if !self.holds_code(target) {
             return Err(Stop::RanOutsideCode(target));
         }
-        self.cpu.pc = target;
         Ok(())
     }
 
     /// Move `SP` down, if the stack has room.
     #[inline]
     fn grow_stack(&mut self, bytes: u32) -> Result<u32, Stop> {
-        if self.cpu.sp - self.cart.stack_limit < bytes {
+        if self.cpu.sp - self.stack.low < bytes {
             return Err(Stop::StackFull);
         }
         self.cpu.sp -= bytes;
@@ -94,7 +101,7 @@ impl Machine {
     /// Move `SP` up, if that many bytes were pushed. Returns where they are.
     #[inline]
     fn shrink_stack(&mut self, bytes: u32) -> Result<u32, Stop> {
-        if RAM_END - self.cpu.sp < bytes {
+        if self.stack.high - self.cpu.sp < bytes {
             return Err(Stop::StackEmpty);
         }
         self.cpu.sp += bytes;
@@ -249,12 +256,12 @@ impl Machine {
             // 16-bit moves
             0x10 => self.set_r(hi, self.r(lo)),                                 // mov rD, rS
             0x11 => self.set_r(hi, n as u16),                                   // mov rD, #nn
-            0x12 => { let value = self.load16(address(n)?)?; self.set_r(hi, value) } // ldw rD, [addr]
+            0x12 => { let value = self.load16(address::<M>(n)?)?; self.set_r(hi, value) } // ldw rD, [addr]
             0x13 | 0x14 => {                                                    // ldw rD, [pP] / [pP+n]
                 let value = self.load16(self.at(lo, n)?)?;
                 self.set_r(hi, value);
             }
-            0x15 => self.store16(address(n)?, self.r(lo))?,                     // stw [addr], rS
+            0x15 => self.store16(address::<M>(n)?, self.r(lo))?,                     // stw [addr], rS
             0x16 | 0x17 => self.store16(self.at(hi, n)?, self.r(lo))?,          // stw [pP] / [pP+n], rS
             0x18 => {                                                           // push rS
                 let at = self.grow_stack(2)?;
@@ -269,22 +276,22 @@ impl Machine {
             0x1B => self.set_p(hi, self.r(lo) as i16 as u32),                   // exts pD, rS
 
             // Byte loads and stores
-            0x20 => self.set_r(hi, self.load8(address(n)?)?.into()),            // ldb rD, [addr]
+            0x20 => self.set_r(hi, self.load8(address::<M>(n)?)?.into()),            // ldb rD, [addr]
             0x21 | 0x22 => self.set_r(hi, self.load8(self.at(lo, n)?)?.into()), // ldb rD, [pP] / [pP+n]
-            0x23 => self.set_r(hi, self.load8(address(n)?)? as i8 as u16),      // ldbs rD, [addr]
+            0x23 => self.set_r(hi, self.load8(address::<M>(n)?)? as i8 as u16),      // ldbs rD, [addr]
             0x24 | 0x25 => self.set_r(hi, self.load8(self.at(lo, n)?)? as i8 as u16), // ldbs rD, [pP] / [pP+n]
-            0x26 => self.store8(address(n)?, self.r(lo) as u8)?,                // stb [addr], rS
+            0x26 => self.store8(address::<M>(n)?, self.r(lo) as u8)?,                // stb [addr], rS
             0x27 | 0x28 => self.store8(self.at(hi, n)?, self.r(lo) as u8)?,     // stb [pP] / [pP+n], rS
 
             // 32-bit moves
             0x30 => self.set_p(hi, self.p(lo)),                                 // movp pD, pS
             0x31 => self.set_p(hi, n),                                          // movp pD, #nnnn
-            0x32 => { let value = self.load32(address(n)?)?; self.set_p(hi, value) } // ldp pD, [addr]
+            0x32 => { let value = self.load32(address::<M>(n)?)?; self.set_p(hi, value) } // ldp pD, [addr]
             0x33 | 0x34 => {                                                    // ldp pD, [pP] / [pP+n]
                 let value = self.load32(self.at(lo, n)?)?;
                 self.set_p(hi, value);
             }
-            0x35 => self.store32(address(n)?, self.p(lo))?,                     // stp [addr], pS
+            0x35 => self.store32(address::<M>(n)?, self.p(lo))?,                     // stp [addr], pS
             0x36 | 0x37 => self.store32(self.at(hi, n)?, self.p(lo))?,          // stp [pP] / [pP+n], pS
             0x38 => {                                                           // pushp pS
                 let at = self.grow_stack(4)?;

@@ -20,8 +20,11 @@ pub enum Stop {
     ShiftTooLarge(u32),
     DivideByZero,
     QuotientTooLarge,
-    /// An address does not fit in 24 bits.
-    AddressTooLarge(i64),
+    /// An address below 0 or past the last one.
+    NotAnAddress {
+        address: i64,
+        last: u32,
+    },
     /// A word, a pair or an instruction at an odd address.
     OddAddress(u32),
     /// Code can only be in ROM and work RAM.
@@ -93,8 +96,8 @@ impl fmt::Display for Stop {
             Stop::ShiftTooLarge(count) => write!(f, "a shift by {count} bits is more than the register holds"),
             Stop::DivideByZero => write!(f, "divided by 0"),
             Stop::QuotientTooLarge => write!(f, "the result of dividing -2147483648 by -1 does not fit"),
-            Stop::AddressTooLarge(address) if address < 0 => write!(f, "the address is below $000000"),
-            Stop::AddressTooLarge(address) => write!(f, "the address ${address:06X} is past $FFFFFF"),
+            Stop::NotAnAddress { address, .. } if address < 0 => write!(f, "the address is below $000000"),
+            Stop::NotAnAddress { address, last } => write!(f, "the address ${address:06X} is past ${last:06X}"),
             Stop::OddAddress(address) => {
                 write!(f, "${address:06X} is odd, but words, pairs and code are at even addresses")
             }

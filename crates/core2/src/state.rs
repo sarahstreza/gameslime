@@ -7,7 +7,7 @@
 use crate::alu::Flags;
 use crate::input::{PORT_WORDS, PORTS};
 use crate::machine::{Cpu, Machine, Sleep};
-use crate::memory::{ADDRESSES, RAM_END};
+use crate::memory::ADDRESSES;
 use crate::random::Random;
 use crate::scene::Scene;
 use crate::sound::Sound;
@@ -50,6 +50,12 @@ impl Machine {
         // This names every field, so that none can be forgotten.
         let Machine {
             cart: _,
+            // These follow from the cartridge, or from the time.
+            specs: _,
+            stack: _,
+            handlers: _,
+            devices: (),
+            line_end: _,
             cpu,
             ram,
             video,
@@ -95,7 +101,7 @@ impl Machine {
         let cycles = from.value()?;
         check(cycles <= MOST_CYCLES, "the time")?;
         let cpu = Cpu::read(from)?;
-        check(cpu.pc < ADDRESSES && (self.cart.stack_limit..=RAM_END).contains(&cpu.sp), "the CPU")?;
+        check(cpu.pc < ADDRESSES && (self.stack.low..=self.stack.high).contains(&cpu.sp), "the CPU")?;
         let [int_enable, line_target, pending]: [u16; 3] = from.value()?;
         check(int_enable <= 3 && line_target <= 319 && pending & !int_enable == 0, "the interrupts")?;
         let random = Random::at(from.value()?);
@@ -114,6 +120,8 @@ impl Machine {
             port.registers = registers;
         }
         (self.cycles, self.cpu, self.random) = (cycles, cpu, random);
+        let line = u64::from(self.specs.cycles_per_line);
+        self.line_end = (cycles / line + 1) * line;
         (self.int_enable, self.line_target, self.pending) = (int_enable, line_target, pending);
         (self.video_unit.backdrop, self.video_unit.layers) = (backdrop, layers);
         (self.sprites, self.scene, self.sound) = (sprites, scene, sound);

@@ -3,7 +3,7 @@
 //! Everything about a copy is checked before the first byte is written.
 
 use crate::machine::Machine;
-use crate::memory::RAM_END;
+use crate::model::Model;
 use crate::stop::Stop;
 use alloc::vec::Vec;
 
@@ -58,11 +58,11 @@ impl Area {
     }
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Carry out the copy described by the record at an address. The CPU then halts for its cost.
     pub(crate) fn copy(&mut self, address: u32) -> Result<(), Stop> {
         let bad = |error| Err(Stop::Copy(error));
-        let record = if address < RAM_END && address.is_multiple_of(2) { self.bytes(address) } else { None };
+        let record = if address.is_multiple_of(2) { self.program_memory(address) } else { None };
         let Some(record) = record.and_then(|bytes| bytes.first_chunk::<RECORD_SIZE>()) else {
             return bad(CopyError::Record(address));
         };

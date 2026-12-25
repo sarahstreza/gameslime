@@ -5,10 +5,12 @@
 
 use crate::float;
 use crate::machine::Machine;
-use crate::memory::{PALETTES, SPRITES, VIDEO};
+use crate::memory::{PALETTES, SPRITES};
+use crate::model::Model;
 use crate::stop::Stop;
 use crate::video::{
-    ADD, BLEND, DIRECT, INDEXED, KIND, MIX, PALETTE_SIZE, TRANSFORM, VideoError, WIDTH, blend, look_up_color, steps,
+    ADD, BLEND, DIRECT, INDEXED, KIND, MIX, MOST_WIDTH, PALETTE_SIZE, TRANSFORM, VideoError, blend, look_up_color,
+    steps,
 };
 use alloc::vec::Vec;
 use core::ops::Range;
@@ -17,8 +19,6 @@ use slime_state::{Reader, StateError, Writer};
 pub const SPRITE_COUNT: usize = 512;
 /// Bytes in one record.
 pub const SPRITE_SIZE: usize = 32;
-/// The most pixels that sprites can cover on a line.
-pub const LINE_LIMIT: usize = 8192;
 /// The most pixels along the side of a sprite's image.
 const LARGEST: u16 = 256;
 
@@ -92,7 +92,11 @@ pub(crate) struct Sprites {
 
 impl Sprite {
     /// `None` if the sprite is off or scaled to nothing.
-    fn read(number: u16, record: &[u8; SPRITE_SIZE], video_size: usize) -> Result<Option<Sprite>, SpriteError> {
+    fn read<M: Model>(
+        number: u16,
+        record: &[u8; SPRITE_SIZE],
+        video_size: usize,
+    ) -> Result<Option<Sprite>, SpriteError> {
         let word = |offset: usize| u16::from_le_bytes([record[offset], record[offset + 1]]);
         let signed = |offset: usize| i64::from(word(offset) as i16);
         let mode = word(12);
@@ -119,7 +123,7 @@ impl Sprite {
             return Err(SpriteError::Odd(address));
         }
         let size = u32::from(width) * u32::from(height) * if is_direct { 2 } else { 1 };
-        let start = address.checked_sub(VIDEO).map(|start| start as usize);
+        let start = address.checked_sub(M::VIDEO.start).map(|start| start as usize);
         let Some(pixels) = start.filter(|start| start + size as usize <= video_size) else {
             return Err(SpriteError::Range { address, size });
         };
@@ -173,7 +177,7 @@ impl Sprite {
     }
 
     /// Look up the colors for some columns of a line, all of which are in the image. Clear ones are 0.
-    fn colors(&self, machine: &Machine, y: i64, start: usize, out: &mut [u16]) {
+    fn colors<M: Model>(&self, machine: &Machine<M>, y: i64, start: usize, out: &mut [u16]) {
         let palette = &machine.tables[(PALETTES - SPRITES) as usize + usize::from(self.palette >> 8) * PALETTE_SIZE..];
         let palette = palette.first_chunk().expect("there are 16 palettes");
         let offset = self.palette as u8;
@@ -231,7 +235,7 @@ fn where_inside(start: i64, step: i64, limit: i64, range: Range<i64>) -> Range<i
     overlap(range, inside)
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Read the sprite table again if it has changed.
     fn read_sprites(&mut self) -> Result<(), Stop> {
         if !self.sprites.changed {
@@ -240,7 +244,7 @@ impl Machine {
         self.sprites.list.clear();
         let records = self.tables[..SPRITE_COUNT * SPRITE_SIZE].as_chunks().0;
         for (number, record) in (0..).zip(records) {
-            let sprite = Sprite::read(number, record, self.video.len());
+            let sprite = Sprite::read::<M>(number, record, self.video.len());
             let sprite = sprite.map_err(|problem| Stop::Video(VideoError::Sprite { number, problem }))?;
             self.sprites.list.extend(sprite);
         }
@@ -254,14 +258,14 @@ impl Machine {
         self.read_sprites()?;
         let Sprites { list, spans, lost, .. } = &mut self.sprites;
         spans.clear();
-        let mut room = LINE_LIMIT;
+        let mut room = M::SPRITE_PIXELS;
         // The highest numbers are in front, so they come first.
         for (place, sprite) in list.iter().enumerate().rev() {
             if !sprite.lines.contains(&(y as i64)) {
                 continue;
             }
             let layer = usize::from(sprite.mode >> LAYER_SHIFT & 3);
-            let allowed = if sprite.mode & CUT != 0 { cuts[layer].clone() } else { 0..WIDTH };
+            let allowed = if sprite.mode & CUT != 0 { cuts[layer].clone() } else { 0..M::WIDTH };
             let columns = sprite.columns(y as i64, allowed);
             if columns.is_empty() {
                 continue;
@@ -278,8 +282,8 @@ impl Machine {
     }
 
     /// Draw the sprites of one layer over a line, from the lowest number up.
-    pub(crate) fn draw_sprites(&self, y: usize, layer: u16, line: &mut [u16; WIDTH]) {
-        let mut colors = [0; WIDTH]; // each span replaces its part
+    pub(crate) fn draw_sprites(&self, y: usize, layer: u16, line: &mut [u16]) {
+        let mut colors = [0; MOST_WIDTH]; // each span replaces its part
         for span in self.sprites.spans.iter().rev() {
             let sprite = &self.sprites.list[span.sprite];
             if sprite.mode >> LAYER_SHIFT & 3 != layer {
