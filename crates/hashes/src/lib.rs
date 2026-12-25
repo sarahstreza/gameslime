@@ -33,6 +33,7 @@ pub const CASES: &[Case] = &[
     ("Game Slime 2: sounds", console2::sounds),
     ("Game Slime 2: scenes", console2::scenes),
     ("Game Slime 2: twice the pixels", console2::sharp),
+    ("Game Slime 2: several painters", console2::painters),
     ("Game Slime 2: save states", console2::states),
     ("Slime Station 1", station::station),
 ];

@@ -2,8 +2,8 @@
 #![allow(dead_code)] // each test file uses a different part
 
 use slime_core2::alu::Flags;
-use slime_core2::machine::Sleep;
-use slime_core2::{Cart, Machine, Report};
+use slime_core2::machine::{Progress, Sleep};
+use slime_core2::{Cart, Machine, Painter, Report, Share};
 
 /// Where test code starts: the first address after the header.
 pub const START: u32 = 0x80;
@@ -130,6 +130,37 @@ pub fn idle(m: &mut Machine, frames: u64) -> Result<(), Report> {
     m.cpu.pc = SCRATCH;
     m.cpu.sleep = Sleep::Awake;
     m.run_frames(frames)
+}
+
+/// Write a pair as `try_set_long` does and then do nothing for some frames, while so many painters draw
+/// what the 3D unit has to. They only do so when the machine cannot go on without them.
+pub fn share_and_idle(m: &mut Machine, painters: usize, address: u32, value: u32, frames: u64) -> Result<(), Report> {
+    m.share_scenes(painters, 7);
+    let mut painters: Vec<_> = (0..painters).map(|index| Painter::new(Share { index, count: painters })).collect();
+    let next = SCRATCH + 6;
+    let code = [&with_address(0x35, 0x00, address)[..], &[0x06, 0x00], &with_address(0xC0, 0x00, next)].concat();
+    poke(m, SCRATCH, &code);
+    set_p(m, 0, value);
+    m.cpu.pc = SCRATCH;
+    m.cpu.sleep = Sleep::Awake;
+    let end = m.end_of(frames);
+    let mut messages = Vec::new();
+    loop {
+        match m.run_shared(end)? {
+            Progress::Done => break,
+            Progress::Draw(message) => messages.push(message),
+            Progress::Wait => {
+                let message = messages.pop().expect("there is something to wait for");
+                assert_eq!(m.run_shared(end)?, Progress::Wait);
+                for painter in painters.iter_mut().rev() {
+                    let rows = painter.paint(&message);
+                    m.add_rows(&rows);
+                    m.add_rows(&rows); // a second time makes no difference
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A solid color from 5-bit channels.

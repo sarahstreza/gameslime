@@ -179,9 +179,14 @@ impl Sharp {
         self.pictures.push(Picture { start, stride, width, colors: self.canvas.colors.clone() });
     }
 
-    /// The list was not good after all.
-    pub fn drop_pictures(&mut self) {
-        self.pictures.clear();
+    /// The colors of a picture that others draw, counted from 0 in its list. They are still missing if it is
+    /// new.
+    pub fn colors_of(&mut self, number: usize, [start, stride, width, height]: [usize; 4]) -> &mut [u16] {
+        if number == self.pictures.len() {
+            let colors = vec![0; width * height * SCALE * SCALE];
+            self.pictures.push(Picture { start, stride, width, colors });
+        }
+        &mut self.pictures[number].colors
     }
 
     /// The pictures of the list appear.

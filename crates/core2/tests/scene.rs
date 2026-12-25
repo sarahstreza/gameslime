@@ -1,7 +1,7 @@
 //! The 3D unit, with results worked out by hand from docs/2/SPEC.md.
 
 mod common;
-use common::{Data, boot, colors, get, poke, rgb, rom, set_long, try_set, try_set_long};
+use common::{Data, boot, colors, get, poke, rgb, rom, set, set_long, share_and_idle, try_set, try_set_long};
 use slime_core2::{Machine, SceneError, Stop};
 use std::f64::consts::TAU;
 
@@ -206,14 +206,44 @@ impl List {
         try_set_long(&mut self.m, SCENE, LIST).map_err(|report| report.reason)
     }
 
+    /// Draw it. That checks as well that painters on other threads would draw the same.
     fn try_draw(&mut self) -> Result<(), SceneError> {
+        let before = self.m.clone();
         match self.start() {
             Ok(()) => {
+                self.check_painters(&before);
                 common::draw(&mut self.m).unwrap();
                 Ok(())
             }
             Err(Stop::Scene { problem, .. }) => Err(problem),
             Err(other) => panic!("{other}"),
+        }
+    }
+
+    fn check_painters(&self, before: &Machine) {
+        for (sharp, painters) in [(false, 1), (false, 3), (true, 2), (true, 5)] {
+            let mut one = before.clone();
+            one.set_sharp(sharp);
+            // A layer that is turned shows the picture.
+            for (offset, value) in
+                [(4, PICTURE), (12, 32 | 32 << 16), (24, 160 | 120 << 16), (28, 0x1234 | 700 << 16), (32, 700)]
+            {
+                set_long(&mut one, 0xFF_0100 + offset, value);
+            }
+            set(&mut one, 0xFF_0100, 11);
+            let mut other = one.clone();
+            // The list is where `start` has put it.
+            for at in LIST..LIST + 0x200 {
+                let byte = self.m.peek(at).unwrap();
+                one.poke(at, byte);
+                other.poke(at, byte);
+            }
+            share_and_idle(&mut one, 0, SCENE, LIST, 4).unwrap();
+            share_and_idle(&mut other, painters, SCENE, LIST, 4).unwrap();
+            assert_eq!(one.cycles(), other.cycles());
+            assert!(one.video_mut() == other.video_mut(), "{painters} painters, sharp: {sharp}");
+            assert!(one.picture() == other.picture());
+            assert!(one.sharp_picture() == other.sharp_picture(), "{painters} painters");
         }
     }
 
@@ -879,6 +909,46 @@ fn a_long_list_skips_a_blank() {
         frames += 1;
     }
     assert_eq!((frames, list.read(PICTURE, 1, 1).at(0, 0)), (2, RED));
+}
+
+#[test]
+fn late_painters_change_nothing_that_a_program_sees() {
+    // Two lists, one after the other. The painters know the texture from the first, unless it changes.
+    let lists = |painters: usize, changes: bool| {
+        let mut list = List::new();
+        for heading in [100, 200] {
+            texture(&mut list.m);
+            if changes && heading == 200 {
+                poke(&mut list.m, VIDEO + 9, &[0xFF]);
+            }
+            let turned = Place { angles: [0, heading, 0], ..place(0.0, 0.0, 16.0) };
+            list.picture().camera(CAMERA).materials(&[textured(DIRECT | SMOOTH)]).square(turned, [-16, 16, 16, -16], 0);
+            let commands = [&list.commands[..], &[0, 0]].concat();
+            poke(&mut list.m, LIST, &commands);
+            list.commands.clear();
+            share_and_idle(&mut list.m, painters, SCENE, LIST, 3).unwrap();
+        }
+        (list.m.cycles(), list.read(PICTURE, SIDE.into(), SIDE.into()).colors)
+    };
+    assert_eq!(lists(0, false), lists(2, false));
+    assert_eq!(lists(0, true), lists(2, true));
+    assert_ne!(lists(0, false), lists(0, true));
+}
+
+#[test]
+fn an_empty_list_can_end_with_the_instruction_that_starts_it() {
+    // Every other list takes longer than one. Find an instruction that goes on into the blank.
+    let mut m = List::new().m;
+    while m.line() < 239 || m.cycles() % 1280 < 1279 {
+        common::run(&mut m, &[NOP, 0x00]).unwrap();
+    }
+    poke(&mut m, LIST, &[0, 0]);
+    let mut shared = m.clone();
+    set_long(&mut m, SCENE, LIST);
+    assert_eq!((m.line(), get(&mut m, SCENE_BUSY)), (240, 0));
+    set_long(&mut m, SCENE, LIST);
+    share_and_idle(&mut shared, 2, SCENE, LIST, 1).unwrap();
+    assert_eq!(get(&mut shared, SCENE_BUSY), 0);
 }
 
 #[test]

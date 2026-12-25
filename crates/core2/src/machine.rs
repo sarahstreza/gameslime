@@ -53,6 +53,27 @@ pub(crate) struct Stack {
 pub(crate) type Handlers = [u32; HANDLERS.len()];
 const HANDLERS: [&str; 5] = ["vertical blank", "line", "timer", "keyboard", "device"];
 
+/// An instruction that has been carried out, while its time has not yet passed.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Rest {
+    /// The cycle at which it ends.
+    end: u64,
+    /// Where the CPU was before it.
+    pc: u32,
+    sp: u32,
+}
+
+/// Why [`Machine::run_shared`] has returned.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Progress {
+    /// The machine has got where it should.
+    Done,
+    /// Each painter has to draw what this message says. The machine can go on in the meantime.
+    Draw(Vec<u8>),
+    /// It cannot go on until all painters have given it what they drew.
+    Wait,
+}
+
 #[derive(Clone, Debug)]
 pub struct Machine<M: Model = Two> {
     pub cart: Cart,
@@ -81,6 +102,10 @@ pub struct Machine<M: Model = Two> {
     pub(crate) cycles: u64,
     /// The cycle at which the next line starts.
     pub(crate) line_end: u64,
+    /// Where the loop that runs it stops. The 3D unit makes it stop at once.
+    pub(crate) until: u64,
+    /// What is left of an instruction that has to wait for a picture.
+    pub(crate) rest: Option<Rest>,
     pub(crate) int_enable: u16,
     pub(crate) line_target: u16,
     /// Interrupts that are due but have not run.
@@ -127,6 +152,8 @@ impl<M: Model> Machine<M> {
             halt: 0,
             cycles: 0,
             line_end: specs.cycles_per_line.into(),
+            until: 0,
+            rest: None,
             specs,
             int_enable: 0,
             line_target: 0,
@@ -143,21 +170,72 @@ impl<M: Model> Machine<M> {
         if let Some(report) = &self.stopped {
             return Err(report.clone());
         }
-        self.try_step().or_else(|reason| M::recover(self, reason)).map_err(|reason| self.stop(reason))
+        self.try_step().or_else(|reason| M::recover(self, reason)).map_err(|reason| self.stop(reason))?;
+        if self.scene.has_work() {
+            self.draw_scene();
+            self.end_instruction()?;
+        }
+        Ok(())
     }
 
     /// Run until `frames` more frames have started.
     pub fn run_frames(&mut self, frames: u64) -> Result<(), Report> {
+        let end = self.end_of(frames);
+        while !self.run_until(end)? {
+            self.draw_scene();
+        }
+        Ok(())
+    }
+
+    /// The cycle at which `frames` more frames have started.
+    pub fn end_of(&self, frames: u64) -> u64 {
+        (self.cycles / self.cycles_per_frame() + frames) * self.cycles_per_frame()
+    }
+
+    /// Run until a cycle, with the painters that [`Machine::share_scenes`] has announced. Call it again with
+    /// the same `end` until it is done.
+    pub fn run_shared(&mut self, end: u64) -> Result<Progress, Report> {
+        loop {
+            if self.run_until(end)? {
+                return Ok(Progress::Done);
+            }
+            if !self.scene.has_work() {
+                return Ok(Progress::Wait);
+            }
+            if let Some(message) = self.share_scene() {
+                return Ok(Progress::Draw(message));
+            }
+        }
+    }
+
+    /// Run until a cycle, or until the 3D unit needs something. Returns whether it is the cycle.
+    fn run_until(&mut self, end: u64) -> Result<bool, Report> {
         if let Some(report) = &self.stopped {
             return Err(report.clone());
         }
-        let end = (self.cycles / self.cycles_per_frame() + frames) * self.cycles_per_frame();
-        while self.cycles < end {
+        self.until = end;
+        self.end_instruction()?;
+        while self.cycles < self.until {
             if let Err(reason) = self.try_step().or_else(|reason| M::recover(self, reason)) {
                 return Err(self.stop(reason));
             }
         }
+        Ok(self.until == end)
+    }
+
+    /// Let the rest of an instruction's time go by, if it had to wait for a picture.
+    fn end_instruction(&mut self) -> Result<(), Report> {
+        let Some(Rest { end, pc, sp }) = self.rest.take() else { return Ok(()) };
+        if let Err(reason) = self.pass(end, pc, sp) {
+            (self.cpu.pc, self.cpu.sp) = (pc, sp);
+            M::recover(self, reason).map_err(|reason| self.stop(reason))?;
+        }
         Ok(())
+    }
+
+    /// Leave [`Machine::run_until`] after this instruction.
+    pub(crate) fn pause(&mut self) {
+        self.until = 0;
     }
 
     /// One step of a machine that has not stopped. If an instruction fails, it has changed
@@ -177,7 +255,7 @@ impl<M: Model> Machine<M> {
         match result {
             Ok(cycles) => {
                 let halt = core::mem::take(&mut self.halt);
-                self.advance(cycles + halt)
+                self.pass(self.cycles + cycles + halt, pc, sp)
             }
             Err(reason) => {
                 (self.cpu.pc, self.cpu.sp) = (pc, sp);
@@ -247,17 +325,27 @@ impl<M: Model> Machine<M> {
         (((self.cycles + blank) / self.cycles_per_frame()) & 1) as u8
     }
 
+    /// Let time go by until the end of an instruction. `pc` and `sp` are from before it.
     #[inline]
-    fn advance(&mut self, cycles: u64) -> Result<(), Stop> {
-        let end = self.cycles + cycles;
+    fn pass(&mut self, end: u64, pc: u32, sp: u32) -> Result<(), Stop> {
         // Only a copy can take several lines.
         while end >= self.line_end {
+            if self.scene.is_late(self.line_end) && self.starts_vblank() {
+                self.rest = Some(Rest { end, pc, sp });
+                self.pause();
+                return Ok(());
+            }
             self.cycles = self.line_end;
             self.line_end += u64::from(self.specs.cycles_per_line);
             self.start_line()?;
         }
         self.cycles = end;
         Ok(())
+    }
+
+    /// Whether the next line is the first of vertical blank.
+    fn starts_vblank(&self) -> bool {
+        self.line_end / u64::from(self.specs.cycles_per_line) % M::LINES == M::HEIGHT as u64
     }
 
     /// What happens on a line's first cycle, before the next instruction.
