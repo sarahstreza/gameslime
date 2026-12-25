@@ -45,9 +45,9 @@
   #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
   body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle), .computer :is(#pad, #pad-toggle),
-  body:not(.computer) #keyboard { display: none; }
-  /* Nobody needs the button where there is a real keyboard. */
-  @media not (any-pointer: coarse) { #keyboard { display: none; } }
+  body:not(.computer) :is(#keyboard, #keys) { display: none; }
+  /* Nobody needs these where there is a real keyboard. */
+  @media not (any-pointer: coarse) { #keyboard, #keys { display: none !important; } }
   :fullscreen .playing small { display: none; }
   /* On a wide, short display the screen needs all the height, and there is room beside it. */
   @media (min-aspect-ratio: 3/2) and (min-width: 640px) and (max-height: 600px) {
@@ -109,6 +109,12 @@
   .cluster .key { position: absolute; width: var(--key); height: var(--key); }
   [data-control="diamond"] .key { border-radius: 50%; }
   [data-control="cross"] .key { border-radius: 10px; }
+  /* Keys that a tablet's own keyboard does not have. */
+  #keys {
+    flex: none; width: min(100%, 640px); box-sizing: border-box; padding: 6px 8px; display: flex; gap: 6px;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #keys .key { flex: 1; height: 44px; padding: 0; border-radius: 10px; font: inherit; font-size: 14px; }
   .stick { box-sizing: border-box; border: 2px solid #3d5c48; border-radius: 50%; background: #1c2d23; }
   .cluster .knob { inset: 0; margin: auto; width: 50%; height: 50%; border-radius: 50%; }
   .top { left: 33%; top: 0; } .bottom { left: 33%; bottom: 0; }
@@ -139,6 +145,15 @@
       <pre id="log"></pre>
       <pre id="error" role="alert"></pre>
     </main>
+    <div id="keys">
+      <button class="key" data-key="Escape" tabindex="-1">Esc</button>
+      <button class="key" data-key="Tab" tabindex="-1">Tab</button>
+      <button class="key" data-key="Delete" tabindex="-1">Del</button>
+      <button class="key" data-key="ArrowLeft" tabindex="-1" aria-label="Left">◀</button>
+      <button class="key" data-key="ArrowDown" tabindex="-1" aria-label="Down">▼</button>
+      <button class="key" data-key="ArrowUp" tabindex="-1" aria-label="Up">▲</button>
+      <button class="key" data-key="ArrowRight" tabindex="-1" aria-label="Right">▶</button>
+    </div>
     <div id="pad">
       <div class="shoulders">
         <div class="key shoulder extra" data-control="l2">L2</div>

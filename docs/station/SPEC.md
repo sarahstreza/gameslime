@@ -164,7 +164,7 @@ Every press and release is an event. Up to 64 of them wait in line, and later on
 - **Events arrive at the start of vertical blank**, with the pads. If there are any, so does the keyboard interrupt.
 - **`KEY_CODE`** has the key's number in bits 0–7, as USB keyboards count them. It says where the key is and not what is printed on it. Bit 15, `KEY_RELEASED`, is a release, and bit 14, `KEY_REPEATED`, is a key that is still held.
 - **`KEY_CHAR`** is the character that the press types in the user's own layout, as a Unicode number up to `$FFFF`, or 0 if it types none. Releases have 0. So programs need no keyboard layouts. Enter always types 10, Tab 9, Backspace 8, Escape 27 and Delete 127. Control and Command do not change the character of a key.
-- **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen.
+- **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen. They lack some keys, so the page has buttons for Escape, Tab, Delete and the arrows there.
 - **`KEY_MODIFIERS`** is a sum of `MODIFIER_SHIFT` 1, `MODIFIER_CONTROL` 2, `MODIFIER_ALT` 4 and `MODIFIER_COMMAND` 8.
 - **`KEYS_DOWN`** is for games. The key with number n is bit n mod 16 of word n ÷ 16.
 

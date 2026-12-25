@@ -57,7 +57,7 @@ const gamepads = new Gamepads();
 /** Play a loaded game until it stops or `signal` aborts. */
 const play = (game, id, speaker, signal) => {
   const pad = new Pad(element("pad"), gamepads, signal, { keys: !game.keyboard });
-  const keyboard = game.keyboard ? new Keyboard(element("typing"), signal) : undefined;
+  const keyboard = game.keyboard ? new Keyboard(element("typing"), element("keys"), signal) : undefined;
   // A tap on the screen or a button of the page takes the focus from the keyboard.
   if (keyboard) element("player").parentElement.addEventListener("click", () => keyboard.focus(), { signal });
   const clock = new FrameClock();
