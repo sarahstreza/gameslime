@@ -8,7 +8,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 
 - `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
 - `docs/2/SPEC.md`: Game Slime 2, a second console, with its CPU in `docs/2/ISA.md` and how its assembler differs in `docs/2/ASM.md`. The SPEC says which parts are built.
-- `docs/station/SPEC.md`: Slime Station 1, a computer made of Game Slime 2's parts, with its assembler in `docs/station/ASM.md`. Its plan says which steps are built.
+- `docs/station/SPEC.md`: Slime Station 1, a computer made of Game Slime 2's parts, with its assembler in `docs/station/ASM.md` and how it keeps files on a disk in `docs/station/DISK.md`. Its plan says which steps are built.
 - `docs/LIBRETRO.md`: what the libretro core does, and how to install it.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in each core's `src/isa.rs` drives its CPU and the tables in its ISA page. After changing one, run `cargo run -p slime-docgen`.
@@ -42,7 +42,8 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 | `crates/core2` | Game Slime 2, and Slime Station 1, which is another `Model` of the same parts |
 | `crates/state` | How both consoles write save states |
 | `crates/asm` | The assembler |
-| `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
+| `crates/disk` | The files on a disk of Slime Station 1 |
+| `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser, `slime disk` moves files on and off a disk |
 | `crates/consoles` | Both consoles and Slime Station 1 behind one interface, for what plays games. The cartridge decides which one runs |
 | `crates/web` | That as a WASM module, called only by `web/console.js` |
 | `crates/libretro` | That as a libretro core, for RetroArch. Its tests load the finished library. `scripts/build-libretro.sh` builds it for each platform |

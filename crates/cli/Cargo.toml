@@ -15,6 +15,7 @@ png = "0.18"
 slime-asm = { path = "../asm" }
 slime-core = { path = "../core" }
 slime-core2 = { path = "../core2" }
+slime-disk = { path = "../disk" }
 
 [lints]
 workspace = true

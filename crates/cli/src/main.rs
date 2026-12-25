@@ -1,5 +1,6 @@
 //! The `slime` command: builds cartridges, and plays them without a browser.
 
+mod disk;
 mod input;
 
 use input::{Input, Script, Sockets};
@@ -23,13 +24,20 @@ const USAGE: &str = "usage:
     --png <file>        save the last finished picture
     --wav <file>        save the sound
     --save-in <file>    start with this save RAM instead of zeros
-    --save-out <file>   write the final save RAM";
+    --save-out <file>   write the final save RAM
+  slime disk new <file.disk> [name]             make an empty 40 MB disk for Slime Station 1
+  slime disk list <file.disk> [folder]          show the files in it, or in a folder
+  slime disk put <file.disk> <file> <path>      copy a file onto it, and make the folders of its path
+  slime disk get <file.disk> <path> <file>      copy a file from it
+  slime disk remove <file.disk> <path>          remove a file, or a folder with all that is in it
+    --time <time>       the date of what changes, such as \"1995-12-25 09:30\" (default: 1995 begins)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args[..] {
         ["asm", path] => asm(path),
+        ["disk", ref rest @ ..] => disk::run(rest),
         ["run", ref rest @ ..] => Options::read(rest).and_then(|options| run(&options)),
         _ => Err(USAGE.into()),
     };

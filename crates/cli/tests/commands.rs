@@ -209,3 +209,44 @@ fn types_on_slime_station_1() {
     let reader = png::Decoder::new(file).read_info().unwrap();
     assert_eq!((reader.info().width, reader.info().height), (640, 480));
 }
+
+#[test]
+fn moves_files_on_and_off_a_disk() {
+    let folder = folder("disk");
+    let works = |args: &[&str]| {
+        let (worked, output, errors) = slime(&folder, args);
+        assert!(worked, "{args:?}: {errors}");
+        output
+    };
+    let fails = |args: &[&str]| {
+        let (worked, _, errors) = slime(&folder, args);
+        assert!(!worked, "{args:?}");
+        errors
+    };
+    std::fs::write(folder.join("a.txt"), "Hello").unwrap();
+    let program = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\nstart: jmp start\n";
+    std::fs::write(folder.join("a.asm"), program).unwrap();
+    works(&["asm", "a.asm"]);
+    works(&["disk", "new", "my.disk", "My disk"]);
+    assert!(std::fs::metadata(folder.join("my.disk")).unwrap().len() < 100_000, "the zeros are left out");
+    works(&["disk", "put", "my.disk", "a.txt", "notes/first note"]);
+    works(&["disk", "put", "my.disk", "a.slime", "system/start", "--time", "1995-12-25 09:30"]);
+    let expected = "1995-01-01 00:00:00             notes/
+1995-01-01 00:00:00          5  notes/first note
+1995-12-25 09:30:00             system/
+1995-12-25 09:30:00        136  system/start*
+";
+    assert_eq!(works(&["disk", "list", "my.disk"]), expected);
+    assert_eq!(works(&["disk", "list", "my.disk", "system"]), "1995-12-25 09:30:00        136  system/start*\n");
+    works(&["disk", "get", "my.disk", "notes/first note", "b.txt"]);
+    assert_eq!(std::fs::read(folder.join("b.txt")).unwrap(), b"Hello");
+    works(&["disk", "remove", "my.disk", "notes"]);
+    assert_eq!(works(&["disk", "list", "my.disk"]).lines().count(), 2);
+
+    assert!(fails(&["disk", "new", "my.disk"]).contains("there is a file already"));
+    assert!(fails(&["disk", "list", "a.txt"]).contains("this is not a disk of Slime Station 1"));
+    assert!(fails(&["disk", "get", "my.disk", "gone", "b.txt"]).contains("there is no `gone` on the disk"));
+    assert!(fails(&["disk", "put", "my.disk", "a.txt", "a", "--time", "noon"]).contains("`noon` is not a date"));
+    assert!(fails(&["disk", "put", "my.disk", "a.txt", "a", "--force"]).contains("there is no option `--force`"));
+    assert!(fails(&["disk", "eat", "my.disk"]).starts_with("usage:"));
+}

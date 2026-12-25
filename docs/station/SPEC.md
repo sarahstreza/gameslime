@@ -264,7 +264,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 
 **A program can run anywhere in memory.** Jumps hold whole addresses, so the assembler lists where the addresses in a program are, and Ooze adjusts them when it loads the program.
 
-**Its file system** has folders, long names, sizes, dates and a mark for programs. There is one user and there are no permissions.
+**Its [file system](DISK.md)** has folders, long names, sizes, dates and a mark for programs. There is one user and there are no permissions.
 
 **Installing and upgrading:**
 
@@ -274,7 +274,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 - **Settings and the user's own programs are not in it**, so an upgrade leaves them alone.
 - The BIOS finds the system through the file system, and not at a fixed place on the disk. So it does not matter where on the disk an upgrade puts it.
 
-**Tools on the host:** `slime asm` also builds programs for this machine, and a new `slime disk` makes a disk image and moves files in and out of it.
+**Tools on the host:** `slime asm` also builds programs for this machine, and `slime disk` makes disks and moves files in and out of them.
 
 ## Network
 

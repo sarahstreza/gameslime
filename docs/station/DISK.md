@@ -1,0 +1,66 @@
+# How Slime Station 1 keeps files on a disk
+
+Status: **built**. The [BIOS](SPEC.md#bios) reads it, and `slime disk` reads and writes it. `crates/disk` is the reference, and `games/station/shared/files.asm` is the same in assembly.
+
+A disk has a header, a table and clusters. All numbers have their lowest byte first, and a disk can have any size from 1 cluster more than its table to 2 TB.
+
+| Blocks | Contents |
+|---|---|
+| 0 | [Header](#header) |
+| From 1 | [Table](#table), 4 bytes for each cluster |
+| From 8 × n | Cluster n: 8 blocks, 4,096 bytes |
+
+The clusters that the header and the table lie in are taken from the start. Blocks after the last whole cluster are not used.
+
+## Header
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 8 | `SLIMDISK` |
+| 8 | 4 | 1, the version of this format |
+| 12 | 4 | How many clusters the disk has, with those of the header and the table |
+| 16 | 4 | First cluster of the outermost folder |
+| 20 | 32 | Name of the disk in UTF-8, ending in 0 |
+| 52 | 460 | 0 |
+
+## Table
+
+A file or folder is a chain of clusters. The number at place n of the table says what comes after cluster n:
+
+| Value | Meaning |
+|---|---|
+| 0 | The cluster is free |
+| `$FFFFFFFF` | It is the last of its chain. Those of the header and the table have this too |
+| Any other | The next cluster of the chain |
+
+## Folders
+
+A folder is a chain of at least one cluster, full of entries of 128 bytes, 32 to a cluster. Their order means nothing, and there can be unused ones between them.
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0 | 2 | 0 for an unused entry, 1 for a file, 2 for a folder |
+| 2 | 2 | 1 for a file that is a program, otherwise 0 |
+| 4 | 4 | First cluster, or 0 for an empty file, which has none |
+| 8 | 4 | Bytes in the file. 0 for a folder |
+| 12 | 4 | When it last changed, in seconds since 1995 began, as in [`CLOCK`](SPEC.md#settings-and-clock) |
+| 16 | 112 | Name in UTF-8, ending in 0 |
+
+A name has 1 to 111 bytes, without `/` and characters below 32. `.` and `..` are not names. Capitals are not the same as small letters, and no two entries of a folder have the same name.
+
+A path is names with `/` between them, from the outermost folder on: `system/start`.
+
+## Starting the computer
+
+The BIOS starts the program `system/start`. Everything of a system is in the folder `system`, so that it can be there next to anything else.
+
+## Changing a disk safely
+
+The computer can be switched off at any moment. A block is written whole or not at all, so a change goes in this order, and whatever comes first still leaves a disk that works:
+
+1. Write what is new into free clusters.
+2. Write the table, with the new chains.
+3. Write the block with the entry. It now leads to the new chain and no longer to the old one.
+4. Write the table again, with the old chain free.
+
+The worst that is left behind is clusters that no entry leads to. To upgrade a system, the new `system` folder is written under another name, and then one entry changes from the old folder's first cluster to the new one's.

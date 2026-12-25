@@ -150,6 +150,7 @@ dependencies = [
  "slime-asm",
  "slime-core",
  "slime-core2",
+ "slime-disk",
 ]
 
 [[package]]
@@ -174,6 +175,10 @@ version = "0.1.0"
 dependencies = [
  "slime-state",
 ]
+
+[[package]]
+name = "slime-disk"
+version = "0.1.0"
 
 [[package]]
 name = "slime-docgen"
