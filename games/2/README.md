@@ -11,7 +11,7 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 
 ## `soccer.asm`
 
-*Slime FC*, a soccer game with the pace of FIFA from 2015 to 2022. Any two of 96 invented clubs from four countries meet in a quick match: against the console, a second pad, or with the console on both sides. All 22 players and three referees are on the pitch, always at 60 frames per second. It has offside, fouls, cards, free kicks with walls, penalties, throw-ins, substitutions, formations, replays and four cameras, and settings for most of it. A season and a manager's job come next. [`soccer/DESIGN.md`](soccer/DESIGN.md) explains the decisions.
+*Slime FC*, a soccer game with the pace of FIFA from 2015 to 2022. Any two of 96 invented clubs from four countries meet in a quick match: against the console, a second pad, or with the console on both sides. Or one of them plays season after season, with tables, results and scorers of all eight leagues. All 22 players and three referees are on the pitch, always at 60 frames per second. It has offside, fouls, cards, free kicks with walls, penalties, throw-ins, substitutions, formations, replays and four cameras, and settings for most of it. A manager's job comes next. [`soccer/DESIGN.md`](soccer/DESIGN.md) explains the decisions.
 
 | Button | With the ball | Without it |
 |---|---|---|

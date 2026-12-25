@@ -9,6 +9,7 @@ const DOWN: u16 = 2;
 const RIGHT: u16 = 8;
 const A: u16 = 16;
 const B: u16 = 32;
+const X: u16 = 64;
 const START: u16 = 1024;
 
 // The phases and the ways to start again, as in `match.asm`.
@@ -339,11 +340,187 @@ fn a_penalty_leaves_the_taker_alone_with_the_keeper() {
     }
 }
 
+// Where things are in what a season saves, as in `season.asm`.
+const CAREER_CLUB: u32 = 2;
+const CAREER_YEAR: u32 = 4;
+const CAREER_ROUND: u32 = 6;
+const CAREER_PLACES: u32 = 48;
+const CAREER_RESULTS: u32 = CAREER_PLACES + 96;
+const CAREER_GOALS: u32 = CAREER_RESULTS + 8 * 132;
+const NOT_PLAYED: u8 = 0xFF;
+
+impl Game {
+    /// Begin a season with a club that chance picks, and see the page before its first match.
+    fn season(seed: u64) -> Game {
+        let mut game = Game::new();
+        game.hold(0, 20 + seed);
+        game.press(DOWN);
+        game.press(A);
+        assert_eq!(game.stage(), "choose_clubs");
+        game.press(A);
+        assert_eq!(game.stage(), "hub");
+        game
+    }
+
+    fn career(&self, field: u32) -> u16 {
+        self.word(self.at("career") + field)
+    }
+
+    fn saved_byte(&self, field: u32) -> u8 {
+        self.machine.peek(self.at("career") + field).unwrap()
+    }
+
+    /// The match is not played, and the results of the round are seen.
+    fn skip_match(&mut self) {
+        self.press(DOWN);
+        self.press(A);
+        assert_eq!(self.stage(), "league_stage");
+        self.press(A);
+    }
+
+    /// The clubs of a league, by the places in it.
+    fn league(&self, league: u32) -> Vec<u8> {
+        (0..12).map(|place| self.saved_byte(CAREER_PLACES + league * 12 + place)).collect()
+    }
+
+    /// Each club of a league with its points, difference and goals, the best one first, worked out anew.
+    fn table(&self, league: u32) -> Vec<(u8, [i32; 3])> {
+        let mut table: Vec<_> = self.league(league).into_iter().map(|club| (club, [0; 3])).collect();
+        for round in 0..22 {
+            let mut busy = [false; 12];
+            for number in 0..6 {
+                let result = self.saved_byte(CAREER_RESULTS + league * 132 + round * 6 + number);
+                assert_ne!(result, NOT_PLAYED, "league {league}, round {round}");
+                let goals = [result >> 4, result & 15].map(i32::from);
+                for (side, place) in fixture(round, number).into_iter().enumerate() {
+                    assert!(!std::mem::replace(&mut busy[place], true), "{place} plays twice in round {round}");
+                    let (own, other) = (goals[side], goals[1 - side]);
+                    let points = if own > other { 3 } else { i32::from(own == other) };
+                    let row = &mut table[place].1;
+                    *row = [row[0] + points, row[1] + own - other, row[2] + own];
+                }
+            }
+        }
+        // The sort keeps the order of places for equals.
+        table.sort_by_key(|(_, row)| row.map(|number| -number));
+        table
+    }
+}
+
+/// Who plays in a round: the places at home and away.
+fn fixture(round: u32, number: u32) -> [usize; 2] {
+    let turn = round % 11;
+    let (mut pair, mut turned) = match number {
+        0 => ([turn, 11], turn % 2 == 1),
+        _ => ([(turn + number) % 11, (turn + 11 - number) % 11], number.is_multiple_of(2)),
+    };
+    turned ^= round >= 11;
+    if turned {
+        pair.reverse();
+    }
+    pair.map(|place| place as usize)
+}
+
+#[test]
+fn everybody_meets_everybody_at_home_and_away() {
+    let mut met = [[0; 12]; 12];
+    (0..22).flat_map(|round| (0..6).map(move |number| fixture(round, number))).for_each(|[a, b]| met[a][b] += 1);
+    for (home, others) in met.iter().enumerate() {
+        for (away, times) in others.iter().enumerate() {
+            assert_eq!(*times, u32::from(home != away), "{home} against {away}");
+        }
+    }
+}
+
+#[test]
+fn a_season_ends_with_promotions_and_goes_on() {
+    let mut game = Game::season(3);
+    let club = game.career(CAREER_CLUB) as u8;
+    for round in 0..22 {
+        assert_eq!(game.career(CAREER_ROUND), round);
+        game.skip_match();
+    }
+    assert_eq!(game.stage(), "season_over");
+    let tables: Vec<_> = (0..8).map(|league| game.table(league)).collect();
+    let goals: u32 = (0..96 * 18).map(|player| u32::from(game.saved_byte(CAREER_GOALS + player))).sum();
+    let scored: i32 = tables.iter().flatten().map(|(_, row)| row[2]).sum();
+    assert_eq!(goals, scored as u32, "every goal has a scorer");
+    let mean = f64::from(scored) / f64::from(8 * 132);
+    assert!((2.0..3.6).contains(&mean), "{mean} goals in a match");
+    // The page of the table agrees.
+    game.press(X);
+    let own = tables.iter().position(|table| table.iter().any(|(other, _)| *other == club)).unwrap();
+    let places = game.league(own as u32);
+    let ranks: Vec<u8> = (0..12).map(|rank| places[usize::from(game.word(game.at("ranks") + rank * 2))]).collect();
+    assert_eq!(ranks, tables[own].iter().map(|(club, _)| *club).collect::<Vec<_>>());
+    game.press(B);
+    game.press(A);
+    assert_eq!((game.stage(), game.career(CAREER_YEAR), game.career(CAREER_ROUND)), ("hub", 2, 0));
+    for country in 0..4 {
+        let [upper, lower] = [0, 1].map(|division| &tables[country * 2 + division]);
+        let mut expected: Vec<u8> = upper[..10].iter().chain(&lower[..2]).map(|(club, _)| *club).collect();
+        let mut now = game.league(country as u32 * 2);
+        expected.sort();
+        now.sort();
+        assert_eq!(now, expected, "country {country}");
+    }
+    let mut everybody: Vec<u8> = (0..8).flat_map(|league| game.league(league)).collect();
+    everybody.sort();
+    assert_eq!(everybody, (0..96).collect::<Vec<u8>>());
+}
+
+#[test]
+fn a_match_of_a_season_counts_and_is_saved() {
+    let mut game = Game::season(8);
+    let own = game.word(game.at("my_side"));
+    game.press(A);
+    assert_eq!(game.stage(), "playing");
+    game.hold(0, 30);
+    game.press(START);
+    // The pad plays the own club.
+    let pads = [0, 1].map(|side| game.long(game.at("teams") + side * T_SIZE + 12) != 0);
+    assert_eq!(pads, [own == 0, own == 1]);
+    // It leaves, comes back, and the match still waits.
+    game.press(START);
+    (0..3).for_each(|_| game.press(DOWN));
+    game.press(A);
+    assert_eq!((game.stage(), game.career(CAREER_ROUND)), ("hub", 0));
+    game.press(A);
+    game.hold(0, 30);
+    game.press(START);
+    game.hold(0, 60);
+    for (side, goals) in [(0, 2u16), (1, 1)] {
+        game.poke(game.at("teams") + side * T_SIZE + T_SCORE, &goals.to_le_bytes());
+    }
+    // Nearly over.
+    game.set("match_half", 1);
+    game.set_number(game.at("match_clock"), 2690.0);
+    game.until(7, 5000);
+    let score = [0, 1].map(|side| game.team(side, T_SCORE) as u8);
+    game.hold(0, 100);
+    game.press(A);
+    assert_eq!((game.stage(), game.career(CAREER_ROUND)), ("league_stage", 1));
+    let league = u32::from(game.get("my_league"));
+    let number = u32::from(game.get("my_match"));
+    assert_eq!(game.saved_byte(CAREER_RESULTS + league * 132 + number), score[0] << 4 | score[1]);
+    let saved = game.machine.save().to_vec();
+    let club = game.career(CAREER_CLUB);
+    let mut again = Game::new();
+    again.machine.load_save(&saved);
+    again.hold(0, 20);
+    again.press(DOWN);
+    again.press(A);
+    assert_eq!(again.stage(), "season_menu");
+    again.press(A);
+    assert_eq!((again.stage(), again.career(CAREER_ROUND), again.career(CAREER_CLUB)), ("hub", 1, club));
+}
+
 #[test]
 fn settings_stay_when_the_console_is_off() {
     let mut game = Game::new();
     game.hold(0, 20);
     assert_eq!((game.get("set_minutes"), game.get("set_offside"), game.get("set_music")), (1, 1, 1));
+    game.press(DOWN);
     game.press(DOWN);
     game.press(A);
     assert_eq!(game.stage(), "settings");
