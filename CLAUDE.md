@@ -8,7 +8,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 
 - `docs/SPEC.md`: the hardware. `docs/ISA.md`: the CPU. `docs/ASM.md`: the assembler. `docs/QUESTS.md`: files of people, jobs and dialogue.
 - `docs/2/SPEC.md`: Game Slime 2, a second console, with its CPU in `docs/2/ISA.md` and how its assembler differs in `docs/2/ASM.md`. The SPEC says which parts are built.
-- `docs/station/SPEC.md`: Slime Station 1, a computer made of Game Slime 2's parts. A draft; none of it is built.
+- `docs/station/SPEC.md`: Slime Station 1, a computer made of Game Slime 2's parts. Its plan says which steps are built.
 - `docs/LIBRETRO.md`: what the libretro core does, and how to install it.
 - If the code and the docs disagree, one of them has a bug. Fix it in the same commit; never leave them apart.
 - The instruction table in each core's `src/isa.rs` drives its CPU and the tables in its ISA page. After changing one, run `cargo run -p slime-docgen`.

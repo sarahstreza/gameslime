@@ -1,6 +1,6 @@
 # Slime Station 1 hardware spec
 
-Status: **draft for review**. Nothing here is built. Where a choice is still open, the text states the default and points to its [question](#open-questions).
+Status: **reviewed**. The [plan](#plan) has the order, and says what is built. Parts without exact tables get them in the step that builds them.
 
 Slime Station 1 is a personal computer from 1995, made from the parts of [Game Slime 2](../2/SPEC.md). It has the same CPU at twice the speed, a 640×480 screen, a keyboard, a mouse, a hard drive and four ports for anything else. It starts from a disk or a cartridge, and it also plays every Game Slime and Game Slime 2 cartridge.
 
@@ -11,6 +11,8 @@ It is for desktop computers and tablets. Phones are not a goal.
 - One way to do each thing, uniform records, no hidden state.
 - The same disks, cartridges and inputs give the same pictures and sound everywhere. The date and time are an input too.
 - Anything the spec does not define is an error with a report. On this machine the report can go to the operating system, so that one bad program does not stop the computer.
+
+**Parts can be replaced.** A faster CPU, a faster 3D unit, more memory and larger or faster disks may come later. So the numbers on this page are those of the first model, and no program may depend on them: it asks the [machine](#registers) what it has, and measures time in lines and frames and never in instructions.
 
 ## At a glance
 
@@ -66,38 +68,113 @@ Not measured: the cost of sharing one machine's memory between workers (each wor
 
 ## CPU
 
-[Game Slime 2's CPU](../2/ISA.md), with the same opcodes and costs, at 49.152 MHz. Three things that it lacks are needed to run several programs, and all are registers and not new instructions ([question 4](#open-questions)):
+[Game Slime 2's CPU](../2/ISA.md), with the same opcodes and costs, at 49.152 MHz. What an operating system needs on top of that is in [registers](#registers), and not in new instructions.
 
-- **`STACK` and its limits.** Each program has its own stack. On the console `SP` always starts at the end of RAM, and nothing can move it elsewhere.
-- **A fault handler.** When a program does something that would stop the machine, the CPU goes to this address with the reason, if there is one. The operating system ends that program and shows the report. Without a handler, or if the handler itself fails, the machine stops as before.
-- **System calls** are a `call` through an address that the operating system leaves at a fixed place.
-
-There is no memory protection, as on the Macintosh and the Amiga of the time. A program can overwrite another one.
-
-Jumps hold whole addresses, so a program normally runs at only one place in memory. The assembler will list where the addresses in a program are, and the operating system adjusts them when it loads the program.
+- **Addresses have 28 bits**, not 24, so that there is room for more memory. A pair always had room for them. The top 4 bits must be 0.
+- **Interrupts** come from vertical blank, a chosen line, the [timer](#timer) and the [keyboard](#keyboard). Of several, the one with the lowest bit in `INT_ENABLE` goes first. Their handlers are in registers, which start with what the ROM's header says.
 
 ### Timing
 
-60 frames per second, 640 lines of 1,280 cycles: 819,200 cycles a frame. Lines 0–479 are visible and 160 are blank, a quarter of the frame, as on the console.
+60 frames per second, 640 lines of 1,280 cycles: 819,200 cycles a frame. Lines 0–479 are visible and 160 are blank, a quarter of the frame, as on the console. A faster CPU has more cycles in a line, and everything else stays as it is.
+
+### Timer
+
+`TIMER` is a number of lines, each 1/38,400 of a second. The timer interrupt comes every time that many have started since it was written. 384 lines are 10 ms. With 0, as at reset, the timer is off.
+
+It is for running several programs by turns: the handler puts one program aside and goes on with another, whatever the first was doing.
+
+### Stacks
+
+Each program has its own stack. Writing the address of a record to `STACK` with `stp` changes to another one. The record is in ROM or work RAM:
+
+| Offset | Size | Name | Meaning |
+|---|---|---|---|
+| +0 | 4 | `STACK_NOW` | The new `SP` |
+| +4 | 4 | `STACK_LOW` | The lowest address the stack may use |
+| +8 | 4 | `STACK_HIGH` | Where `SP` is when it is empty |
+
+All three are even, in this order from low to high: `STACK_LOW`, `STACK_NOW`, `STACK_HIGH`. The bytes between the outer two are all in work RAM. `STACK_POINTER` gives `SP`.
+
+At reset the stack goes from the end of the ROM's variables to the end of work RAM, and is empty.
+
+### Faults
+
+When a program does something that would stop a console, it is a **fault**. If `HANDLER_FAULT` is 0, as at reset, the machine stops with a report as a console does. Otherwise:
+
+1. The instruction has changed nothing, except that a line that could not be drawn is already over.
+2. `FAULT_PC` and `FAULT_SP` hold where the program was. Its other registers are untouched.
+3. The CPU changes to the stack whose record is at `FAULT_STACK`, holds off interrupts and goes to the handler.
+4. The handler reads the report from `FAULT_TEXT`, one character at a time, ending in 0.
+5. It writes 1 to `FAULT_DONE` when it is ready for another fault.
+
+A second fault before that stops the machine, and so does a handler or a stack that cannot be used. The report is then that of the first fault. Until `FAULT_DONE`, lines that cannot be drawn show the backdrop and are no fault.
+
+**There is no memory protection**, as on the Macintosh and the Amiga of the time. A program can overwrite another one.
 
 ## Memory
 
-The same 24-bit map as the console's, with RAM where the cartridge was. Hardware that both have is at the same addresses, so a game's source can be built for either.
-
 | Range | Size | Contents |
 |---|---|---|
-| `$000000–$0000FF` | 256 bytes | Nothing, so that using an address of 0 by mistake is caught |
-| `$000100–$7FFFFF` | 8 MB | Work RAM |
-| `$900000–$CFFFFF` | 4 MB | Video RAM |
-| `$D00000–$D05FFF` | 24 KB | Sprite table and palettes |
-| `$E00000–$E1FFFF` | 128 KB | BIOS ROM |
-| `$FF0000–$FFFFFF` | 64 KB | Registers. The new ones start at `$FF0800` |
+| `$0D00000–$0D05FFF` | 24 KB | Sprite table and palettes |
+| `$0E00000–$0E1FFFF` | 128 KB | ROM |
+| `$0FF0000–$0FFFFFF` | 64 KB | Registers |
+| `$1000000–$7FFFFFF` | 8 MB of up to 112 MB | Work RAM |
+| `$8000000–$FFFFFFF` | 4 MB of up to 128 MB | Video RAM |
+
+- **More memory follows the first**, without a gap.
+- **The tables and registers are where the console has them.** A program that uses names, such as `VIDEO`, can be built for either machine.
+- Everything else is unmapped, so using an address of 0 by mistake is caught. There is no save RAM. Programs keep things on a disk.
+
+At reset all RAM and registers are 0, except for `PC`, `SP`, the handlers and both master volumes, which are 256.
+
+### Registers
+
+Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers), except that `LINE` goes to 639 and `INT_ENABLE` has more bits: `INT_VBLANK` 1, `INT_LINE` 2, `INT_TIMER` 4 and `INT_KEYS` 8. Those of 4 bytes need `ldp` or `stp` to be read or written in one step, and only `stp` works for `STACK`.
+
+| Address | Access | Name | Contents |
+|---|---|---|---|
+| `$FF0800` | Read | `RAM_SIZE` | Bytes of work RAM, 4 bytes |
+| `$FF0804` | Read | `VIDEO_SIZE` | Bytes of video RAM, 4 bytes |
+| `$FF0808` | Read | `CPU_SPEED` | Cycles per second, 4 bytes |
+| `$FF080C` | Read | `SCENE_SPEED` | Pixels that the 3D unit draws in one of its cycles |
+| `$FF080E` | Both | `TIMER` | Lines between [timer](#timer) interrupts, or 0 |
+| `$FF0810` | Both | `HANDLER_VBLANK` | Address of the handler for vertical blank, 4 bytes |
+| `$FF0814` | Both | `HANDLER_LINE` | The same for the chosen line |
+| `$FF0818` | Both | `HANDLER_TIMER` | The same for the timer |
+| `$FF081C` | Both | `HANDLER_KEYS` | The same for the keyboard |
+| `$FF0820` | Both | `HANDLER_FAULT` | The same for [faults](#faults) |
+| `$FF0824` | Both | `FAULT_STACK` | Address of the record of the stack for faults, 4 bytes |
+| `$FF0828` | Read | `FAULT_PC` | Address of the instruction that failed, 4 bytes |
+| `$FF082C` | Read | `FAULT_SP` | The program's `SP`, 4 bytes |
+| `$FF0830` | Read | `FAULT_TEXT` | The next character of the report, or 0 after the last |
+| `$FF0832` | Write | `FAULT_DONE` | 1 to allow another fault |
+| `$FF0834` | Write | `STACK` | Address of the record of a [stack](#stacks) to change to, 4 bytes |
+| `$FF0838` | Read | `STACK_POINTER` | `SP`, 4 bytes |
+| `$FF0840` | Read | `KEY_COUNT` | How many [key events](#keyboard) wait |
+| `$FF0842` | Read | `KEY_CODE` | The key of the oldest |
+| `$FF0844` | Read | `KEY_CHAR` | Its character |
+| `$FF0846` | Read | `KEY_MODIFIERS` | What was held with it |
+| `$FF0848` | Write | `KEY_NEXT` | 1 to remove the oldest |
+| `$FF0850` | Read | `KEYS_DOWN` | One bit for each key that is down, 16 bytes |
+
+## Keyboard
+
+Every press and release is an event. Events wait in line, up to 64 of them, and later ones are lost. `KEY_CODE` and the others describe the oldest, and are 0 if there is none. Reading changes nothing, and `KEY_NEXT` goes on to the next.
+
+- **Events arrive at the start of vertical blank**, with the pads. If there are any, so does the keyboard interrupt.
+- **`KEY_CODE`** has the key's number in bits 0–6, as USB keyboards count them. It says where the key is and not what is printed on it. Bit 15, `KEY_UP`, is a release, and bit 14, `KEY_REPEAT`, is a key that is still held.
+- **`KEY_CHAR`** is the character that the press types in the user's own layout, as a Unicode number, or 0 if it types none. Releases have 0. So programs need no keyboard layouts.
+- **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen.
+- **`KEY_MODIFIERS`** is a sum of `MODIFIER_SHIFT` 1, `MODIFIER_CONTROL` 2, `MODIFIER_ALT` 4 and `MODIFIER_COMMAND` 8.
+- **`KEYS_DOWN`** is for games. The key with number n is bit n mod 16 of word n ÷ 16.
+
+The names of the keys, such as `KEY_ENTER`, are among the assembler's built-in names.
 
 ## Graphics
 
 - **Layers and sprites** are the console's, on a larger screen. A sprite limit of 16,384 pixels to a line keeps the same share of it.
 - **Text** needs no mode of its own. A layer of 8×8 tiles, two to a letter, gives 80×30 letters of 8×16 pixels, each with its own colors.
-- **The 3D unit** is the console's, and draws 2 pixels in a cycle instead of 1. With 1,000 corners and 2,000 triangles, a frame has room for 4.4 screens of pixels.
+- **The 3D unit** is the console's, and draws 2 pixels in a cycle instead of 1. It has its own clock, 1,280 cycles to a line, so that the speed of the CPU does not matter to it. With 1,000 corners and 2,000 triangles, a frame has room for 4.4 screens of pixels.
 
 ## Ports
 
@@ -112,7 +189,7 @@ Each port has the same registers: what kind of device it is and its name, a comm
 | Network adapter | Send and receive [messages](../2/SPEC.md#link-port) |
 | Printer and others | Kinds reserved for later |
 
-- **Speed:** 4 MB per second after a delay of 10 ms, about that of a good drive in 1995. The delay is always the same, so results are too.
+- **Speed:** the first hard drive moves 4 MB per second after a delay of 10 ms, like a good one of 1995. The delay is always the same, so results are too. Another drive can have other numbers and another size, which programs ask it for.
 - **The keyboard, the mouse and the pads** have sockets of their own and take no port.
 
 ## BIOS
@@ -132,46 +209,66 @@ A Game Slime or Game Slime 2 cartridge in the reader starts like any other, with
 
 - **The game cannot tell.** The console inside is the real one, with its own speed, memory, timing and random numbers. Whatever a game reads back is what it would read there.
 - **Game Slime 2's 3D is drawn anew at 640×480**, not enlarged: each 3D picture gets a second copy with twice the width and height, which only the screen uses. Where a game later writes over a picture, the game's own pixels show, each as 2×2.
-- **Turned and scaled layers and sprites**, and floors in the distance, are worked out for each of the 640×480 pixels as well. Their art stays as hard pixels.
+- **Turned and scaled layers and sprites**, and floors in the distance, are worked out for each of the 640×480 pixels as well. So a sprite at double size that turns has finer edges here than on the console. Their art stays as hard pixels.
 - **Game Slime's 128×128** is shown with every pixel as 3×3, in the middle of the screen.
 - **Saves** belong to the cartridge, as before.
 
 ## Software
 
-**The operating system** starts as text, with UNIX habits: a tree of files, a shell, `ls`, `cd`, `cp`, `mv`, `rm`, `mkdir`, `cat`, `more`, `ps`, `kill`, `date`, pipes, `>` and `<`, and `&` for the background. Several programs run at once, by turns. A graphical system in the way of the Macintosh and the Amiga comes later, on the same kernel.
+Programs for this computer come on a disk or on a cartridge. A cartridge can hold a program to run, an installer that puts one on a disk, or both.
+
+**The operating system is called Ooze.** It starts as text, with UNIX habits: a tree of files, a shell, `ls`, `cd`, `cp`, `mv`, `rm`, `mkdir`, `cat`, `more`, `ps`, `kill`, `date`, pipes, `>` and `<`, and `&` for the background. Several programs run at once, by turns that the timer gives them. A graphical system in the way of the Macintosh and the Amiga comes later, on the same kernel.
+
+**Programs ask the kernel for things** by `call` through an address that it leaves at a fixed place.
+
+**A program can run anywhere in memory.** Jumps hold whole addresses, so the assembler lists where the addresses in a program are, and Ooze adjusts them when it loads the program.
 
 **Its file system** has folders, long names, sizes, dates and a mark for programs. There is one user and there are no permissions.
 
+**Installing and upgrading:**
+
+- **A cartridge can start the computer** and install Ooze on a disk. It asks before it formats one.
+- **A disk with other things on it** keeps them. Everything of the system is in one folder of its own, so installing adds that folder and changes nothing else.
+- **An upgrade replaces that folder**, and only once the new one is complete. If it is interrupted, the old system still starts.
+- **Settings and the user's own programs are not in it**, so an upgrade leaves them alone.
+- The BIOS finds the system through the file system, and not at a fixed place on the disk. So it does not matter where on the disk an upgrade puts it.
+
 **Tools on the host:** `slime asm` also builds programs for this machine, and a new `slime disk` makes a disk image and moves files in and out of it.
 
-## Open questions
+## Network
 
-| # | Question | Default | Other choices |
-|---|---|---|---|
-| 1 | How fast is the CPU? | 49.152 MHz, about 25 million instructions per second, like a 486 | 98.304 MHz, like a fast 486, but slower tablets may drop frames |
-| 2 | How much memory? | 8 MB of RAM and 4 MB for video, like a $3,000 PC of 1995 | 4 MB and 2 MB: programs have to be more careful |
-| 3 | How much more can the 3D unit do? | The same features, at four times the pixels | Also textures up to 512×512, or more triangles |
-| 4 | What happens when a program fails? | The operating system ends it and shows why. Nothing is protected from a program that overwrites others | The whole computer stops with a report, as the consoles do |
-| 5 | Does the disk take time? | Yes: 4 MB per second and 10 ms | It is instant: less like 1995, simpler to use |
-| 6 | Can programs for this computer come on cartridges? | Yes, the BIOS can start them, up to 8 MB | Cartridges are only for the older consoles |
-| 7 | What is the network for at first? | Messages between up to 4 machines, as planned for Game Slime 2's link port | Something like a bulletin board or the web, which needs a server |
-| 8 | How large is Game Slime's 128×128 picture? | 3 times, 384×384, with a border. Every pixel is the same size | Fill the height of 480, with pixels of 3 and 4 in turn |
-| 9 | What is drawn finer in Game Slime 2's games? | 3D, and everything in 2D that is turned or scaled | Only 3D |
-| 10 | How large is the text? | 80×30 letters of 8×16 | 80×60 letters of 8×8: more fits, harder to read |
-| 11 | Do several programs run at once? | Yes, from the start, because the graphical system needs it | One at a time: quicker to build, hard to change later |
-| 12 | What can you program with on the machine itself? | Nothing at first. An editor and a language come after the shell | BASIC in the BIOS, as on home computers |
-| 13 | What is the operating system called? | Slix | Any name you like |
-| 14 | Where does it run? | On the same site, as its own entry in the list, with the games as its cartridges | A page of its own |
+The first use is something in the way of a bulletin board or teletext: pages of text and colored blocks, from another machine that is the host, with messages to read and leave. It works over [messages](../2/SPEC.md#link-port) between up to 4 machines, so it needs no server. A board that is always there would need one.
+
+## Decisions
+
+Each was a question in the draft, reviewed on 2026-12-25.
+
+| Question | Decision | Not chosen |
+|---|---|---|
+| How fast is the CPU? | 49.152 MHz at first, about 25 million instructions per second, like a 486. Faster ones may come | 98.304 MHz, like a fast 486 |
+| How much memory? | 8 MB and 4 MB for video at first, like a $3,000 PC of 1995 | 4 MB and 2 MB |
+| How much more can the 3D unit do? | The same features at four times the pixels, at first | Larger textures or more triangles |
+| What happens when a program fails? | Ooze ends it and shows why. Nothing is protected from a program that overwrites others | The whole computer stops |
+| Does the disk take time? | Yes, by the drive | It is instant |
+| Can programs for this computer come on cartridges? | Yes, to run or to install | Only those of the older consoles |
+| What is the network for at first? | A bulletin board or teletext | Only games |
+| How large is Game Slime's 128×128 picture? | 3 times, 384×384, with a border | The height of 480, with uneven pixels |
+| What is drawn finer in Game Slime 2's games? | Everything that can be without the game knowing: 3D, and whatever is turned or scaled in 2D | Only 3D |
+| How large is the text? | 80×30 letters of 8×16 | 80×60 letters of 8×8 |
+| Do several programs run at once? | Yes, by a timer interrupt | One at a time |
+| What can you program with on the machine itself? | Nothing at first | BASIC in the BIOS |
+| How is the system installed and upgraded? | From a cartridge that starts, without losing what is on the disk | A finished disk image that replaces everything |
+| Where does it run? | On the same site, with the games as its cartridges | A page of its own |
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page.
+Each step is one pull request, ending in something that runs on the page. None is built yet.
 
 1. **The machine**: CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS**: devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges**: the reader, and all of the library in 640×480, 3D included. This is also where 3D moves to several workers.
-4. **The kernel**: files, loading programs, running several, and system calls.
-5. **The shell and its tools.**
+4. **The kernel of Ooze**: files, loading programs, running several, and system calls.
+5. **The shell and its tools**, and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, with a demo of 2,000 triangles at 60 frames per second.
-7. **The network adapter**, together with Game Slime 2's link port.
+7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
 8. **The mouse and the graphical operating system**, with a design of its own first.
