@@ -11,6 +11,7 @@
         .include "wing/view.asm"
         .include "wing/text.asm"
         .include "wing/sounds.asm"
+        .include "wing/voices.asm"
         .include "wing/signs.asm"
         .include "wing/radar.asm"
         .include "wing/things.asm"
@@ -61,6 +62,7 @@ start:  call load_art
         xor  r0, #1
         stw  [paused], r0
         call set_volume
+        call hush_voice
         effect sound_choose
         ldw  r0, [paused]
         call show_pause

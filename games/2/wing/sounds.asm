@@ -1,5 +1,5 @@
 ; The sound effects, and which music plays when.
-; Channel 8 is for the ship, 9 for the foes, 10 for what the ship catches and 11 for the rest.
+; Channel 7 is for the voices on the radio, 8 for the ship, 9 for the foes, 10 for what the ship catches and 11 for the rest.
 
         .include "../shared/sound.asm"
         .include "../shared/instruments.asm"
@@ -59,7 +59,6 @@ sound_warn:    tone 10, chime_voice, 60 * 256, -$0080, 14, 150, 60
 sound_roll:    tone 11, rush_voice, 66 * 256, -$00A0, 22, 130, 60
 sound_boost:   tone 11, rush_voice, 50 * 256, $0050, 40, 150, 60
 sound_lock:    tone 10, chime_voice, 86 * 256, $0080, 3, 80, 40
-sound_talk:    tone 10, tick_voice, 64 * 256, 0, 1, 26, 0
 sound_burst:   recorded blast_sound, 256, 190, 60
 sound_break:   recorded blast_sound, 170, 256, 70
 sound_blast:   recorded big_blast_sound, 256, 256, 90

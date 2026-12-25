@@ -349,19 +349,20 @@ hush_radio:
         movp p0, #0
         stp  [radio_text], p0
         stw  [radio_stays], r0
+        call hush_voice
         show_sign SIGN_FACE, 0
         show_sign SIGN_PANEL, 0
         ret
 
-; The face of who talks, whose mouth moves while letters come. Changes p0 and p1.
+; The face of who talks, whose mouth is open while the voice sounds. Changes p0 and p1.
 show_face:
         ldw  r0, [radio_who]
         shl  r0, #1
         ldp  p1, [radio_text]
         cmpp p1, #0
         jeq  @quiet
-        ldw  r2, [stage_time]
-        test r2, #4
+        ldw  r2, [voice_left]
+        test r2, r2
         jeq  @quiet
         add  r0, #1
 @quiet: mov  r1, #FACE_SIZE
@@ -373,16 +374,20 @@ show_face:
         ret
 
 update_radio:
+        call update_voice
         ldp  p0, [radio_text]
         cmpp p0, #0
         jeq  @waits
-        call next_letter
-        call show_face
+        ; A letter every two frames, which is how fast they talk.
         ldw  r0, [stage_time]
-        and  r0, #3
-        jne  @done
-        effect sound_talk
-        ret
+        test r0, #1
+        jne  show_face
+        ldp  p0, [radio_text]
+        ldb  r4, [p0]
+        call say_letter
+        ldp  p0, [radio_text]
+        call next_letter
+        jmp  show_face
 @waits: ldw  r0, [radio_stays]
         test r0, r0
         jeq  @done

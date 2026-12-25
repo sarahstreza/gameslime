@@ -37,6 +37,10 @@ The campaign is a short line of missions. Branches may come later.
 - **Up climbs**, since most players today expect that. Y on the title turns it around, and the game remembers it.
 - **The wingmates never win the mission.** Their shots hit nothing, and nothing hits them.
 
+## The radio
+
+Nobody says real words. The voice sings each vowel of the text as it appears, so what they say has the rhythm of what is written, and the mouth is open while it sounds. [`voices.asm`](voices.asm) makes vowels from the two frequencies that a mouth lets through best. Everybody has a pitch and vowels of their own: Mama is calm, Pip jumps up and down, Dollop is low and slow, and the villains growl. The voices have synth channel 7, so songs for this game can have 7 voices.
+
 ## Open missions
 
 - **The ship flies where it points**, and turns by leaning. Braking makes the turns tighter. Beyond the edge of the map it turns around by itself.

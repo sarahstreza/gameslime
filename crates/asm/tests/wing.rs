@@ -627,6 +627,28 @@ fn a_lock_aims_ahead_of_what_flies() {
     assert!(aim[0] * 120.0 > off + 5.0, "it aims at {aim:?} for a foe at {off}");
 }
 
+#[test]
+fn voices_sound_while_letters_come() {
+    let mut pilot = Pilot::playing_mission(1);
+    let (mut spoken, mut silent) = (0, 0);
+    while pilot.long(pilot.at("radio_text")) != 0 || spawned(&pilot) < 5 {
+        pilot.hold(0, [0, 0], 1);
+        if pilot.get("voice_left") > 0 {
+            spoken += 1
+        } else {
+            silent += 1
+        }
+        assert!(spoken + silent < 500, "somebody never stops talking");
+    }
+    assert!(spoken > 80 && silent > 10, "{spoken} frames with a voice, {silent} without");
+    pilot.hold(0, [0, 0], 10);
+    assert_eq!(pilot.get("voice_left"), 0);
+}
+
+fn spawned(pilot: &Pilot) -> usize {
+    pilot.things("foes", FOES).len()
+}
+
 /// How high the hills of the second mission are, from the corners of its map.
 fn ground(pilot: &Pilot, [x, _, z]: [f32; 3]) -> f32 {
     let start = pilot.map.labels.iter().find(|(_, _, name)| name == "lake_heights").unwrap().1;
