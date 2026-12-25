@@ -13,6 +13,7 @@ const A: u16 = 16;
 const B: u16 = 32;
 const X: u16 = 64;
 const START: u16 = 1024;
+const R2: u16 = 8192;
 
 // The phases and the ways to start again, as in `match.asm`.
 const PLAY: u16 = 0;
@@ -501,6 +502,25 @@ fn a_pass_is_met_wherever_the_stick_points() {
         }
         assert_eq!(game.get("ball_owner"), 9, "with the stick at {stick}");
     }
+}
+
+#[test]
+fn the_camera_goes_evenly_with_a_runner() {
+    let mut game = Game::alone(4, &[9]);
+    let [way, _] = game.ways();
+    game.put(9, way * -35.0, 0.0);
+    game.kick([way * -34.5, 0.11, 0.0], [0.0; 3], 9);
+    game.set("ball_owner", 9);
+    let run = R2 | if way > 0.0 { RIGHT } else { LEFT };
+    game.hold(run, 100);
+    let mut speeds = Vec::new();
+    for _ in 0..180 {
+        let before = game.number(game.at("look"));
+        game.hold(run, 1);
+        speeds.push((game.number(game.at("look")) - before) * way * 60.0);
+    }
+    let (slow, fast) = speeds.iter().fold((99.0f32, 0.0f32), |(low, high), speed| (low.min(*speed), high.max(*speed)));
+    assert!(slow > 7.0 && fast - slow < 1.0, "the camera goes from {slow} to {fast} meters per second");
 }
 
 // Where things are in what a season saves, as in `season.asm`.

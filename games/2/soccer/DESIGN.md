@@ -55,6 +55,7 @@ A season in which the players change. It has its own save, next to that of a sea
 - **The keeper thinks alone**, except that X sends them out, and that the pad plays them while they have the ball at their feet.
 - **A keeper stops what a keeper should.** Nearly every ball from beyond 25 meters, chips over their head too, about seven of ten from 16 to 20, and half of those into a corner. When you change them, count over shots from many places, at both sides.
 - **A shot that somebody only turns stays a goal of who shot.** An own goal is one that the other side kicked, headed or carried in.
+- **The camera follows whoever runs with the ball**, not the ball, which jumps ahead of their feet and waits for them again. It follows the ball while that is free.
 - **Levels change the console's players, not the rules.** They run slower, aim worse, try the ball less often and look less often than their numbers say. In a match between two consoles both have the usual level.
 - **A match between two consoles must look like soccer.** When you change how players think, watch one, and count goals, shots and passes over several. [`minds.asm`](minds.asm) and the tables in [`squads.asm`](squads.asm) have what to turn.
 
