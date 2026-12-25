@@ -33,6 +33,8 @@
         .asset knob, direct, file="art/knob.png"
         .asset shade, direct, file="art/shade.png"
         .asset logo, direct, file="art/logo.png"
+        .asset map_cross, direct, file="art/map_cross.png"
+        .asset map_ring, direct, file="art/map_ring.png"
 
         .asset conifers, mesh, file="art/conifers.obj"
         .asset round_trees, mesh, file="art/round_trees.obj"

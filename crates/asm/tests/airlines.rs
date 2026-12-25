@@ -4,6 +4,7 @@
 
 use slime_asm::{Map, assemble};
 use slime_core2::input::Pad;
+use slime_core2::memory::VIDEO;
 use slime_core2::{Cart, Machine};
 
 const DOWN: u16 = 2;
@@ -11,6 +12,9 @@ const LEFT: u16 = 4;
 const RIGHT: u16 = 8;
 const A: u16 = 16;
 const B: u16 = 32;
+const X: u16 = 64;
+const L: u16 = 256;
+const R: u16 = 512;
 const START: u16 = 1024;
 const SELECT: u16 = 2048;
 const L2: u16 = 4096;
@@ -19,6 +23,9 @@ const R2: u16 = 8192;
 const FOOT: f32 = 0.3048;
 /// Degrees in one step of a longitude or a latitude.
 const STEP: f64 = 360.0 / 4_294_967_296.0;
+
+/// The map of the letters.
+const TEXT: u32 = VIDEO + 0x1F_4000;
 
 struct Pilot {
     machine: Machine,
@@ -125,6 +132,12 @@ impl Pilot {
 
     fn set(&mut self, name: &str, value: u16) {
         (self.at(name)..).zip(value.to_le_bytes()).for_each(|(address, byte)| self.machine.poke(address, byte));
+    }
+
+    /// Some letters on the screen.
+    fn shown(&self, row: u32, column: u32, letters: u32) -> String {
+        let tile = |at| self.word(TEXT + (row * 64 + column + at) * 4) as u8;
+        (0..letters).map(|at| if tile(at) == 0 { ' ' } else { char::from(tile(at)) }).collect()
     }
 
     fn stage(&self) -> &str {
@@ -314,6 +327,88 @@ fn what_was_chosen_is_still_there_the_next_time() {
     again.hold(0, [0, 0], 20);
     assert_eq!(again.stage(), "title");
     assert_eq!(names.map(|name| again.get(name)), chosen);
+}
+
+#[test]
+fn the_map_finds_airports() {
+    let mut pilot = Pilot::new();
+    pilot.hold(0, [0, 0], 20);
+    pilot.press(START);
+    let code = |pilot: &Pilot| pilot.text(pilot.port() + 28);
+    assert_eq!(code(&pilot), "KBFI");
+    pilot.press(X);
+    assert_eq!([pilot.stage(), &code(&pilot)], ["map_stage", "KBFI"]);
+    // To the east, until there is another one next to the middle, and away again without it.
+    let next = |pilot: &mut Pilot| {
+        let before = pilot.long(pilot.at("map_port"));
+        for _ in 0..200 {
+            pilot.hold(RIGHT, [0, 0], 2);
+            pilot.hold(0, [0, 0], 4);
+            let port = pilot.long(pilot.at("map_port"));
+            if port != 0 && port != before {
+                return port;
+            }
+        }
+        panic!("there is no airport to the east");
+    };
+    next(&mut pilot);
+    pilot.press(B);
+    assert_eq!([pilot.stage(), &code(&pilot)], ["menu", "KBFI"]);
+    // From the closest zoom to the whole Earth. At both of them, all tiles get painted.
+    pilot.press(X);
+    for _ in 0..8 {
+        pilot.press(R);
+    }
+    assert_eq!(pilot.get("map_zoom"), 0);
+    for zoom in 0..=8 {
+        assert_eq!(pilot.get("map_zoom"), zoom);
+        if zoom % 8 == 0 {
+            pilot.hold(0, [0, 0], 20);
+            let from = pilot.frames;
+            while pilot.long(pilot.at("job_tag")) != 0 {
+                pilot.hold(0, [0, 0], 10);
+                assert!(pilot.frames < from + 1_200, "zoom {zoom} is never finished");
+            }
+        }
+        pilot.press(L);
+    }
+    for _ in 0..3 {
+        pilot.press(R);
+    }
+    let port = next(&mut pilot);
+    pilot.press(A);
+    assert_eq!([pilot.stage().to_string(), code(&pilot)], ["menu".to_string(), pilot.text(port + 28)]);
+    pilot.press(A);
+    pilot.hold(0, [0, 0], 30);
+    assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""]);
+    assert!(pilot.get("wheels_down") >= 3);
+    // During the flight it finds a place to go to, and the flight goes on where it was.
+    let place = ["lon", "lat", "plane_y"].map(|name| pilot.long(pilot.at(name)));
+    pilot.press(START);
+    pilot.press(X);
+    assert_eq!(pilot.stage(), "map_stage");
+    let port = next(&mut pilot);
+    pilot.press(A);
+    assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""]);
+    assert_eq!(pilot.long(pilot.at("goal")), port);
+    assert_eq!(["lon", "lat", "plane_y"].map(|name| pilot.long(pilot.at(name))), place);
+    // The panel has its code, and how far away it is, in nautical miles and tenths.
+    let line = pilot.shown(19, 21, 17);
+    let words: Vec<_> = line.split_whitespace().collect();
+    assert_eq!(words[0], pilot.text(port + 28));
+    let away = {
+        let [from, to] = [[place[0], place[1]], [pilot.long(port), pilot.long(port + 4)]]
+            .map(|at| at.map(|angle| f64::from(angle.cast_signed()) * STEP));
+        let north = (to[1] - from[1]) * 60.0;
+        north.hypot((to[0] - from[0]) * 60.0 * from[1].to_radians().cos())
+    };
+    let miles: f64 = words[1].parse().unwrap();
+    assert!((miles - away).abs() < 1.0, "the panel says {line}, and it is {away} away");
+    // And back in the air.
+    pilot.press(START);
+    pilot.set("late", 0);
+    pilot.hold(0, [0, 0], 60);
+    assert_eq!(pilot.get("late"), 0);
 }
 
 /// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.

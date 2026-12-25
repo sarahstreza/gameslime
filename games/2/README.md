@@ -48,7 +48,7 @@ The upper bar is her slime and the lower one her speed. Right of its mark she is
 
 ## `airlines.asm`
 
-*Slime Airlines*, a flight simulator with 30 pictures a second. A Sessile 172 takes off from any of 37 real airports in western Washington, and lands again. The land has the heights, water, forests and cities of the real one. [`airlines/DESIGN.md`](airlines/DESIGN.md) explains the rules and the files that hold the world, and [`airlines/world/README.md`](airlines/world/README.md) how to change that world.
+*Slime Airlines*, a flight simulator with 30 pictures a second. A Sessile 172 takes off from any of 4,504 real airports, and lands again. A map of the whole Earth finds them. The land has the heights, water, forests and cities of the real one. [`airlines/DESIGN.md`](airlines/DESIGN.md) explains the rules and the files that hold the world, and [`airlines/world/README.md`](airlines/world/README.md) how to change that world.
 
 ## `wing.asm`
 

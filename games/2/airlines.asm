@@ -21,6 +21,7 @@
         .include "airlines/input.asm"
         .include "airlines/flight.asm"
         .include "airlines/landing.asm"
+        .include "airlines/map.asm"
         .include "airlines/menu.asm"
         .include "airlines/planes.asm"
 
@@ -103,6 +104,9 @@ SCREEN_LINES = 320                    ; with those in the vertical blank
 
 ; Changes everything.
 draw_next:
+        ldw  r0, [map_open]
+        test r0, r0
+        jne  paint_map
         call make_picture
         ldw  r0, [numbers_shown]
         test r0, r0
@@ -202,6 +206,8 @@ play:   ldw  r0, [pressed]
         ldw  r0, [pressed]
         test r0, #PAD_A
         jne  @again
+        test r0, #PAD_X
+        jne  @map
         test r0, #PAD_B
         jeq  @done
         movp p0, #title_begins
@@ -213,26 +219,33 @@ play:   ldw  r0, [pressed]
         popp p0
         jmp  go_to
 @done:  ret
+@map:   effect sound_click
+        mov  r0, #1
+        jmp  open_map
 
 ; In: r0 = whether the game is paused.
 show_pause:
         test r0, r0
         jeq  @hide
         call clear_message
-        print_at pause_text, 17, 8, GOLD_TEXT
-        print_at pause_start, 9, 10, WHITE_TEXT
+        print_at pause_text, 17, 6, GOLD_TEXT
+        print_at pause_start, 9, 8, WHITE_TEXT
+        print_at pause_map, 9, 10, WHITE_TEXT
         print_at pause_again, 9, 12, WHITE_TEXT
         print_at pause_menu, 9, 14, WHITE_TEXT
+        print_at pause_levers, 9, 16, GREEN_TEXT
         ret
 @hide:  jmp  clear_message
 pause_text:  .byte "PAUSE", 0
 pause_start: .byte "START: FLY ON", 0
+pause_map:   .byte "X: MAP", 0
+pause_levers: .byte "B + STICK: FLAPS, TRIM", 0
 pause_again: .byte "A: FROM THE START AGAIN", 0
 pause_menu:  .byte "B: BACK TO THE MENU", 0
 
 ; The middle of the screen has messages of several rows.
 clear_message:
-        fill_bytes 0, TEXT + 4 * 64 * 4, 11 * 64 * 4
+        fill_bytes 0, TEXT + 4 * 64 * 4, 15 * 64 * 4
         ret
 
 ; ---- After a crash ----
