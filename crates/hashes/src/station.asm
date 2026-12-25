@@ -3,6 +3,7 @@
 ; keys, and the handler for faults starts again. Each block that the disk reads into the picture is
 ; written back somewhere else.
         .console 3
+        .rom
         .title "Hash"
         .id    "hash"
         .reset start

@@ -69,9 +69,10 @@ struct Fields {
 fn check_range(program: &Program, action: &str, start: i64, size: i64) -> Result<()> {
     let writes = action == "write";
     let console = program.console;
-    let rom = console.rom_start()..console.rom_start() + program.rom_size() as i64;
     let mut regions = console.writable();
-    regions.push(("ROM", rom));
+    if !program.is_in_ram() {
+        regions.push(("ROM", console.rom_start()..console.rom_start() + program.rom_size() as i64));
+    }
     let Some((name, region)) = regions.iter().find(|(_, region)| region.contains(&start)) else {
         return problem(
             format!("this would {action} ${start:06X}, where there is no memory for a copy"),

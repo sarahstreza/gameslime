@@ -1,6 +1,7 @@
 ; The first program of Slime Station 1: letters on the screen, a keyboard to type them, and a few
 ; commands. The BIOS and Ooze will take its place.
         .console 3
+        .rom
         .title "Slime Station 1"
         .id    "station"
         .reset start

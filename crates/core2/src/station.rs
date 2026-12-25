@@ -45,6 +45,8 @@ const STACK_RECORD_SIZE: usize = 12;
 pub struct Station;
 
 impl Station {
+    /// Where a program is loaded, with its header. Work RAM before it is the BIOS's until then.
+    pub const PROGRAM: u32 = Station::RAM.start + 0x1_0000;
     /// The first model.
     pub const SPECS: Specs = Specs { cycles_per_line: 1280, ram: 0x80_0000, video: 0x40_0000, scene_pixels: 2 };
 }

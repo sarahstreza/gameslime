@@ -28,7 +28,9 @@ pub fn build_with(source: &str, files: Files) -> Result<Output, Vec<String>> {
     let output =
         assemble("game.asm", &read).map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>())?;
     let rom = output.rom.clone();
-    if slime_core2::cart::is_for::<slime_core2::Two>(&rom) {
+    if slime_core2::cart::is_program(&rom) {
+        slime_core2::Cart::load_program(rom).expect("the core accepts what the assembler writes");
+    } else if slime_core2::cart::is_for::<slime_core2::Two>(&rom) {
         slime_core2::Cart::load(rom).expect("the core accepts what the assembler writes");
     } else if slime_core2::cart::is_for::<slime_core2::Station>(&rom) {
         slime_core2::Machine::station(rom).expect("the core accepts what the assembler writes");

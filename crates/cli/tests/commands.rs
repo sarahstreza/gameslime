@@ -195,7 +195,7 @@ fn saves_carry_over_between_runs() {
 #[test]
 fn types_on_slime_station_1() {
     let folder = folder("station");
-    let source = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\n.vblank keys\nstart: mov r0, #INT_VBLANK\n\
+    let source = ".console 3\n.rom\n.title \"A\"\n.id \"a\"\n.reset start\n.vblank keys\nstart: mov r0, #INT_VBLANK\n\
                   stw [INT_ENABLE], r0\nei\n@loop: wait\njmp @loop\n\
                   keys: ldw r0, [KEY_COUNT]\ntest r0, r0\njeq @done\nldw r0, [KEY_CHAR]\ntest r0, r0\njeq @next\n\
                   stw [LOG], r0\n@next: mov r0, #1\nstw [KEY_NEXT], r0\njmp keys\n@done: reti\n";

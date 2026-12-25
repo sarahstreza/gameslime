@@ -15,6 +15,8 @@ use crate::program::{Asset, Code, Contents, Data, Part, Program, What};
 use slime_core::cart::BANK_SIZE;
 use slime_core::isa::{self, Half, Tail};
 use slime_core::reset_color;
+use slime_core2::Station;
+use slime_core2::cart::HEADER_SIZE;
 
 const MAX_ROM: usize = 256 * BANK_SIZE;
 
@@ -51,32 +53,10 @@ impl Program<'_> {
         }
     }
 
-    /// Give every variable, then every label, its address.
+    /// Give every label, then every variable, its address.
     pub fn lay_out(&mut self) {
-        let ram = self.console.ram();
-        let mut next = ram.start;
-        for index in 0..self.variables.len() {
-            let line = self.variables[index].line;
-            // Errors in a size are reported where it is worked out.
-            let size = self.variable_size(index).unwrap_or(1);
-            if self.console != Console::One && size > 1 {
-                next += next % 2; // a word needs an even address
-            }
-            if next <= ram.end && next + size > ram.end {
-                let problem = problem::<()>(
-                    format!("the variables need {} bytes more than work RAM has", next + size - ram.end),
-                    format!(
-                        "make them smaller; all of them together must fit in {} bytes",
-                        with_commas(ram.end - ram.start)
-                    ),
-                );
-                self.report(line, problem.unwrap_err());
-            }
-            self.variables[index].address = Some(next.min(ram.end) as u32);
-            next += size;
-        }
         for (&bank, items) in &self.banks {
-            let limits = self.console.bank(bank);
+            let limits = self.code_range(bank);
             let (mut at, end) = (limits.start as usize, limits.end as usize);
             let mut addresses = Vec::new();
             // What is not data must be at an even address, except on Game Slime.
@@ -118,6 +98,10 @@ impl Program<'_> {
                             format!("bank {bank} is full: this goes {past} bytes past its end"),
                             "move code to another `.bank`, or bulk data to an `.asset`",
                         ),
+                        _ if self.is_in_ram() => problem(
+                            format!("the program is too large: this goes {past} bytes past the end of work RAM"),
+                            "make its data smaller",
+                        ),
                         Console::Two | Console::Station => problem(
                             format!(
                                 "the cartridge is full: this goes {past} bytes past the end of {}",
@@ -132,6 +116,28 @@ impl Program<'_> {
             }
             addresses.push(at);
             self.addresses.insert(bank, addresses);
+        }
+        let ram = self.console.ram();
+        let mut next = self.variables_start();
+        for index in 0..self.variables.len() {
+            let line = self.variables[index].line;
+            // Errors in a size are reported where it is worked out.
+            let size = self.variable_size(index).unwrap_or(1);
+            if self.console != Console::One && size > 1 {
+                next += next % 2; // a word needs an even address
+            }
+            if next <= ram.end && next + size > ram.end {
+                let problem = problem::<()>(
+                    format!("the variables need {} bytes more than work RAM has", next + size - ram.end),
+                    format!(
+                        "make them smaller; all of them together must fit in {} bytes",
+                        with_commas(ram.end - self.variables_start())
+                    ),
+                );
+                self.report(line, problem.unwrap_err());
+            }
+            self.variables[index].address = Some(next.min(ram.end) as u32);
+            next += size;
         }
     }
 
@@ -160,7 +166,7 @@ impl Program<'_> {
             let mut put = |address: usize, bytes: &[u8]| {
                 let at = match self.console {
                     Console::One => start + address % BANK_SIZE,
-                    _ => address - self.console.rom_start() as usize,
+                    _ => address - self.code_start() as usize,
                 };
                 // If the bank is too full, that is already reported.
                 if let Some(space) = rom.get_mut(at..at + bytes.len()) {
@@ -238,9 +244,34 @@ impl Program<'_> {
         (rom, map)
     }
 
+    /// Whether the program is loaded into work RAM, as all are on Slime Station 1 except the one in its
+    /// ROM.
+    pub fn is_in_ram(&self) -> bool {
+        self.console == Console::Station && !self.settings.contains_key(".rom")
+    }
+
+    /// Where the header is, except on Game Slime.
+    pub fn code_start(&self) -> i64 {
+        if self.is_in_ram() { Station::PROGRAM.into() } else { self.console.rom_start() }
+    }
+
+    /// The addresses of a bank, without the header.
+    pub fn code_range(&self, bank: u8) -> std::ops::Range<i64> {
+        if self.is_in_ram() {
+            self.code_start() + HEADER_SIZE as i64..self.console.ram().end
+        } else {
+            self.console.bank(bank)
+        }
+    }
+
+    /// Where the first variable goes: after a program in work RAM, or at its start.
+    fn variables_start(&self) -> i64 {
+        if self.is_in_ram() { self.code_start() + self.rom_size() as i64 } else { self.console.ram().start }
+    }
+
     /// Bytes in a cartridge, except on Game Slime.
     pub fn rom_size(&self) -> usize {
-        self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4) - self.console.rom_start() as usize)
+        self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4) - self.code_start() as usize)
     }
 
     /// Append the asset directory and the assets. Returns where the directory is.
@@ -307,7 +338,7 @@ impl Program<'_> {
     /// The first address after the last variable.
     pub fn end_of_variables(&self) -> i64 {
         let last = self.variables.last().and_then(|last| last.address);
-        last.map_or(self.console.ram().start, |address| {
+        last.map_or(self.variables_start(), |address| {
             i64::from(address) + self.variable_size(self.variables.len() - 1).unwrap_or(0)
         })
     }

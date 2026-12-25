@@ -50,11 +50,13 @@ on_keys:
 | Topic | Game Slime 2 | Slime Station 1 |
 |---|---|---|
 | Addresses | Up to `$FFFFFF` | Up to `$FFFFFFF` |
-| Code and data | From `$000080`, 8 MB | From `$E00080`, 128 KB of ROM |
-| `.var` | From `$800000`, 512 KB | From `$1000000`, 8 MB |
+| Code and data | From `$000080`, 8 MB of ROM | From `$1010080`, in work RAM |
+| `.var` | From `$800000`, 512 KB | After the program, in what is left of 8 MB |
 | `SAVE` | Save RAM | Does not exist. `SETTINGS` is in its place |
 | `VIDEO`, `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `$900000`, 320, 240 | `$8000000`, 640, 480 |
 
+- **A program is loaded into work RAM**, from a cartridge or a disk, by the [BIOS](SPEC.md#bios). So it can change its own data, and `.var` is for what starts at 0 and takes no space in the file.
+- **`.rom`** makes the machine's ROM instead, for a BIOS: code and data from `$E00080`, up to 128 KB, and `.var` from `$1000000`.
 - **`.vblank` and `.line`** set what `HANDLER_VBLANK` and `HANDLER_LINE` hold at first. Other handlers are only in registers.
 - **The assembler counts on the first model's 8 MB** for `.var`. A program that wants more memory than that asks `RAM_SIZE`.
 

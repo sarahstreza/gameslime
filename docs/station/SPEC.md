@@ -229,6 +229,10 @@ Later: a cartridge's own save RAM, [messages](../2/SPEC.md#link-port) for the ne
 
 **`CLOCK`** is seconds since 1995 began, in the person's own time. It starts from the host's clock when the computer is switched on, and then counts cycles. The first 4 bytes of the settings are added to it, so that it can be set: they are how many seconds it is ahead of the host's, or behind if they are negative.
 
+## Programs
+
+A program is one file, the same on a cartridge and on a disk. Its header is that of a [Game Slime 2 cartridge](../2/SPEC.md#cartridge-and-tools), with 3 as the console. It is loaded, with its header, at `$1010000` in work RAM, and its variables come after it. A file whose start is in ROM is a ROM for the machine itself.
+
 ## BIOS
 
 A program in ROM, written in the machine's own assembly. At power-on it counts the memory, lists what is in the ports and starts the first device in the boot order that has something to start. Pressing Delete opens the setup:
