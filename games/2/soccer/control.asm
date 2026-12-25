@@ -80,9 +80,18 @@ control_side:
         ldw  r0, [p7 + P_CARDS]
         cmp  r0, #2
         jeq  @done
-        ldw  r0, [p7 + P_SLOT]        ; a keeper thinks alone, and looks at the wish
+        ldw  r0, [p7 + P_SLOT]
         test r0, r0
-        jeq  @done
+        jne  @plays
+        ; A keeper thinks alone, and looks at the wish. Only with the ball at the feet the pad plays them.
+        ldw  r0, [ball_held]
+        test r0, r0
+        jne  @done
+        ldw  r0, [p6 + T_CONTROL]
+        ldw  r1, [ball_owner]
+        cmp  r0, r1
+        jne  @done
+@plays:
         call waits_for_kick
         jeq  @done
         call play_person

@@ -6,6 +6,7 @@ use slime_core2::input::Pad;
 use slime_core2::{Cart, Machine};
 
 const DOWN: u16 = 2;
+const LEFT: u16 = 4;
 const RIGHT: u16 = 8;
 const A: u16 = 16;
 const B: u16 = 32;
@@ -342,6 +343,12 @@ fn a_penalty_leaves_the_taker_alone_with_the_keeper() {
 
 const NOBODY: u16 = 0xFFFF;
 const P_SPEED_X: u32 = 12;
+const P_ACTION: u32 = 34;
+const P_STRENGTH: u32 = 86;
+const T_CONTROL: u32 = 56;
+const ACT_RUN: u16 = 0;
+const ACT_HOLD: u16 = 15;
+const ACT_READY: u16 = 23;
 
 impl Game {
     /// A match in which only some people are left on the pitch.
@@ -382,6 +389,37 @@ impl Game {
 }
 
 #[test]
+fn a_keeper_reaches_shots_on_both_sides_and_chips() {
+    let mut game = Game::alone(3, &[11]);
+    let [way, _] = game.ways();
+    game.poke(game.person(11) + P_STRENGTH, &75u16.to_le_bytes());
+    let mut before = vec![0; game.machine.state_size()];
+    game.machine.save_state(&mut before).unwrap();
+    // Two shots of 24 meters per second from 20 meters, and a chip from 28 that comes down behind a keeper who
+    // stands far out.
+    let saved = [(-2.6, 20.0, 24.0, 4.6, 3.5), (2.6, 20.0, 24.0, 4.6, 3.5), (1.0, 28.0, 18.0, 9.3, 9.0)].map(
+        |(z, far, along, up, out)| {
+            let saves = |frames: u64| {
+                game.machine.load_state(&before).unwrap();
+                game.hold(0, frames); // so that luck differs
+                game.put(11, way * (52.5 - out), 0.0);
+                game.kick([way * (52.5 - far), 0.11, 0.0], [way * along, up, z * along / far], 10);
+                for _ in 0..200 {
+                    if game.get("ball_last") == 11 || game.get("phase") != PLAY {
+                        break;
+                    }
+                    game.hold(0, 1);
+                }
+                game.get("phase") == PLAY && game.get("ball_last") == 11
+            };
+            (1..=8).map(saves).filter(|saved| *saved).count()
+        },
+    );
+    assert!(saved[0] >= 5 && saved[1] >= 5, "too few on one side: {saved:?} of 8");
+    assert_eq!(saved[2], 8, "a chip goes over the keeper");
+}
+
+#[test]
 fn a_shot_off_the_keeper_is_no_own_goal() {
     for (player, own) in [(10, 0), (11, 1)] {
         let mut game = Game::alone(5, &[11]);
@@ -394,6 +432,56 @@ fn a_shot_off_the_keeper_is_no_own_goal() {
         assert_eq!((game.get("own_goal"), game.get("scorer")), (own, player));
         assert_eq!(game.team(0, T_SCORE), 1);
     }
+}
+
+#[test]
+fn a_keeper_with_the_ball_never_waits_forever() {
+    let mut game = Game::alone(7, &[0, 5, 11, 16]);
+    let [way, _] = game.ways();
+    game.put(5, 0.0, 10.0);
+    game.put(16, 0.0, -10.0);
+    let mut before = vec![0; game.machine.state_size()];
+    game.machine.save_state(&mut before).unwrap();
+    let mut give = |keeper: u32, action: u16, held: u16| {
+        game.machine.load_state(&before).unwrap();
+        let end = if keeper == 0 { -way } else { way };
+        game.put(keeper, end * 48.0, 0.0);
+        game.kick([end * 47.5, 0.11, 0.0], [0.0; 3], keeper as u16);
+        game.set("ball_owner", keeper as u16);
+        game.set("ball_held", held);
+        game.poke(game.person(keeper) + P_ACTION, &action.to_le_bytes());
+        game.hold(0, 30);
+        assert_eq!(game.get("ball_owner"), keeper as u16);
+        // The pad passes. The console does by itself.
+        if keeper == 0 {
+            game.press(B);
+        }
+        for _ in 0..400 {
+            if game.get("ball_owner") != keeper as u16 {
+                return;
+            }
+            game.hold(0, 1);
+        }
+        panic!("keeper {keeper} waits in action {action}, with the ball held: {held}");
+    };
+    for keeper in [0, 11] {
+        for action in [ACT_RUN, ACT_READY, ACT_HOLD] {
+            give(keeper, action, 0);
+            give(keeper, action, 1);
+        }
+    }
+}
+
+#[test]
+fn the_pad_runs_with_a_keeper_who_has_the_ball_at_their_feet() {
+    let mut game = Game::alone(7, &[0, 5, 11]);
+    let [way, _] = game.ways();
+    game.put(0, way * -48.0, 0.0);
+    game.kick([way * -47.5, 0.11, 0.0], [0.0; 3], 0);
+    game.set("ball_owner", 0);
+    game.hold(if way > 0.0 { RIGHT } else { LEFT }, 60);
+    assert_eq!(game.team(0, T_CONTROL), 0, "the pad has the keeper");
+    assert!((game.place(0)[0] + way * 48.0) * way > 2.0, "the keeper does not run");
 }
 
 // Where things are in what a season saves, as in `season.asm`.
