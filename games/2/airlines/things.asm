@@ -649,6 +649,8 @@ light_edges:
         jles @lamp
 @none:  ret
 
+LAMP_PLACES = MOST_PLACES - 300      ; the rest is for what is drawn after the lamps
+
 ; In: p0 and p1 = how far it is ahead of the middle of the runway and to the right, p7 = its mesh.
 ; Out: p0 = how far away it is. Changes p1 to p5.
 put_lamp:
@@ -681,6 +683,9 @@ put_lamp:
         sqrt p0, p0
         cmpf p2, #-20
         jlts @done
+        ldp  p2, [next_place]
+        cmpp p2, #places + LAMP_PLACES * PLACE_SIZE
+        jgeu @done
         pushp p0
         call new_place
         stp  [p5 + PLACE_X], p4
@@ -820,6 +825,7 @@ HEAVY         = 575                   ; lines for a picture, of the 640 that it 
 MOST_DETAIL  = 2.1                    ; how many times its half side away a chunk of land is split
 LEAST_DETAIL = 1.3
 FIRST_DETAIL = 1.7
+FIRST_DARK_DETAIL = 1.45              ; with lamps to draw as well
         .var land_detail, 4
 
 ; Look at how long the last picture took. If it was too long, the next one has less scenery, and then

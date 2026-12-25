@@ -607,6 +607,9 @@ fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
                 }
                 let lines = pilot.get("longest_list");
                 check(lines < LINES, format!("a picture takes {lines} lines"));
+                // More than 1100 things would not all be drawn.
+                let used = (pilot.long(pilot.at("next_place")) - pilot.at("places")) / 32;
+                check(used < 1_050, format!("a picture has {used} things"));
                 if wrong.len() > before {
                     pilot = Pilot::flying(0, 1);
                     pilot.set("time_chosen", NIGHT);
@@ -630,6 +633,13 @@ fn a_flight_can_start_where_the_game_begins() {
         let [lon, lat] = place(pilot, port);
         (-123.6..-120.8).contains(&lon) && (46.5..48.9).contains(&lat)
     });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn the_airport_with_the_most_lamps_has_room_for_all() {
+    let wrong =
+        start_at(|pilot, port| pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28) == "KORD");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

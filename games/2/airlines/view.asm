@@ -231,10 +231,10 @@ paints: plain MATERIAL_FLAT, 0, 0
 ; ---- The list for the 3D unit ----
 
 MOST_COMMANDS = 420
-MOST_PLACES   = 640
+MOST_PLACES   = 1100
         .var list, (MOST_COMMANDS + 1) * COMMAND_SIZE
         .var list_end, 4
-        .var places, MOST_PLACES * PLACE_SIZE
+        .var places, (MOST_PLACES + 1) * PLACE_SIZE ; the last one is for all that comes when there are no more
         .var next_place, 4
         .var picture_record, PICTURE_SIZE
 

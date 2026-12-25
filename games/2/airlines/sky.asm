@@ -69,6 +69,12 @@ begin_day:
         ldp  p0, [clear_sight]
         stp  [view_far], p0
         call measure_day
+        call light_day
+        ldw  r0, [lamps_on]
+        test r0, r0
+        jeq  paint_all_sky
+        movf p0, #FIRST_DARK_DETAIL
+        stp  [land_detail], p0
         jmp  paint_all_sky
 
 ; Show the time of the sun, as hours and minutes. In: p1 = where. Changes p0 to p5.
