@@ -35,6 +35,13 @@ SAY_STEER   = 129                     ; what it steers by
 SAY_WANT_HEADING = 130                ; the heading and the height that are set
 SAY_WANT_HEIGHT  = 131
 SAY_NAV     = 132                     ; the beacon or the beam that is received
+SAY_TURN    = 133                     ; "TURN LEFT HEADING 230"
+SAY_LEVEL   = 134                     ; "CLIMB AND MAINTAIN 3000"
+SAY_ILS     = 135                     ; the runway of a flight by instruments,
+SAY_IFR_PORT = 136                    ; its airport,
+SAY_IFR_HIGH = 137                    ; and its height on the way there
+SAY_TOLD_HEIGHT = 138                 ; the last height that a controller has said
+SAY_WAY_MILES = 139                   ; how far it is to that runway
 SAY_PILOT_AT = 28                     ; where these are in the table
 SAY_AHEAD   = 24                      ; where the goal is, as on a clock, and how far
 
@@ -44,6 +51,7 @@ say_table:
         .long say_airport, say_taxi, say_entry, say_circuit, say_with, say_service, say_goal, say_ahead
         .long say_spot, say_other, say_kind
         .long say_pilot_state, say_steer, say_want_heading, say_want_height, say_nav
+        .long say_turn, say_level, say_ils, say_ifr_port, say_ifr_high, say_told_height, say_way_miles
 
 SPEECH_SIZE = 360
         .var speech, SPEECH_SIZE

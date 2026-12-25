@@ -3,15 +3,15 @@
 use super::pilot::*;
 
 /// Taxi, take off and land by what the controllers say.
-struct Talk {
-    pilot: Pilot,
+pub struct Talk {
+    pub pilot: Pilot,
     /// Everything that was said, in order.
-    heard: Vec<String>,
+    pub heard: Vec<String>,
 }
 
 impl Talk {
     /// Begin at an airport: 0 on the runway, 1 in the air, or 2 parked.
-    fn starting(code: &str, start: u16) -> Talk {
+    pub fn starting(code: &str, start: u16) -> Talk {
         let mut talk = Talk { pilot: Pilot::new(), heard: Vec::new() };
         let pilot = &mut talk.pilot;
         pilot.hold(0, [0, 0], 20);
@@ -26,7 +26,7 @@ impl Talk {
     }
 
     /// Note what is being said, and say it back if somebody waits for that.
-    fn listen(&mut self) {
+    pub fn listen(&mut self) {
         let pilot = &mut self.pilot;
         if pilot.get("speech_on") == 1 {
             let text = pilot.text(pilot.at("speech"));
@@ -41,7 +41,7 @@ impl Talk {
     }
 
     /// Do nothing until nobody talks and nobody waits.
-    fn wait(&mut self) {
+    pub fn wait(&mut self) {
         for _ in 0..1_000 {
             self.pilot.hold(0, [0, 0], 4);
             self.listen();
@@ -54,7 +54,7 @@ impl Talk {
     }
 
     /// Choose a line of the radio's window.
-    fn choose(&mut self, line: &str) {
+    pub fn choose(&mut self, line: &str) {
         self.pilot.set("speech_on", 0);
         if self.pilot.get("radio_open") == 0 {
             self.pilot.press(X);
@@ -74,23 +74,23 @@ impl Talk {
     }
 
     /// Tune a station, close the window, and wait until it is silent.
-    fn tune(&mut self, station: &str) {
+    pub fn tune(&mut self, station: &str) {
         self.choose(station);
         self.pilot.press(B);
         self.wait();
     }
 
-    fn last(&self) -> &str {
+    pub fn last(&self) -> &str {
         self.heard.last().map_or("", String::as_str)
     }
 
     /// Has somebody said this?
-    fn has_heard(&self, words: &str) -> bool {
+    pub fn has_heard(&self, words: &str) -> bool {
         self.heard.iter().any(|said| said.contains(words))
     }
 
     /// Where the green mark is: radians to the right of the nose, meters away, and meters over the sea.
-    fn mark(&self) -> [f32; 3] {
+    pub fn mark(&self) -> [f32; 3] {
         let pilot = &self.pilot;
         let heading = pilot.word(pilot.at("plane_angles") + 2);
         let right = pilot.get("mark_way").wrapping_sub(heading).cast_signed();
@@ -98,7 +98,7 @@ impl Talk {
     }
 
     /// Follow the mark over the ground until it is gone.
-    fn taxi(&mut self) {
+    pub fn taxi(&mut self) {
         assert!(self.pilot.get("path_count") > 0, "there is no mark: {:#?}", self.heard);
         let from = self.pilot.frames;
         while self.pilot.get("path_count") > 0 {
@@ -123,7 +123,7 @@ impl Talk {
         self.stop();
     }
 
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         while self.pilot.number("speed_x").hypot(self.pilot.number("speed_z")) > 0.5 {
             self.pilot.hold(A | L2, [0, 0], 4);
             self.listen();
@@ -131,7 +131,7 @@ impl Talk {
     }
 
     /// Take off from where it stands.
-    fn take_off(&mut self) {
+    pub fn take_off(&mut self) {
         let from = self.pilot.frames;
         while self.pilot.height() < 100.0 {
             let [_, right] = self.pilot.on_course();
@@ -144,7 +144,7 @@ impl Talk {
     }
 
     /// Follow the mark in the air, until something is so.
-    fn fly(&mut self, until: impl Fn(&Talk) -> bool) {
+    pub fn fly(&mut self, until: impl Fn(&Talk) -> bool) {
         let from = self.pilot.frames;
         while !until(self) {
             let [right, _, high] = self.mark();
@@ -236,7 +236,7 @@ fn from_the_air_to_the_ramp_by_the_radio() {
 }
 
 /// Put the plane somewhere: meters to the east and north of an airport, and how high over the sea.
-fn put(talk: &mut Talk, code: &str, east: f64, north: f64, high: f32) {
+pub fn put(talk: &mut Talk, code: &str, east: f64, north: f64, high: f32) {
     let port = port(talk, code);
     let pilot = &mut talk.pilot;
     let latitude = f64::from(pilot.long(port + 4).cast_signed()) * STEP;
@@ -250,7 +250,7 @@ fn put(talk: &mut Talk, code: &str, east: f64, north: f64, high: f32) {
 }
 
 /// The record of an airport.
-fn port(talk: &mut Talk, code: &str) -> u32 {
+pub fn port(talk: &mut Talk, code: &str) -> u32 {
     let chosen = talk.pilot.get("port_chosen");
     talk.pilot.choose_port(code);
     let port = talk.pilot.port();

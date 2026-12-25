@@ -647,9 +647,11 @@ list_words:
         jne  @there
         item call_nobody, check_label
         ret
-@there: ldw  r0, [station_kind]
+@there: call list_ifr
+        ldw  r0, [station_kind]
         cmp  r0, #APPROACH
         jeq  @approach
+        ldp  p7, [station_port]
         call use_airport
         ldw  r0, [station_kind]
         cmp  r0, #ATIS
@@ -718,6 +720,9 @@ list_words:
         ldw  r0, [wheels_down]
         test r0, r0
         jne  @check
+        ldw  r0, [ifr]
+        test r0, r0
+        jne  @done
         ldw  r0, [squawk]
         test r0, r0
         jne  @followed
@@ -735,7 +740,7 @@ list_words:
         item ask_sight, sight_label
 @cancel:
         item ask_cancel, cancel_label
-        ret
+@done:  ret
 check_label:     .byte "RADIO CHECK", 0
 leave_label:     .byte "READY FOR DEPARTURE", 0
 stay_label:      .byte "READY, STAYING IN THE PATTERN", 0
@@ -1048,6 +1053,9 @@ ask_around:
         answer send_around
         ret
 send_around:
+        ldw  r0, [ifr]
+        cmp  r0, #IFR_TOWER
+        jeq  send_to_radar
         mov  r0, #ATC_INBOUND
         stw  [atc], r0
         call fly_around
@@ -1103,7 +1111,19 @@ ask_following:
         say  following_text
         answer @code
         ret
-@code:  ldw  r0, [FRAME]
+@code:  call new_squawk
+        mov  r0, #0
+        stw  [seen_goal], r0
+        movp p0, #squawk_reply
+        movp p1, #squawk_back
+        movp p2, #@contact
+        jmp  reply
+@contact:
+        replies contact_reply, 0
+
+; Changes p0.
+new_squawk:
+        ldw  r0, [FRAME]
         mov  r1, #40503
         mul  p0, r0, r1
         shr  r0, #4
@@ -1116,14 +1136,7 @@ ask_following:
 @other: and  r0, #$1FF
         or   r0, #$800
 @good:  stw  [squawk], r0
-        mov  r0, #0
-        stw  [seen_goal], r0
-        movp p0, #squawk_reply
-        movp p1, #squawk_back
-        movp p2, #@contact
-        jmp  reply
-@contact:
-        replies contact_reply, 0
+        ret
 following_text: .byte SAY_STATION, ", ", SAY_FULL, ", ", SAY_PLACE, ", ", SAY_HEIGHT, ", REQUEST ", SAY_SERVICE, SAY_TO_GOAL, ".", 0
 squawk_reply:   .byte SAY_ME, ", ", SAY_STATION, ", SQUAWK ", SAY_SQUAWK, ".", 0
 squawk_back:    .byte "SQUAWK ", SAY_SQUAWK, ", ", SAY_ME, ".", 0
@@ -1258,6 +1271,7 @@ watch_tower:
         stw  [was_up], r0
         stw  [touched], r0
         stw  [path_count], r0
+        stw  [ifr], r0
         mov  r0, #1
         stw  [landed_here], r0
         ldw  r0, [atc]
@@ -1293,7 +1307,12 @@ watch_tower:
 @in_air:
         call @quiet
         jne  @done
-        ldw  r0, [squawk]
+        ldw  r0, [ifr]
+        test r0, r0
+        jeq  @sees
+        cmp  r0, #IFR_TOWER
+        jne  watch_ifr
+@sees:  ldw  r0, [squawk]
         test r0, r0
         jne  @radar
         call @in_contact
@@ -1422,6 +1441,7 @@ begin_radio:
         stw  [follows], r0
         stw  [pattern_side], r0
         stw  [by_middle], r0
+        stw  [ifr], r0
         movp p0, #0
         stp  [said_last], p0
         stp  [next_port], p0

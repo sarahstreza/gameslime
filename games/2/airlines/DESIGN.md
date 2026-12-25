@@ -17,7 +17,7 @@ Each stage is a whole game that can be played on the page.
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
 | 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built |
-| 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Built, but for controllers who lead a flight in the clouds |
+| 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Built |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
 
 What was decided for the later ones:
@@ -62,6 +62,15 @@ What was decided for the later ones:
 - **The autopilot follows the same bars.** It holds a height, and a heading, or flies to the green mark, to a beacon or along a beam. It never lets the plane stall or fly into the ground. The power stays with the pilot, as in small planes.
 - **It does not land.** At 200 feet over the ground it gives the plane back, and that is where low clouds let one see the runway.
 - **Moving the stick turns it off**, because nobody looks for a button when something is wrong.
+
+[`approach.asm`](approach.asm) has the controllers of such a flight.
+
+- **A flight to an airport from the map can have a clearance.** One asks for it on the ground, where clearances are given, and flies as always. After the start the tower hands the plane over to the controllers with the radar. They send it straight to where it goes, and the next ones, 60 km before it, give it headings that lead to the beam. Then comes the tower there.
+- **Who is in the air can ask for the beam only**, from the approach control of an airport close by. It takes no plan, so it is a way out for who is caught by clouds.
+- **With HELP on, what was said back is set on the autopilot.** So X is all one has to press, and the pink bars, or the autopilot, follow what the controller says. Without help the pilot sets it.
+- **Controllers know the hills.** They look at the same land as the picture, and give heights 1,000 feet over the highest of it between the plane and where they send it. A beam that a mountain is in is not offered: Innsbruck has none for this reason. The last part is by sight there.
+- **Nothing is lost by a mistake.** Who flies through the beam gets new headings, who goes around is led back, and who does not follow a heading hears it again. "Cancel IFR" ends it all.
+- **Time runs at most 4 times faster in turns**, and while there are headings to follow. A turn takes as long as always, and at 16 times the speed it would go around half a county.
 
 ## Pictures
 

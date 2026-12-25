@@ -5,7 +5,7 @@ use super::pilot::*;
 const LOW_CLOUDS: u16 = 5;
 
 /// Open the window's page of the autopilot, light a line, and press something there.
-fn dial(pilot: &mut Pilot, line: &str, button: u16, times: usize) {
+pub fn dial(pilot: &mut Pilot, line: &str, button: u16, times: usize) {
     // It may first say back what a controller waits for.
     while pilot.get("radio_open") == 0 {
         pilot.press(X);
@@ -70,7 +70,7 @@ fn put_before(pilot: &mut Pilot, before: f64, right: f64, high: f32, turned: f64
 }
 
 /// Hold the throttle so that it flies at a speed.
-fn keep_speed(pilot: &mut Pilot, knots: f32, frames: u64) {
+pub fn keep_speed(pilot: &mut Pilot, knots: f32, frames: u64) {
     let wanted = (0.55 + (knots - pilot.number("knots")) * 0.05).clamp(0.0, 1.0);
     let throttle = pilot.number("throttle");
     let held = if throttle < wanted - 0.02 {

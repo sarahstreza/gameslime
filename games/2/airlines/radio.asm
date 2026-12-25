@@ -836,6 +836,7 @@ list_items:
         jeq  @flies
         ldp  p7, [near_ports + NEAR_PORT]
         dial ATIS
+        dial DELIVERY
         dial GROUND
         dial TOWER
         dial APPROACH

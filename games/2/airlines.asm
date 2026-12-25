@@ -27,6 +27,7 @@
         .include "airlines/traffic.asm"
         .include "airlines/tower.asm"
         .include "airlines/guide.asm"
+        .include "airlines/approach.asm"
         .include "airlines/map.asm"
         .include "airlines/menu.asm"
         .include "airlines/planes.asm"
@@ -195,6 +196,7 @@ FASTEST   = 16
 GOAL_CLOSE = 8000.0                   ; meters
         .var goal_before, 4           ; how far the goal was in the last picture, or 0 without one
 FAST_ROOM = 300.0                     ; meters over the ground. Lower than this, time is as always
+TURN_RATE = 4
 FAST_TEXT = TEXT + (16 * 64 + 34) * 4
         .var fast_wanted, 4           ; how fast it climbed when it began, in meters a second,
         .var fast_climb, 4            ; and how fast it climbs meanwhile
@@ -276,7 +278,7 @@ choose_rate:
         jgts @slow
         ldw  r0, [pilot_on]
         test r0, r0
-        jne  @set
+        jne  @pilot
         ; With help it also holds its height, or how fast it climbs. A real pilot would trim it.
         ldw  r0, [helped]
         test r0, r0
@@ -292,6 +294,23 @@ choose_rate:
         cmpf p0, #0.35                ; nobody levels the wings, and they lean 20 degrees
         jles @set
 @slow:  mov  r8, #1
+        jmp  @set
+@pilot: ; A turn takes as long as always, and at 16 times the speed it would go around half a county.
+        cmp  r8, #TURN_RATE
+        jleu @set
+        ldp  p0, [guide_bank]
+        absf p0
+        cmpf p0, #0.2
+        jgts @turns
+        ldw  r0, [ifr]
+        cmp  r0, #IFR_VECTORS
+        jeq  @turns
+        cmp  r0, #IFR_APPROACH
+        jne  @set
+@turns: mov  r8, #TURN_RATE
+        ldw  r0, [pressed]
+        test r0, #PAD_Y
+        jne  @slow
 @set:   ldw  r0, [time_rate]
         stw  [time_rate], r8
         cmp  r0, r8

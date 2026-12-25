@@ -2,6 +2,7 @@
 //! plane does, and that one can take off, land and crash. A small pilot reads the game's memory to
 //! decide what to do with the sticks.
 
+mod approach;
 mod guide;
 mod pilot;
 mod radio;

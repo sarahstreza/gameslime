@@ -463,10 +463,19 @@ guide_plane:
         mov  r0, #0
         ldw  r1, [steer_by]
         cmp  r1, #STEER_NAV
-        jne  @guide
+        jne  @told
         ldw  r0, [beam_seen]
         test r0, r0
-        jeq  @guide
+        jne  @guide
+@told:  ; And to do what a controller says.
+        ldw  r1, [ifr]
+        cmp  r1, #IFR_WAY
+        jltu @guide
+        cmp  r1, #IFR_APPROACH
+        jgtu @guide
+        ldw  r1, [wants_set]
+        cmp  r1, #3
+        jne  @guide
         ldw  r0, [helped]
 @guide: stw  [guiding], r0
         test r0, r0
