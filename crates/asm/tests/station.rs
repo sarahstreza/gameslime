@@ -4,18 +4,19 @@ mod common;
 
 use common::build_with;
 use slime_asm::Output;
+use slime_core2::cart::is_program;
 use slime_core2::keyboard::KeyEvent;
-use slime_core2::{Machine, Station};
+use slime_core2::{Cart, Machine, Station};
 
 const START: u32 = 0xE0_0080;
 
 fn build(source: &str) -> Output {
-    let source = format!(".console 3\n.title \"Test\"\n.id \"test\"\n.reset start\n{source}");
+    let source = format!(".console 3\n.rom\n.title \"Test\"\n.id \"test\"\n.reset start\n{source}");
     build_with(&source, &[]).unwrap_or_else(|errors| panic!("{}", errors.join("\n")))
 }
 
 fn error(line: &str) -> String {
-    let source = format!(".console 3\n.title \"Test\"\n.id \"test\"\n.reset start\nstart: jmp start\n{line}\n");
+    let source = format!(".console 3\n.rom\n.title \"Test\"\n.id \"test\"\n.reset start\nstart: jmp start\n{line}\n");
     build_with(&source, &[]).err().unwrap_or_else(|| panic!("`{line}` assembled")).join("\n")
 }
 
@@ -36,6 +37,36 @@ fn code_and_variables_are_at_the_addresses_of_the_machine() {
     assert_eq!(output.rom[0x0C..0x10], [3, 0x8C, 0, 0]);
     assert_eq!(output.rom[0x14..0x18], [6, 0, 0, 1], "the stack stays above the variables");
     assert_eq!(output.map.labels[0], (0, START, "start".into()));
+}
+
+/// A machine with a program where the BIOS puts it, about to start.
+fn loaded(program: &[u8]) -> Machine<Station> {
+    let mut m = machine("start: jmp start\n");
+    (Station::PROGRAM..).zip(program).for_each(|(address, &byte)| m.poke(address, byte));
+    m.cpu.pc = Cart::load_program(program.to_vec()).unwrap().reset;
+    m
+}
+
+#[test]
+fn a_program_is_in_work_ram_with_its_variables_after_it() {
+    let source = ".console 3\n.title \"Test\"\n.id \"test\"\n.reset start\n.var first, 2\n.var second, 4\n";
+    let code = "start: ldw r1, [count]\nadd r1, #1\nstw [count], r1\nstw [first], r1\ncopy_bytes count, second, 2\nbrk\ncount: .word 41\n";
+    let output = build_with(&format!("{source}{code}"), &[]).unwrap();
+    assert!(is_program(&output.rom) && !is_program(&build("start: jmp start\n").rom));
+    const PROGRAM: u32 = 0x101_0000;
+    assert_eq!(output.rom[..4], (PROGRAM + 0x80).to_le_bytes());
+    let end = PROGRAM + output.rom.len() as u32;
+    assert_eq!(output.map.variables[0], (end, 2, "first".into()));
+    assert_eq!(output.rom[0x14..0x18], (end + 6).to_le_bytes());
+    let mut m = loaded(&output.rom);
+    assert_eq!(m.run_frames(1).unwrap_err().to_string().lines().next(), Some("stopped: `brk` was reached"));
+    assert_eq!([m.peek(end), m.peek(end + 2)], [Some(42), Some(42)]);
+    let errors = build_with(&format!("{source}start: jmp start\n.fill 8 << 20, 0\n.var third, 8 << 20\n"), &[]);
+    let errors = errors.unwrap_err().join("\n");
+    assert!(errors.contains("`8 << 20`") || errors.contains("the count"), "{errors}");
+    let errors = build_with(&format!("{source}start: jmp start\n.fill 8 << 19, 0\n.fill 8 << 19, 0\n"), &[]);
+    let errors = errors.unwrap_err().join("\n");
+    assert!(errors.contains("the program is too large: this goes 65670 bytes past the end of work RAM"), "{errors}");
 }
 
 #[test]
@@ -62,8 +93,8 @@ fn errors_name_the_addresses_of_the_machine() {
         ("ldb r0, [KEY_CODE]", "`ldb` uses one byte, but the hardware's registers are whole words\n  fix: use `ldw`"),
         ("stw [start], r0", "this writes to ROM, which cannot change"),
         (
-            "copy_bytes start, $C00000, 2",
-            "this would write $C00000, where there is no memory for a copy\n  fix: use an address in work RAM, `VIDEO` or `PALETTES`",
+            "copy_bytes start, $C00100, 2",
+            "this would write $C00100, where there is no memory for a copy\n  fix: use an address in work RAM, `VIDEO`, `SETTINGS` or `PALETTES`",
         ),
         ("ldw r0, [SAVE]", "`SAVE`"),
         (".fill 130944, 0", "the cartridge is full: this goes 6 bytes past the end of 128 KB"),
@@ -82,7 +113,7 @@ fn errors_name_the_addresses_of_the_machine() {
 fn the_example_does_what_its_page_says() {
     let page = include_str!("../../../docs/station/ASM.md");
     let source = page.split("```asm\n").nth(1).unwrap().split("```").next().unwrap();
-    let mut m = Machine::station(build_with(source, &[]).unwrap().rom).unwrap();
+    let mut m = loaded(&build_with(source, &[]).unwrap().rom);
     let mut pixel = |events: &[KeyEvent]| {
         events.iter().for_each(|event| m.add_key(*event));
         m.run_frames(2).unwrap_or_else(|report| panic!("{report}"));

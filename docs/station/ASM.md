@@ -50,11 +50,13 @@ on_keys:
 | Topic | Game Slime 2 | Slime Station 1 |
 |---|---|---|
 | Addresses | Up to `$FFFFFF` | Up to `$FFFFFFF` |
-| Code and data | From `$000080`, 8 MB | From `$E00080`, 128 KB of ROM |
-| `.var` | From `$800000`, 512 KB | From `$1000000`, 8 MB |
-| `SAVE` | Save RAM | Does not exist |
+| Code and data | From `$000080`, 8 MB of ROM | From `$1010080`, in work RAM |
+| `.var` | From `$800000`, 512 KB | After the program, in what is left of 8 MB |
+| `SAVE` | Save RAM | Does not exist. `SETTINGS` is in its place |
 | `VIDEO`, `SCREEN_WIDTH`, `SCREEN_HEIGHT` | `$900000`, 320, 240 | `$8000000`, 640, 480 |
 
+- **A program is loaded into work RAM**, from a cartridge or a disk, by the [BIOS](SPEC.md#bios). So it can change its own data, and `.var` is for what starts at 0 and takes no space in the file.
+- **`.rom`** makes the machine's ROM instead, for a BIOS: code and data from `$E00080`, up to 128 KB, and `.var` from `$1000000`.
 - **`.vblank` and `.line`** set what `HANDLER_VBLANK` and `HANDLER_LINE` hold at first. Other handlers are only in registers.
 - **The assembler counts on the first model's 8 MB** for `.var`. A program that wants more memory than that asks `RAM_SIZE`.
 
@@ -63,9 +65,12 @@ on_keys:
 All of [Game Slime 2's](../2/ASM.md#built-in-names) but `SAVE`, and:
 
 - The registers in the [SPEC](SPEC.md#registers)
-- `INT_TIMER` and `INT_KEYS`, for `INT_ENABLE`
+- `INT_TIMER`, `INT_KEYS` and `INT_DEVICES`, for `INT_ENABLE`
 - `LINES_PER_SECOND`, which is 38,400, to work out a `TIMER`: 10 ms is `LINES_PER_SECOND / 100`
 - The fields of a [stack's record](SPEC.md#stacks), and its size, `STACK_RECORD_SIZE`
+- `DEVICE1` to `DEVICE4`, the addresses of the registers of each [port](SPEC.md#ports). `DEVICE1_TYPE` and the like are the address of one register, and `DEVICE_TYPE` and the like its offset in the port. `DEVICE_SIZE` is 64, from one port's registers to the next
+- `TYPE_DISK` and `TYPE_CARTRIDGE`, for `DEVICE_TYPE`, and `READ_BLOCKS` and `WRITE_BLOCKS`, for `DEVICE_COMMAND`
+- `BLOCK_SIZE`, which is 512, and `SETTINGS` and `SETTINGS_SIZE`, for the [settings](SPEC.md#settings-and-clock)
 - Parts of `KEY_CODE`: `KEY_NUMBER` has the bits of the key's number, and `KEY_REPEATED` and `KEY_RELEASED` say what happened
 - `MODIFIER_SHIFT`, `MODIFIER_CONTROL`, `MODIFIER_ALT` and `MODIFIER_COMMAND`, for `KEY_MODIFIERS`
 
@@ -91,16 +96,26 @@ Keys have the numbers of USB keyboards. A key's name is what is at its place on 
 ## Running it
 
 ```sh
-slime asm station/station.asm                              # writes station.slime and station.map
-slime run station/station.slime --frames 120 --png station.png --input keys.txt
+slime asm station/hello.asm                                # writes hello.slime and hello.map
+slime run station/hello.slime --frames 300 --png hello.png --input keys.txt
 ```
+
+A program is in port 2, as a cartridge, and the [BIOS](SPEC.md#bios) starts it after 3 to 4 seconds, about 220 frames. A `.rom` runs from the first frame, in the BIOS's place. To start from a disk instead, make one and leave out the cartridge:
+
+```sh
+slime disk new my.disk "My disk"
+slime disk put my.disk station/system/system.slime system/start
+slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
+```
+
+`--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.
 
 A [script](../ASM.md#running-it) for `--input` can also use the keyboard:
 
 ```
-30 type "hello\n"          ; frame 30 presses and releases H, frame 31 E, and so on. \n is Enter
-40 keys +enter
-42 keys -enter
+300 type "hello\n"         ; frame 300 presses and releases H, frame 301 E, and so on. \n is Enter
+340 keys +enter
+342 keys -enter
 ```
 
 `type` finds the keys on an American keyboard. `keys` presses and releases keys by the names above, in lowercase and without `KEY_`.

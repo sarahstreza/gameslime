@@ -1,0 +1,10 @@
+[package]
+name = "slime-disk"
+description = "The files on a disk of Slime Station 1"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true

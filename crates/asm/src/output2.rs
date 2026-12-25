@@ -73,7 +73,7 @@ impl Program<'_> {
     fn address_operand(&self, instruction: &Instruction, number: &Expr) -> Result<u32> {
         let value = self.eval(number, HERE)?;
         let name = instruction.shape.name;
-        if value.bank.is_some() && instruction.stores_at_a_number() {
+        if value.bank.is_some() && !self.is_in_ram() && instruction.stores_at_a_number() {
             return writes_to_rom();
         }
         let last = self.console.last_address();
@@ -125,8 +125,8 @@ impl Program<'_> {
 
     /// Check that a label for the hardware is one of code, as far as its address shows.
     fn code_at(&self, address: u32, name: &str) -> Result<u32> {
-        let in_rom = self.addresses[&0].last().is_some_and(|end| (address as usize) < *end);
-        if address.is_multiple_of(2) && in_rom {
+        let in_code = self.addresses[&0].last().is_some_and(|end| (address as usize) < *end);
+        if address.is_multiple_of(2) && in_code {
             return Ok(address);
         }
         problem(format!("there is no code at `{name}`"), "use the label where the code starts")

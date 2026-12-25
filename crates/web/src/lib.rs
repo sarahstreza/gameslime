@@ -12,6 +12,8 @@ use std::cell::RefCell;
 struct Console {
     cartridge: Vec<u8>,
     machine: Option<Machine>,
+    /// A disk on its way in.
+    disk: Vec<u8>,
     /// Save RAM on its way in or out.
     save: Vec<u8>,
     /// Sound made by the last frame.
@@ -47,6 +49,65 @@ pub extern "C" fn start() -> bool {
         };
         console.machine.is_some()
     })
+}
+
+/// Switch on Slime Station 1 without a cartridge.
+#[unsafe(no_mangle)]
+pub extern "C" fn start_computer() {
+    CONSOLE.with_borrow_mut(|console| {
+        console.error.clear();
+        console.machine = Some(Machine::computer());
+    });
+}
+
+/// Make room for `size` bytes of a disk and return where to write them.
+#[unsafe(no_mangle)]
+pub extern "C" fn disk_buffer(size: usize) -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.disk = vec![0; size];
+        console.disk.as_mut_ptr()
+    })
+}
+
+/// Put the disk in the buffer into the computer. Call it before the first frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn insert_disk() {
+    CONSOLE.with_borrow_mut(|console| {
+        let disk = std::mem::take(&mut console.disk);
+        if let Some(machine) = &mut console.machine {
+            machine.insert_disk(disk);
+        }
+    });
+}
+
+/// Where the computer's disk starts. It is valid until the next call that runs the console.
+#[unsafe(no_mangle)]
+pub extern "C" fn disk_start() -> *const u8 {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(std::ptr::null(), |machine| machine.disk().as_ptr()))
+}
+
+/// Bytes on the computer's disk, or 0 if it has none.
+#[unsafe(no_mangle)]
+pub extern "C" fn disk_size() -> usize {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| machine.disk().len()))
+}
+
+/// One 64 KB of the disk that has changed, counted from 0, or -1 when there are no more.
+#[unsafe(no_mangle)]
+pub extern "C" fn take_disk_change() -> i32 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.machine.as_mut().and_then(Machine::take_disk_change).map_or(-1, |piece| piece as i32)
+    })
+}
+
+/// Say what time it is now: seconds since 1995 began, in the person's own time.
+#[unsafe(no_mangle)]
+pub extern "C" fn set_clock(seconds: u32) {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.set_clock(seconds);
+        }
+    });
 }
 
 /// Pixels across the screen, or 0 before a cartridge starts.

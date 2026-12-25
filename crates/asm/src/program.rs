@@ -120,7 +120,7 @@ pub struct Program<'a> {
     pub banks: BTreeMap<u8, Vec<Item>>,
     /// The address of each item and of the end of each bank, once known.
     pub addresses: BTreeMap<u8, Vec<usize>>,
-    /// `.title` and `.id`, then `.reset`, `.vblank`, `.line` and `.sticks`, with their lines.
+    /// `.title` and `.id`, then `.reset`, `.vblank`, `.line`, `.sticks` and `.rom`, with their lines.
     pub settings: HashMap<&'static str, (usize, String)>,
     pub constants: Memo<Number>,
     sizes: Memo<i64>,
@@ -366,9 +366,9 @@ impl<'a> Program<'a> {
                 let key = [".reset", ".vblank", ".line"].into_iter().find(|key| *key == name).expect("matched above");
                 self.set(key, label, index)
             }
-            ".sticks" => {
+            ".sticks" | ".rom" => {
                 cursor.end()?;
-                self.set(".sticks", String::new(), index)
+                self.set(if name == ".rom" { ".rom" } else { ".sticks" }, String::new(), index)
             }
             ".asset" => self.asset(index, rest, state),
             ".endasset" => problem("there is no asset to end", "remove `.endasset`; an asset with `file=` is one line"),
@@ -635,7 +635,7 @@ impl<'a> Program<'a> {
             Data::Words(values) => values.len() * 2,
             Data::Longs(values) | Data::Floats(values) => values.len() * 4,
             Data::Fill(count, _) => {
-                let bank = self.console.bank(0);
+                let bank = self.code_range(0);
                 let most = if self.console == Console::One { bank.end } else { bank.end - bank.start };
                 self.eval_within(count, Place::Size, "the count", 0, most)? as usize
             }

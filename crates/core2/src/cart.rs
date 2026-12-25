@@ -1,8 +1,10 @@
 //! Cartridge ROM and its header.
 
 use crate::model::{Model, Two};
+use crate::station::Station;
 use alloc::vec::Vec;
 use core::fmt;
+use core::ops::Range;
 
 pub const HEADER_SIZE: usize = 0x80;
 /// The largest cartridge of Game Slime 2.
@@ -16,6 +18,13 @@ pub const STICKS: u8 = 1;
 /// Whether a file is a program for a kind of machine. It may still be damaged.
 pub fn is_for<M: Model>(rom: &[u8]) -> bool {
     rom.get(8..12) == Some(MAGIC) && rom.get(12) == Some(&M::VERSION)
+}
+
+/// Whether a file is a program that Slime Station 1 loads into work RAM, and not a ROM. Its header says
+/// so by where it starts.
+pub fn is_program(rom: &[u8]) -> bool {
+    let reset = rom.first_chunk().map_or(0, |bytes| u32::from_le_bytes(*bytes));
+    is_for::<Station>(rom) && Station::RAM.contains(&reset)
 }
 
 /// A cartridge whose header has been checked.
@@ -75,9 +84,19 @@ impl Cart {
         Cart::load_for::<Two>(rom, Two::SPECS.ram)
     }
 
+    /// Check a program that Slime Station 1 loads into work RAM.
+    pub fn load_program(program: Vec<u8>) -> Result<Cart, CartError> {
+        let ram = Station::RAM.start..Station::RAM.start + Station::SPECS.ram;
+        Cart::load_at::<Station>(program, Station::PROGRAM..ram.end, ram)
+    }
+
     /// Check a ROM image for a machine with this much work RAM.
     pub(crate) fn load_for<M: Model>(rom: Vec<u8>, ram: u32) -> Result<Cart, CartError> {
-        let most = M::ROM.len();
+        Cart::load_at::<M>(rom, M::ROM, M::RAM.start..M::RAM.start + ram)
+    }
+
+    fn load_at<M: Model>(rom: Vec<u8>, place: Range<u32>, ram: Range<u32>) -> Result<Cart, CartError> {
+        let most = place.len();
         if !(HEADER_SIZE..=most).contains(&rom.len()) || !rom.len().is_multiple_of(4) {
             return Err(CartError::Size { size: rom.len(), most });
         }
@@ -94,13 +113,13 @@ impl Cart {
         }
         let (reset, vblank, line, stack_limit) = (long(0x00), long(0x04), long(0x10), long(0x14));
         for (name, address, optional) in [("reset", reset, false), ("vblank", vblank, true), ("line", line, true)] {
-            let at = address.checked_sub(M::ROM.start).map_or(0, |at| at as usize);
+            let at = address.checked_sub(place.start).map_or(0, |at| at as usize);
             let in_code = (HEADER_SIZE..rom.len()).contains(&at) && address % 2 == 0;
             if !in_code && !(optional && address == 0) {
                 return Err(CartError::Vector { name, address });
             }
         }
-        let (start, end) = (M::RAM.start, M::RAM.start + ram);
+        let Range { start, end } = ram;
         if !(start..=end).contains(&stack_limit) || stack_limit % 2 != 0 {
             return Err(CartError::StackLimit { limit: stack_limit, start, end });
         }
@@ -141,7 +160,7 @@ impl fmt::Display for CartError {
                 write!(f, "the header says the ROM is {header} bytes but it is {actual}")
             }
             CartError::Vector { name, address } => {
-                write!(f, "the {name} vector ${address:06X} is not an even address in the ROM after the header")
+                write!(f, "the {name} vector ${address:06X} is not the even address of code after the header")
             }
             CartError::StackLimit { limit, start, end } => {
                 write!(f, "the stack limit ${limit:06X} is not an even address from ${start:06X} to ${end:06X}")

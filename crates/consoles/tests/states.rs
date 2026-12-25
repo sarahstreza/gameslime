@@ -186,15 +186,17 @@ fn reset_keeps_only_save_ram() {
 #[test]
 fn a_computer_has_no_states_but_can_be_reset() {
     let play = |console: &mut Console, key: Option<char>| {
-        for frame in 0..60 {
-            for event in key.filter(|_| frame == 30).into_iter().flat_map(KeyEvent::typing) {
+        // The time goes on through a reset, and it is on the screen.
+        console.set_clock(0);
+        for frame in 0..300 {
+            for event in key.filter(|_| frame == 270).into_iter().flat_map(KeyEvent::typing) {
                 console.add_key(event);
             }
             console.run_frame().unwrap();
         }
         console.picture().to_vec()
     };
-    let mut console = Console::start(game("station/station")).unwrap();
+    let mut console = Console::start(game("station/system/system")).unwrap();
     assert!(console.has_keyboard());
     assert_eq!((console.screen(), console.state_size()), ([640, 480], 0));
     assert_eq!(console.save_state(&mut []), Err(StateError::Missing));

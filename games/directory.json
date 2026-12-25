@@ -1,9 +1,18 @@
 [
   {
     "game": "station/station",
-    "about": "A computer from 1995, being built from the parts of Game Slime 2. So far it has letters on a screen of 640×480 and a keyboard. For a computer or a tablet.",
-    "controls": [["Keyboard", "Type commands"], ["Enter", "Carry them out"]],
-    "pictureFrame": 90
+    "title": "Slime Station 1",
+    "disk": "station/station.disk",
+    "about": "A computer from 1995, being built from the parts of Game Slime 2. So far it has a hard drive, a setup, and a first system with a few commands. For a computer or a tablet.",
+    "controls": [["Keyboard", "Type commands"], ["Enter", "Carry them out"], ["Delete", "Setup, at the start"]],
+    "pictureFrame": 260
+  },
+  {
+    "game": "station/hello",
+    "disk": "station/station.disk",
+    "about": "A cartridge for Slime Station 1. The computer starts it instead of its disk.",
+    "controls": [["Keyboard", "Type"]],
+    "pictureFrame": 240
   },
   {
     "game": "slimefall",
