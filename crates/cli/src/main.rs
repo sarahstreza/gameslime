@@ -149,7 +149,7 @@ fn read_save(path: &str, size: usize) -> Result<Vec<u8>, String> {
 fn run(options: &Options) -> Result<(), String> {
     let path = options.path;
     let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    if slime_core2::cart::is_for_this_console(&rom) {
+    if slime_core2::cart::is_for::<slime_core2::Two>(&rom) {
         return run2(options, rom);
     }
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);

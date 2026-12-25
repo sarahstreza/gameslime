@@ -6,9 +6,10 @@ use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::output::writes_to_rom;
 use crate::program::Program;
-use slime_core2::cart::{FEATURES, STICKS, VERSION};
+use slime_core2::cart::{FEATURES, STICKS};
 use slime_core2::isa::{self, Half, Tail};
 use slime_core2::memory::{ADDRESSES, REGISTERS};
+use slime_core2::{Model, Two};
 
 const HERE: Place = Place::Bank(0);
 
@@ -108,7 +109,7 @@ impl Program<'_> {
             }
         }
         rom[0x08..0x0C].copy_from_slice(b"SLIM");
-        rom[0x0C] = VERSION;
+        rom[0x0C] = Two::VERSION;
         let length = rom.len() as u32;
         rom[0x0D..0x10].copy_from_slice(&length.to_le_bytes()[..3]);
         let stack_limit = (self.end_of_variables() as u32).next_multiple_of(2);

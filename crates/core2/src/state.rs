@@ -8,6 +8,7 @@ use crate::alu::Flags;
 use crate::input::{PORT_WORDS, PORTS};
 use crate::machine::{Cpu, Machine, Sleep};
 use crate::memory::ADDRESSES;
+use crate::model::Model;
 use crate::random::Random;
 use crate::scene::Scene;
 use crate::sound::Sound;
@@ -39,11 +40,6 @@ impl Machine {
         self.write(&mut writer);
         writer.finish();
         Ok(())
-    }
-
-    /// Another machine with the same cartridge, which has just been switched on.
-    pub fn switched_on(&self) -> Machine {
-        Machine::new(self.cart.clone())
     }
 
     fn write(&self, to: &mut Writer) {
@@ -135,6 +131,13 @@ impl Machine {
         self.halt = 0;
         self.stopped = None;
         Ok(())
+    }
+}
+
+impl<M: Model> Machine<M> {
+    /// Another machine with the same parts and cartridge, which has just been switched on.
+    pub fn switched_on(&self) -> Machine<M> {
+        Machine::with_specs(self.cart.clone(), self.specs)
     }
 
     /// Work RAM, for tools that change memory. It stays where it is for as long as the machine

@@ -29,6 +29,14 @@ pub enum Stop {
     OddAddress(u32),
     /// Code can only be in ROM and work RAM.
     RanOutsideCode(u32),
+    /// The record of a stack is not at an even address, wholly in ROM or work RAM.
+    StackRecord(u32),
+    /// What such a record says cannot be a stack.
+    BadStack {
+        now: u32,
+        low: u32,
+        high: u32,
+    },
     StackFull,
     StackEmpty,
     SavedFlags(u16),
@@ -102,6 +110,15 @@ impl fmt::Display for Stop {
                 write!(f, "${address:06X} is odd, but words, pairs and code are at even addresses")
             }
             Stop::RanOutsideCode(address) => write!(f, "tried to run code at ${address:06X}, which cannot hold code"),
+            Stop::StackRecord(address) => {
+                write!(f, "the stack's record at ${address:06X} is not at an even address in ROM or work RAM")
+            }
+            Stop::BadStack { now, low, high } => {
+                write!(
+                    f,
+                    "a stack from ${low:06X} to ${high:06X} with SP at ${now:06X} is out of order, odd or not in work RAM"
+                )
+            }
             Stop::StackFull => write!(f, "the stack reached the game's variables"),
             Stop::StackEmpty => write!(f, "popped more than was pushed"),
             Stop::SavedFlags(word) => write!(f, "`reti` popped ${word:04X}, which are not flags an interrupt pushed"),
@@ -119,7 +136,7 @@ impl fmt::Display for Stop {
             Stop::ReadOnly(address) => write!(f, "wrote to the read-only register ${address:06X}"),
             Stop::WriteOnly(address) => write!(f, "read the write-only register ${address:06X}"),
             Stop::BadValue { address, value } => write!(f, "{value} is not a value for the register ${address:06X}"),
-            Stop::HalfOf(name) => write!(f, "wrote half of `{name}`; use `stp`, which starts it"),
+            Stop::HalfOf(name) => write!(f, "wrote half of `{name}`; use `stp`, which writes both halves at once"),
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
             Stop::Video(error) => write!(f, "cannot draw {error}"),
             Stop::Sound(error) => write!(f, "cannot play {error}"),

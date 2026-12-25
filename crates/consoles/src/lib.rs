@@ -44,7 +44,7 @@ pub enum Memory {
 impl Console {
     /// Start a cartridge on its own console, or say why it cannot start.
     pub fn start(rom: Vec<u8>) -> Result<Console, String> {
-        if slime_core2::cart::is_for_this_console(&rom) {
+        if slime_core2::cart::is_for::<slime_core2::Two>(&rom) {
             let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
             return Ok(Console::Two(Box::new(slime_core2::Machine::new(cart))));
         }

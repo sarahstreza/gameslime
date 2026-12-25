@@ -68,7 +68,7 @@ Not measured: the cost of sharing one machine's memory between workers (each wor
 
 ## CPU
 
-[Game Slime 2's CPU](../2/ISA.md), with the same opcodes and costs, at 49.152 MHz. What an operating system needs on top of that is in [registers](#registers), and not in new instructions.
+[Game Slime 2's CPU](../2/ISA.md), with the same opcodes and costs, at 49.152 MHz. The [assembler](ASM.md) is the same too. What an operating system needs on top of that is in [registers](#registers), and not in new instructions.
 
 - **Addresses have 28 bits**, not 24, so that there is room for more memory. A pair always had room for them. The top 4 bits must be 0.
 - **Interrupts** come from vertical blank, a chosen line, the [timer](#timer) and the [keyboard](#keyboard). Of several, the one with the lowest bit in `INT_ENABLE` goes first. Their handlers are in registers, which start with what the ROM's header says.
@@ -101,13 +101,13 @@ At reset the stack goes from the end of the ROM's variables to the end of work R
 
 When a program does something that would stop a console, it is a **fault**. If `HANDLER_FAULT` is 0, as at reset, the machine stops with a report as a console does. Otherwise:
 
-1. The instruction has changed nothing, except that a line that could not be drawn is already over.
-2. `FAULT_PC` and `FAULT_SP` hold where the program was. Its other registers are untouched.
+1. The instruction has changed nothing. If a line could not be drawn, the program had finished its instruction, and the line stays as it was.
+2. `FAULT_PC` and `FAULT_SP` hold where the program was. The registers `r0` to `r15` are untouched.
 3. The CPU changes to the stack whose record is at `FAULT_STACK`, holds off interrupts and goes to the handler.
 4. The handler reads the report from `FAULT_TEXT`, one character at a time, ending in 0.
 5. It writes 1 to `FAULT_DONE` when it is ready for another fault.
 
-A second fault before that stops the machine, and so does a handler or a stack that cannot be used. The report is then that of the first fault. Until `FAULT_DONE`, lines that cannot be drawn show the backdrop and are no fault.
+A second fault before that stops the machine with its own report. So does the first, if the record of the handler's stack is no longer good. Until `FAULT_DONE`, lines that cannot be drawn stay as they were and are no fault.
 
 **There is no memory protection**, as on the Macintosh and the Amiga of the time. A program can overwrite another one.
 
@@ -129,7 +129,7 @@ At reset all RAM and registers are 0, except for `PC`, `SP`, the handlers and bo
 
 ### Registers
 
-Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers), except that `LINE` goes to 639 and `INT_ENABLE` has more bits: `INT_VBLANK` 1, `INT_LINE` 2, `INT_TIMER` 4 and `INT_KEYS` 8. Those of 4 bytes need `ldp` or `stp` to be read or written in one step, and only `stp` works for `STACK`.
+Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers), except that `LINE` goes to 639 and `INT_ENABLE` has more bits: `INT_VBLANK` 1, `INT_LINE` 2, `INT_TIMER` 4 and `INT_KEYS` 8. Those of 4 bytes can only be written whole, with `stp`. A handler is the address of code, or 0 for none.
 
 | Address | Access | Name | Contents |
 |---|---|---|---|
@@ -155,20 +155,20 @@ Up to `$FF07FF` they are the [console's](../2/SPEC.md#timing-and-other-registers
 | `$FF0844` | Read | `KEY_CHAR` | Its character |
 | `$FF0846` | Read | `KEY_MODIFIERS` | What was held with it |
 | `$FF0848` | Write | `KEY_NEXT` | 1 to remove the oldest |
-| `$FF0850` | Read | `KEYS_DOWN` | One bit for each key that is down, 16 bytes |
+| `$FF0850` | Read | `KEYS_DOWN` | One bit for each key that is down, 32 bytes |
 
 ## Keyboard
 
-Every press and release is an event. Events wait in line, up to 64 of them, and later ones are lost. `KEY_CODE` and the others describe the oldest, and are 0 if there is none. Reading changes nothing, and `KEY_NEXT` goes on to the next.
+Every press and release is an event. Up to 64 of them wait in line, and later ones are lost, except that `KEYS_DOWN` still counts them. `KEY_CODE` and the others describe the oldest, and are 0 if there is none. Reading changes nothing, and `KEY_NEXT` goes on to the next.
 
 - **Events arrive at the start of vertical blank**, with the pads. If there are any, so does the keyboard interrupt.
-- **`KEY_CODE`** has the key's number in bits 0–6, as USB keyboards count them. It says where the key is and not what is printed on it. Bit 15, `KEY_UP`, is a release, and bit 14, `KEY_REPEAT`, is a key that is still held.
-- **`KEY_CHAR`** is the character that the press types in the user's own layout, as a Unicode number, or 0 if it types none. Releases have 0. So programs need no keyboard layouts.
+- **`KEY_CODE`** has the key's number in bits 0–7, as USB keyboards count them. It says where the key is and not what is printed on it. Bit 15, `KEY_RELEASED`, is a release, and bit 14, `KEY_REPEATED`, is a key that is still held.
+- **`KEY_CHAR`** is the character that the press types in the user's own layout, as a Unicode number up to `$FFFF`, or 0 if it types none. Releases have 0. So programs need no keyboard layouts. Enter always types 10, Tab 9, Backspace 8, Escape 27 and Delete 127. Control and Command do not change the character of a key.
 - **A character without a key** has a `KEY_CODE` of 0. Those come from the keyboards that tablets show on the screen.
 - **`KEY_MODIFIERS`** is a sum of `MODIFIER_SHIFT` 1, `MODIFIER_CONTROL` 2, `MODIFIER_ALT` 4 and `MODIFIER_COMMAND` 8.
 - **`KEYS_DOWN`** is for games. The key with number n is bit n mod 16 of word n ÷ 16.
 
-The names of the keys, such as `KEY_ENTER`, are among the assembler's built-in names.
+The names of the keys, such as `KEY_ENTER`, are in the [assembler's list](ASM.md#keys).
 
 ## Graphics
 

@@ -320,11 +320,11 @@ fn bad_cartridges_are_rejected() {
         Cart::load(bytes).err()
     };
     assert_eq!(load(&|_| {}), None);
-    assert_eq!(load(&|rom| rom.truncate(0x7C)), Some(CartError::Size(0x7C)));
-    assert_eq!(load(&|rom| rom.truncate(0x1002)), Some(CartError::Size(0x1002)));
-    assert_eq!(load(&|rom| rom.resize(0x80_0004, 0)), Some(CartError::Size(0x80_0004)));
+    assert_eq!(load(&|rom| rom.truncate(0x7C)), Some(CartError::Size { size: 0x7C, most: 0x80_0000 }));
+    assert_eq!(load(&|rom| rom.truncate(0x1002)), Some(CartError::Size { size: 0x1002, most: 0x80_0000 }));
+    assert_eq!(load(&|rom| rom.resize(0x80_0004, 0)), Some(CartError::Size { size: 0x80_0004, most: 0x80_0000 }));
     assert_eq!(load(&|rom| rom[8] = 0), Some(CartError::Magic));
-    assert_eq!(load(&|rom| rom[0x0C] = 1), Some(CartError::Version(1)));
+    assert_eq!(load(&|rom| rom[0x0C] = 1), Some(CartError::Version { actual: 1, expected: 2, name: "Game Slime 2" }));
     assert_eq!(load(&|rom| rom.truncate(0x3FFC)), Some(CartError::Length { header: 0x4000, actual: 0x3FFC }));
     for (at, name) in [(0x00, "reset"), (0x04, "vblank"), (0x10, "line")] {
         for address in [0x7Eu32, 0x81, 0x4000, 0x0100_0080] {
@@ -336,7 +336,10 @@ fn bad_cartridges_are_rejected() {
         assert_eq!(load(&none), expected);
     }
     for limit in [0x7F_FFFEu32, 0x80_0001, 0x88_0002] {
-        assert_eq!(load(&|rom| put(rom, 0x14, &limit.to_le_bytes())), Some(CartError::StackLimit(limit)));
+        assert_eq!(
+            load(&|rom| put(rom, 0x14, &limit.to_le_bytes())),
+            Some(CartError::StackLimit { limit, start: 0x80_0000, end: 0x88_0000 })
+        );
     }
     assert_eq!(load(&|rom| rom[0x18] = b'A'), Some(CartError::Id));
     assert_eq!(load(&|rom| rom[0x1F] = b'a'), Some(CartError::Id));
