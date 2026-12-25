@@ -517,7 +517,7 @@ test("windows take the places on the network, and pass messages on", async (t) =
   const locks = new Locks();
   const windows = [];
   const open = async () => {
-    const window = { isShown: true, hasNetwork: true, waitingMessages: 0, got: [], out: [] };
+    const window = { isShown: true, networkName: "game", waitingMessages: 0, got: [], out: [] };
     window.join = (number, present) => (window.joined = [number, present]);
     window.addMessage = (from, bytes) => window.got.push([from, ...bytes]);
     window.takeMessages = () => window.out.splice(0);
@@ -540,13 +540,17 @@ test("windows take the places on the network, and pass messages on", async (t) =
   const [first, second, third] = [await open(), await open(), await open()];
   assert.deepEqual(await look(), [[0, 0b111], [1, 0b111], [2, 0b111]]);
   assert.deepEqual(await send(first, [1, 5], [2, 6, 7], [0xffff, 8], [3, 9]), [[], [[0, 5], [0, 8]], [[0, 6, 7], [0, 8]]]);
-  // Whoever is hidden or plays an older game is away, and gets the same place again.
+  // Whoever is hidden or plays another game is away, and gets the same place again.
   first.isShown = false;
-  second.hasNetwork = false;
+  second.networkName = "other";
   assert.deepEqual((await look()).at(-1), [2, 0b100]);
-  assert.deepEqual([first.joined, second.joined], [[0, 0], [0, 0]]);
+  assert.deepEqual([first.joined, second.joined], [[0, 0], [0, 1]]);
   assert.deepEqual(await send(first, [0xffff, 1]), [[], [], []]);
-  first.isShown = second.hasNetwork = true;
+  assert.deepEqual(await send(second, [0xffff, 1]), [[], [], []]);
+  second.networkName = undefined;
+  assert.deepEqual((await look())[1], [0, 0]);
+  first.isShown = true;
+  second.networkName = "game";
   await look();
   assert.deepEqual(await look(), [[0, 0b111], [1, 0b111], [2, 0b111]]);
   // The fifth computer finds no place until one is free.
@@ -563,8 +567,8 @@ test("windows take the places on the network, and pass messages on", async (t) =
   assert.deepEqual(third.joined, [0, 0]);
   const other = new BroadcastChannel("test");
   t.after(() => other.close());
-  for (const data of [undefined, { from: 9, to: 0, bytes: new Uint8Array(1) }, { from: 1, to: 0, bytes: new Uint8Array(257) }, { from: 1, to: 0, bytes: [1] }]) {
-    other.postMessage(data);
+  for (const data of [undefined, { from: 9, bytes: new Uint8Array(1) }, { from: 1, bytes: new Uint8Array(257) }, { from: 1, bytes: [1] }]) {
+    other.postMessage(data && { network: "game", to: 0, ...data });
   }
   assert.deepEqual((await send(first))[0], []);
 });
@@ -572,6 +576,8 @@ test("windows take the places on the network, and pass messages on", async (t) =
 test("one computer visits the bulletin board of another", async (t) => {
   const locks = new Locks();
   const [host, guest] = [await startComputer(300), await startComputer(300)];
+  assert.equal(host.networkName, "Slime Station");
+  assert.equal((await Console.start(wasm, file("2/chrome.slime"))).networkName, undefined);
   const networks = [];
   for (const computer of [host, guest]) {
     const network = new Network(computer, locks, new BroadcastChannel("board"), () => true);

@@ -20,7 +20,7 @@ struct Console {
     disk: Vec<u8>,
     /// Save RAM on its way in or out.
     save: Vec<u8>,
-    /// A message for or from another computer.
+    /// A message for or from another console or computer.
     message: Vec<u8>,
     /// Sound made by the last frame.
     samples: Vec<[i16; 2]>,
@@ -131,13 +131,7 @@ pub extern "C" fn set_clock(seconds: u32) {
     });
 }
 
-/// Whether this can be on a network now. Only a computer can, and not while an older console runs in it.
-#[unsafe(no_mangle)]
-pub extern "C" fn has_network() -> bool {
-    CONSOLE.with_borrow_mut(|console| console.machine.as_mut().is_some_and(|machine| machine.network().is_some()))
-}
-
-/// Say which computer on the network this is, and which ones are there: bit 0 for computer 0 and so on, or
+/// Say which console or computer on the network this is, and which ones are there: bit 0 for computer 0 and so on, or
 /// 0 without a network.
 #[unsafe(no_mangle)]
 pub extern "C" fn join_network(number: u32, present: u32) {
@@ -157,7 +151,7 @@ pub extern "C" fn network_buffer(size: usize) -> *mut u8 {
     })
 }
 
-/// Give the computer the message in the buffer, from another one.
+/// Give the console the message in the buffer, from another one.
 #[unsafe(no_mangle)]
 pub extern "C" fn add_message(from: u32) {
     CONSOLE.with_borrow_mut(|console| {
@@ -464,11 +458,13 @@ pub extern "C" fn samples_size() -> usize {
     CONSOLE.with_borrow(|console| console.samples.len())
 }
 
-/// The debug log (`which` is 0) or the error (1).
+/// The debug log (`which` is 0), the error (1) or the name of the network that this can be on now, which is
+/// empty if there is none (2).
 fn text<T>(which: u32, read: impl FnOnce(&[u8]) -> T) -> T {
     CONSOLE.with_borrow(|console| match (which, &console.machine) {
         (0, Some(machine)) => read(machine.log()),
         (0, None) => read(&[]),
+        (2, machine) => read(machine.as_ref().and_then(Machine::network_name).unwrap_or_default().as_bytes()),
         _ => read(console.error.as_bytes()),
     })
 }

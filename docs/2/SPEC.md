@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything is built, except that the page does not carry [link](#link-port) messages yet. The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything is built, except that the page does not carry [link](#link-port) messages between browsers yet. The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -945,7 +945,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
 5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it, and so is the game, [Slime Wing](../../games/2/README.md#wingasm).
-6. **Link port**: in the headless runner first, which is built, then on the page.
+6. **Link port**: in the headless runner first, which is built, then on the page. Consoles in windows of the same browser are connected. Those on other devices are not yet.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 
