@@ -28,9 +28,11 @@ start_port:
         stp  [problem], p0
         mov  r0, r8
         call load_from
-        test r0, r0
-        jne  hand_over
-        ldp  p0, [problem]
+        cmp  r0, #1
+        jeq  hand_over
+        jltu @why
+        call play_older                 ; only comes back if it cannot
+@why:   ldp  p0, [problem]
         cmpp p0, #0
         jeq  @done                      ; an empty port needs no words
         movp p0, #port
@@ -43,8 +45,28 @@ start_port:
 @done:  pop  r8
         ret
 
+; Let the computer become the console that the port's cartridge is for. The machine does that between two
+; frames, so this only goes on if it could not.
+; In: r8 = port, from 0. Out: `problem`.
+play_older:
+        mov  r0, r8
+        add  r0, #1
+        ldb  r1, [SETTINGS_OLDER]
+        test r1, r1
+        jeq  @ask
+        or   r0, #HAND_OVER_ENLARGED
+@ask:   stw  [HAND_OVER], r0
+        vsync
+        vsync
+        movp p0, #@damaged
+        stp  [problem], p0
+        ret
+@damaged:
+        .byte " has a damaged cartridge for an older console.\n", 0
+
 ; Load the program of a port.
-; In: r0 = port, from 0. Out: r0 = 1 if it is at `PROGRAM`, or 0 and perhaps `problem`.
+; In: r0 = port, from 0.
+; Out: r0 = 1 if it is at `PROGRAM`, 2 if it is for an older console, or 0 and perhaps `problem`.
 load_from:
         pushp p4
         call port_registers
@@ -60,7 +82,14 @@ load_from:
         mov  r4, #1
         mov  r5, #READ_BLOCKS
         call move_blocks
-        call check_program
+        ldp  p0, [PROGRAM + CART_MAGIC]
+        cmpp p0, #SLIM
+        jne  @check
+        ldb  r1, [PROGRAM + CART_CONSOLE]
+        mov  r0, #2
+        cmp  r1, #3
+        jltu @done
+@check: call check_program
         cmpp p0, #0
         jeq  @no
         addp p0, #BLOCK_SIZE - 1
@@ -128,10 +157,7 @@ check_program:
         cmpp p0, #SLIM
         jne  @problem
         ldb  r0, [PROGRAM + CART_CONSOLE]
-        movp p2, #older
         cmp  r0, #3
-        jltu @problem
-        movp p2, #not_a_program
         jne  @problem
         ldp  p0, [PROGRAM]              ; a ROM starts somewhere else
         cmpp p0, #PROGRAM + CART_HEADER
@@ -157,7 +183,6 @@ not_a_program:
         .byte " has nothing that this computer can start.\n", 0
 too_large:
         .byte " has a program that needs more memory than there is.\n", 0
-older:  .byte " has a cartridge for an older console. This computer cannot play those yet.\n", 0
 
 ; Which port to try first: the one that the settings say, or cartridges before disks.
 ; Out: `order`.

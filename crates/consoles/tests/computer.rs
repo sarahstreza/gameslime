@@ -122,10 +122,14 @@ fn a_cartridge_comes_first_until_the_settings_say_otherwise() {
 
 #[test]
 fn says_what_it_cannot_start() {
-    let hop = |name: &str| build(&format!("../{name}"), None);
+    // The end of each of these is missing.
+    let damaged = |name: &str| {
+        let rom = build(&format!("../{name}"), None);
+        rom[..rom.len() - 4].to_vec()
+    };
     let cases = [
-        (Some(hop("2/hello.asm")), "Port 2 has a cartridge for an older console."),
-        (Some(hop("hello.asm")), "Port 2 has a cartridge for an older console."),
+        (Some(damaged("2/hello.asm")), "Port 2 has a damaged cartridge for an older console."),
+        (Some(damaged("hello.asm")), "Port 2 has a damaged cartridge for an older console."),
         (Some(b"hello".to_vec()), "Port 2 has nothing that this computer can start."),
         (Some(program('c', 3000)[..2000].to_vec()), "Port 2 has nothing that this computer can start."),
         (None, "Port 1 has a disk without a system."),

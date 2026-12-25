@@ -238,7 +238,7 @@ A program is one file, the same on a cartridge and on a disk. Its header is that
 
 The machine's ROM, written in its own assembly: [`games/station/bios`](../../games/station/bios/bios.asm). At power-on it counts the memory and lists what is in the ports. For 2 seconds it waits for the Delete key, which opens the setup, or for Enter, which goes on at once. Then it starts the first port that has something to start:
 
-- **A cartridge reader** whose cartridge is a [program](#programs) for this computer
+- **A cartridge reader** whose cartridge is a [program](#programs) for this computer, or a game for one of the [older consoles](#older-cartridges)
 - **A disk** with the program [`system/start`](DISK.md#starting-the-computer)
 
 For a port with anything else, it says why it cannot start that, and tries the next. If there is nothing to start, it offers the setup, or to look again.
@@ -247,6 +247,7 @@ For a port with anything else, it says why it cannot start that, and tries the n
 
 - The order in which ports are tried, with what is in each. As long as nobody changes it, cartridges come first and then disks, so a cartridge in the reader starts.
 - The date and time
+- How the games of the older consoles look: drawn for this screen, or as on their console and enlarged
 - A port to start from now, without changing the order
 
 What it changes is in the [settings](#settings-and-clock) at once:
@@ -255,7 +256,8 @@ What it changes is in the [settings](#settings-and-clock) at once:
 |---|---|---|
 | 0 | 4 | How far the clock is ahead of the host's |
 | 4 | 4 | The ports in the order to try them, 1 to 4, a byte for each. 0 stands for the order that comes by itself |
-| 8 | 248 | 0; reserved |
+| 8 | 1 | How [older games](#older-cartridges) look: 0 for this screen, or 1 enlarged |
+| 9 | 247 | 0; reserved |
 
 **A program starts** with the machine as it is after a reset:
 
@@ -272,10 +274,16 @@ Nothing of the BIOS stays in memory, and there is no way to call it.
 A Game Slime or Game Slime 2 cartridge in the reader starts like any other, with nothing to set. The computer hands over to a complete console of that kind until it is reset.
 
 - **The game cannot tell.** The console inside is the real one, with its own speed, memory, timing and random numbers. Whatever a game reads back is what it would read there.
-- **Game Slime 2's 3D is drawn anew at 640×480**, not enlarged: each 3D picture gets a second copy with twice the width and height, which only the screen uses. Where a game later writes over a picture, the game's own pixels show, each as 2×2.
-- **Turned and scaled layers and sprites**, and floors in the distance, are worked out for each of the 640×480 pixels as well. So a sprite at double size that turns has finer edges here than on the console. Their art stays as hard pixels.
+- **Game Slime 2's 3D is drawn anew at 640×480**, not enlarged: each 3D picture gets a second copy with twice the width and height, which only the screen uses. The copier takes these finer pixels along when it copies a picture from one place in video RAM to another. Where anything else writes over a picture, the game's own pixels show, each as 2×2.
+- **Turned and scaled layers and sprites**, and floors in the distance, are worked out for each of the 640×480 pixels as well. So a sprite at double size that turns has finer edges here than on the console. Their art stays as hard pixels. A line table has a record for each line of the console, so the two rows of a line are a quarter of the way to the records before and after it. Where the table jumps, such as at a horizon, both are as the line is.
+- **Everything else in Game Slime 2's games** shows each pixel as 2×2.
 - **Game Slime's 128×128** is shown with every pixel as 3×3, in the middle of the screen.
 - **Saves** belong to the cartridge, as before.
+- **The keyboard** does nothing in these games.
+
+**A setting shows the games as they were**, with every pixel enlarged.
+
+**The handover** is one write to `HAND_OVER`, which only the BIOS needs. The console takes over at the end of the frame. If its cartridge is damaged, nothing happens, and the BIOS says so 2 frames later. A port without a cartridge is an error.
 
 ## Software
 

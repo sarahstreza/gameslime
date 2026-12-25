@@ -56,7 +56,7 @@ pub extern "C" fn start() -> bool {
 pub extern "C" fn start_computer() {
     CONSOLE.with_borrow_mut(|console| {
         console.error.clear();
-        console.machine = Some(Machine::computer());
+        console.machine = Some(Machine::computer(None));
     });
 }
 
