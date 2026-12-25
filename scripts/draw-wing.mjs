@@ -334,6 +334,85 @@ model("tunnel", (s) => {
   wall(["PEAK_DARK", "PEAK"], ring(36, 18), ring(64, 18));
   pair((side) => s.box("FLAME_CORE", [side * 16.2 - 0.3, 13, 4], [side * 16.2 + 0.3, 15, 22], { ends: [false, false] }));
 });
+model("trench", (s) => {
+  // 64 of a trench that repeats: 30 wide and 26 deep, with the surface of the station on both sides.
+  const [WIDE, DEEP] = [15, 26];
+  const quads = [];
+  const add = (paint, points, inside) => quads.push([paint, points, inside]);
+  for (let k = 0; k < 4; k++) {
+    const [a, b] = [k * 16, k * 16 + 16];
+    add(k % 2 ? "PEAK_DARK" : "STEEL", [[-WIDE, 0, a], [-3, 0, a], [-3, 0, b], [-WIDE, 0, b]], [0, -50, a]);
+    add(k % 2 ? "STEEL" : "PEAK_DARK", [[3, 0, a], [WIDE, 0, a], [WIDE, 0, b], [3, 0, b]], [0, -50, a]);
+    pair((side) => {
+      const x = side * WIDE;
+      add(["PEAK", "STEEL", "PEAK_DARK", "STEEL"][(k + (side > 0 ? 1 : 0)) % 4], [[x, 0, a], [x, 12, a], [x, 12, b], [x, 0, b]], [side * 99, 6, a]);
+      add(["PEAK_DARK", "PEAK", "STEEL", "PEAK"][(k + (side > 0 ? 2 : 0)) % 4], [[x, 14, a], [x, DEEP, a], [x, DEEP, b], [x, 14, b]], [side * 99, 20, a]);
+    });
+  }
+  add("DARK", [[-3, 0, 0], [3, 0, 0], [3, 0, 64], [-3, 0, 64]], [0, -50, 0]);
+  pair((side) => {
+    add("DARK", [[side * WIDE, 12, 0], [side * WIDE, 14, 0], [side * WIDE, 14, 64], [side * WIDE, 12, 64]], [side * 99, 13, 0]);
+    add("PEAK_DARK", [[side * WIDE, DEEP, 0], [side * 300, DEEP, 0], [side * 300, DEEP, 64], [side * WIDE, DEEP, 64]], [0, -50, 0]);
+  });
+  // Ribs, lights on the walls and along the floor, and buildings up on the surface: only the sides that the
+  // ship can see, because seven of these pieces are drawn at once.
+  pair((side) => {
+    const [x, top] = [side * 13.5, DEEP + 1.5];
+    add("STEEL", [[side * WIDE, 0, 30], [x, 0, 30], [x, top, 30], [side * WIDE, top, 30]], [0, 13, 99]);
+    add("DARK", [[x, 0, 30], [x, 0, 34], [x, top, 34], [x, top, 30]], [side * 99, 13, 32]);
+    for (const z of [6, 42]) add("FLAME_CORE", [[side * 14.8, 12.5, z], [side * 14.8, 12.5, z + 14], [side * 14.8, 13.5, z + 14], [side * 14.8, 13.5, z]], [side * 99, 13, z]);
+    for (const z of [8, 40]) add("LAMP", [[side * 2.4, 0.2, z], [side * 2.9, 0.2, z], [side * 2.9, 0.2, z + 6], [side * 2.4, 0.2, z + 6]], [0, -50, z]);
+    const [a, b, high] = side > 0 ? [4, 24, DEEP + 9] : [34, 58, DEEP + 6];
+    add("PEAK", [[side * 20, DEEP, a], [side * 34, DEEP, a], [side * 34, high, a], [side * 20, high, a]], [0, 0, 999]);
+    add("STEEL", [[side * 20, DEEP, a], [side * 20, high, a], [side * 20, high, b], [side * 20, DEEP, b]], [side * 999, 0, 0]);
+  });
+  for (const [paint, points, inside] of quads.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) s.paint(paint).outward(points, inside);
+});
+// Guns and generators of the station, 26 high around the middle: a base, a column and a ball of light.
+model("mast", (s) => {
+  s.box(["STEEL", "PEAK_DARK"], [-6.5, -13, -6.5], [6.5, -9, 6.5], { ends: [false, true], endPaint: "PEAK" });
+  s.upright(["PEAK_DARK", "STEEL"], [[-9, 4], [1, 2.2]], 6, { ends: [false, false] });
+  s.upright(["BLUE", "BLUE_LIGHT"], [[1, 2.5], [4, 5.6], [8, 5.6], [11, 2.5], [13, 0]], 8, { ends: [true, true] });
+  s.upright("LAMP", [[5.4, 6.4], [6.6, 6.4]], 8, { ends: [true, true] });
+  for (let k = 0; k < 3; k++) s.box("DARK", [cos((k / 3) * TURN) * 5 - 0.6, -9, sin((k / 3) * TURN) * 5 - 0.6], [cos((k / 3) * TURN) * 5 + 0.6, -3, sin((k / 3) * TURN) * 5 + 0.6], { ends: [false, true] });
+});
+// Where the trench begins: a hole in the surface with lights that lead in.
+model("mouth", (s) => {
+  s.paint("BLACK").outward([[-15, 1.4, -26], [15, 1.4, -26], [15, 1.4, 26], [-15, 1.4, 26]], [0, -50, 0]);
+  pair((side) => {
+    s.box(["STEEL", "PEAK"], [side * 17 - 2, 0, -28], [side * 17 + 2, 5, 28], { ends: [false, true], endPaint: "STEEL" });
+    for (let k = 0; k < 5; k++) s.box("COIN", [side * 17 - 0.8, 5, -24 + k * 11], [side * 17 + 0.8, 7, -21 + k * 11], { ends: [false, true] });
+  });
+  for (const z of [-28, 28]) s.box(["LAMP"], [-15, 0, z - 1.5], [15, 2.2, z + 1.5], { ends: [false, true] });
+});
+// The end of the trench: a wall with a round hole, and the hole that the salt pours out of.
+model("wall", (s) => {
+  const inner = Array.from({ length: 12 }, (_, k) => [cos(((k + 0.5) / 12) * TURN) * 7, 13 + sin(((k + 0.5) / 12) * TURN) * 7, 0]);
+  const outer = inner.map(([x, y]) => {
+    const [dx, dy] = [x, y - 13];
+    const k = min(16 / abs(dx), 14 / abs(dy));
+    return [dx * k, 13 + dy * k, 0];
+  });
+  for (const paint of ["PEAK_DARK", "STEEL"]) {
+    s.paint(paint);
+    for (let k = paint === "STEEL" ? 1 : 0; k < 12; k += 2) s.outward([inner[k], outer[k], outer[(k + 1) % 12], inner[(k + 1) % 12]], [0, 13, 9]);
+  }
+  s.along(["DARK", "LID"], [[-2, 7.6], [0, 8.4]], 12, { at: [0, 13, 0], ends: [false, false] });
+  s.along(["PEAK_DARK", "DARK"], [[-2, 7.6], [0.1, 6.2]], 12, { at: [0, 13, 0], ends: [false, false] });
+  pair((side) => { for (const y of [2, 24]) s.box("LAMP", [side * 12 - 1.4, y - 1.4, -0.8], [side * 12 + 1.4, y + 1.4, 0], { ends: [true, true] }); });
+});
+model("port", (s) => {
+  s.along(["SALT", "SALT_SHADE"], [[-2.4, 1.6], [-0.6, 5.6], [2, 6.4]], 10, { ends: [true, false], endPaint: "LAMP" });
+  for (let k = 0; k < 6; k++) s.along("BLACK", [[-1.9, 0.5], [-1.2, 0.8]], 5, { at: [cos((k / 6) * TURN) * 3.4, sin((k / 6) * TURN) * 3.4, 0], ends: [true, false] });
+});
+// All of the Salt Cellar from far away: a shaker as large as a moon.
+model("cellar", (s) => {
+  s.upright(["SALT", "SALT_SHADE", "PEAK", "SALT_SHADE"], [[-70, 46], [-60, 54], [10, 42]], 12, { ends: [true, false], endPaint: "PEAK_DARK" });
+  s.upright(["DARK", "PEAK_DARK"], [[-28, 50.5], [-22, 49.5]], 12, { ends: [false, false] });
+  s.upright(["PEAK_DARK", "STEEL", "PEAK_DARK", "STEEL"], [[10, 47], [28, 47], [44, 36], [54, 18], [57, 0]], 12, { ends: [true, true] });
+  for (let k = 0; k < 6; k++) s.along("BLACK", [[-3, 3], [0, 3]], 6, { at: [cos((k / 6) * TURN) * 13, 48, -34 + abs(sin((k / 6) * TURN)) * 5], ends: [true, false] });
+  for (let k = 0; k < 9; k++) s.box("COIN", [-40 + k * 9, -52 + (k * 13) % 38, -48.5], [-37.5 + k * 9, -49.5 + (k * 13) % 38, -46], { ends: [false, false] });
+});
 model("slab", (s) => {
   s.box(["STEEL", "DARK"], [-15, -3, -1.5], [15, 3, 1.5], { endPaint: "STEEL" });
   for (let k = -2; k <= 2; k++) s.box("LAMP", [k * 6 - 1.6, -0.7, -1.6], [k * 6 + 1.6, 0.7, 1.6], { ends: [false, false] });
@@ -477,6 +556,7 @@ model("donut", (s) => {
     s.paint(["COIN", "BLUE_LIGHT", "WHITE"][k % 3]).outward([[x - c + d * 0.3, y - d - c * 0.3, -4.75], [x + c + d * 0.3, y + d - c * 0.3, -4.75], [x + c - d * 0.3, y + d + c * 0.3, -4.75], [x - c - d * 0.3, y - d + c * 0.3, -4.75]], [x, y, 0]);
   }
 });
+model("snow", (s) => s.solid(["SALT", "SALT_SHADE"], [[[0, 0.7, 0]], [[0.5, 0, 0], [0, 0, 0.5], [-0.5, 0, 0], [0, 0, -0.5]], [[0, -0.7, 0]]]));
 model("speck", (s) => s.along("SPECK", [[-0.5, 0], [0, 0.07], [0.5, 0]], 3, { ends: [false, false] }));
 
 // The frigate of Captain Saltine, whose deck is at 0. It is 320 long and points ahead.
@@ -541,14 +621,16 @@ model("vent", (s) => {
   }
 });
 
-model("space", (s) => {
-  // Stars all around, and a planet of chocolate. They stay as far away as they are. The sky ends below the horizon,
-  // where there is ground in other missions, so here its last color goes on down.
+/** The sky ends below the horizon, where there is ground in most missions. In space its last color goes on down. */
+const skyBelow = (s) => {
   const [low, y] = [cos((SKY_ANGLES.at(-1) / 360) * TURN) * 1000, sin((SKY_ANGLES.at(-1) / 360) * TURN) * 1000];
   s.paint("SKY");
   const below = s.corner([0, -600, 0], { normal: [0, 1, 0], place: [0.5, 7.5 / 8] });
   const rim = Array.from({ length: 16 }, (_, k) => s.corner([-cos((k / 16) * TURN) * low, y, sin((k / 16) * TURN) * low], { normal: [0, 1, 0], place: [0.5, 7.5 / 8] }));
   rim.forEach((corner, k) => s.face(corner, rim[(k + 1) % 16], below));
+};
+/** Stars, only above the horizon if there is ground, and a planet of chocolate. They stay as far away as they are. */
+const stars = (s, ground) => {
   const random = randomizer(2026);
   for (const paint of ["STAR_BLUE", "STAR_WARM", "STAR"]) {
     s.paint(paint);
@@ -557,6 +639,7 @@ model("space", (s) => {
       const flat = sqrt(1 - up * up);
       const way = [cos(angle) * flat, up, sin(angle) * flat];
       const size = 2.2 + 3.4 * random() ** 3;
+      if (ground && up < 0) continue;
       const right = [-sin(angle), 0, cos(angle)];
       const over = [-cos(angle) * up, flat, -sin(angle) * up];
       const at = (x, y) => way.map((part, i) => part * 940 + right[i] * x + over[i] * y);
@@ -579,7 +662,12 @@ model("space", (s) => {
     s.paint(paint);
     for (let i = 0; i < 20; i++) s.outward([edge(from, i), edge(from, i + 1), edge(to, i + 1), edge(to, i)], [center[0], 9999, center[2]]);
   }
+};
+model("space", (s) => {
+  skyBelow(s);
+  stars(s, false);
 });
+model("night", (s) => stars(s, true));
 model("mountains", (s) => {
   // A ring of peaks that always stays as far away.
   const random = randomizer(77);
@@ -713,7 +801,7 @@ const shown = (color) => color.map((part) => floor(clamp(part / 255) * 31 + 0.5)
 
 function image(name, width, height, pixels, type = "direct") {
   writeFileSync(join(folder, "art", `${name}.png`), encodePng(width, height, pixels));
-  say(`        .asset ${name}, ${type}, file="art/${name}.png"${{ ground_art: ", levels=8", lake_art: ", levels=8", land_art: ", levels=6" }[name] ?? ""}`);
+  say(`        .asset ${name}, ${type}, file="art/${name}.png"${{ ground_art: ", levels=8", lake_art: ", levels=8", hull_art: ", levels=8", land_art: ", levels=6" }[name] ?? ""}`);
 }
 /** `paint` gets a place from 0 to 1, and is asked for 9 points of each pixel. */
 const texture = (name, width, height, paint) => image(name, width, height, Array.from({ length: width * height }, (_, at) => {
@@ -748,6 +836,22 @@ const texture = (name, width, height, paint) => image(name, width, height, Array
   const random = randomizer(21);
   const waves = Array.from({ length: 9 }, () => [floor(random() * 9) - 4, floor(random() * 9) - 4, random() * TURN, 0.6 + random()]);
   const noise = smooth(8);
+  // The surface of a station: plates of many sizes, seams, and windows with light behind them.
+  const plates = Array.from({ length: 64 }, () => [floor(random() * 3), random(), random()]);
+  texture("hull_art", 256, 256, (u, v) => {
+    const [x, y] = [floor(u * 8), floor(v * 8)];
+    const [split, tone, lit] = plates[y * 8 + x];
+    let [a, b] = [(u * 8) % 1, (v * 8) % 1];
+    let shade = tone;
+    if (split === 1) [shade, a] = [tone + (a < 0.5 ? 0.25 : 0), (a * 2) % 1];
+    if (split === 2) [shade, b] = [tone + (b < 0.5 ? 0.25 : 0), (b * 2) % 1];
+    if (a < 0.07 || b < 0.07) return [44, 36, 66];
+    if (a > 0.94 || b > 0.94) return [150, 144, 184];
+    const [c, d] = [floor(a * 8), floor(b * 8)];
+    if (lit > 0.62 && c > 1 && c < 6 && d === 4 && noise(c * 7 + x * 3, y * 5) > 0.4) return lit > 0.9 ? [255, 96, 80] : [255, 224, 140];
+    const grain = noise(u * 64, v * 64) * 0.2;
+    return mix([84, 76, 116], [132, 124, 164], clamp(shade * 0.7 + grain));
+  });
   texture("lake_art", 256, 256, (u, v) => {
     const [du, dv] = [0, 1].map((k) => 0.05 * waves.slice(k * 4, k * 4 + 4).reduce((sum, [a, b, c]) => sum + sin((a * u + b * v) * TURN + c), 0));
     const lines = waves.reduce((sum, [a, b, c, d]) => sum + d * sin(((a * 2) * (u + du) + (b * 2) * (v + dv)) * TURN + c), 0) / 4;
@@ -768,6 +872,7 @@ const SKIES = { flats: ["#2450a8", "#3c78d0", "#8cb4e4", "#f4b0b4", "#ffd2a4", "
   lake: ["#1c3c90", "#2c70cc", "#64b0e8", "#a8dcf0", "#e0f4ec", "#fffff0", "#b8e8e8"],
   belt: ["#080418", "#0c0824", "#1c0e40", "#3c1858", "#6c2c70", "#8c3c74", "#1c0e40"],
   milky: ["#02030c", "#050818", "#0a1434", "#1c3468", "#5c78b4", "#a4b4dc", "#0a1230"],
+  cellar: ["#04020c", "#080414", "#160a28", "#2c1840", "#4c2850", "#54305c", "#54305c"],
   // Nobody sees the sky in a tunnel, but its walls shine a little.
 };
 const between = (stops, at) => {
@@ -843,6 +948,12 @@ const FACES = {
     for (const x of [13.4, 26.6]) c.fill(oval(x, 11.5, 4.4, 3.4), "#ffc860").fill(oval(x, 11.5, 3, 2.2), orb("#205070", "#70c0e0", "#ffffff", x, 11.5, 3, 2.2));
     c.fill(poly([3, 40], [6, 36.4], [20, 38.6], [34, 36.4], [37, 40]), "#fff4e4");
     for (const side of [-1, 1]) c.fill(line(1.1, [20, 29.6], [20 + side * 6.5, 27.8]), "#2c1008").fill(line(0.9, [20 + side * 6.5, 27.8], [20 + side * 8, 25.6]), "#2c1008");
+  } },
+  // Lord Sodium, who built the Salt Cellar: a shaker with holes in his cap, and a crown on it.
+  sodium: { back: ["#401848", "#0c0414"], body: ["#5c5488", "#c0bce8", "#ffffff"], eyes: "angry", extra: (c) => {
+    c.fill(round(8, 6, 32, 17, 5), orb("#383050", "#8c88b0", "#e8e8ff", 20, 12, 13, 8));
+    for (const [x, y] of [[14, 11], [20, 9.6], [26, 11], [17, 13.4], [23, 13.4]]) c.fill(oval(x, y, 1.1), INK);
+    c.fill(poly([11, 7], [10, 0.6], [15, 4], [20, 0], [25, 4], [30, 0.6], [29, 7]), down("#ffe48c", "#e09020", 0, 7));
   } },
   // The Drain, who drinks lakes.
   drain: { back: ["#1c5c6c", "#08202c"], body: ["#2c2850", "#7868b0", "#c8c0f0"], eyes: "one", extra: (c) => {

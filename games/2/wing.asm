@@ -23,6 +23,7 @@
         .include "wing/free.asm"
         .include "wing/barrel.asm"
         .include "wing/convoy.asm"
+        .include "wing/cellar.asm"
         .include "wing/space.asm"
         .include "wing/frigate.asm"
         .include "wing/mill.asm"
@@ -109,7 +110,8 @@ title_begins:
         call print_score
         jmp  show_climb
 
-title:  ; The ship flies by itself.
+; The ship flies by itself, up and down and from side to side. Out: r8 and r9, for `steer`.
+fly_by_itself:
         ldw  r8, [stage_time]
         shl  r8, #6
         sin  p0, r8
@@ -123,6 +125,9 @@ title:  ; The ship flies by itself.
         mulf p0, #110
         ftoi p0, p0
         mov  r9, r0
+        ret
+
+title:  call fly_by_itself
         call steer
         call follow_ship
         call update_things
@@ -357,6 +362,57 @@ win:    ; Fly off.
         jeq  @last
         movp p0, #brief_begins
         jmp  go_to
-@last:  movp p0, #title_begins
+@last:  movp p0, #ending_begins
         jmp  go_to
 @done:  ret
+
+; ---- After the last mission ----
+
+ending_begins:
+        ldp  p5, [ending]
+        call load_part
+        call clear_things
+        call clear_text
+        call hide_signs
+        call hush_radio
+        call launch
+        call call_wingmates
+        call begin_script
+        ldp  p5, [level]
+        ldp  p0, [p5 + LEVEL_SONG]
+        call play_tune
+        movp p0, #home
+        stp  [stage], p0
+        ret
+
+; The ship flies by itself while the crew talks. Then it says that this is the end.
+home:   call run_script
+        call fly_by_itself
+        sar  r8, #1                   ; but calmly
+        sar  r9, #1
+        call steer
+        call follow_ship
+        call fly_wingmates
+        call update_things
+        call update_radio
+        ldw  r0, [won]
+        test r0, r0
+        jeq  @leave
+        call hush_radio
+        print_at the_end_text, 17, 3, GOLD_TEXT
+        print_at thanks_text, 10, 5, WHITE_TEXT
+        print_at score_text, 13, 7, WHITE_TEXT
+        ldp  p0, [score]
+        movp p1, #TEXT + (7 * 64 + 20) * 4
+        call print_score
+@leave: ldw  r0, [stage_time]
+        cmp  r0, #60
+        jltu @done
+        ldw  r0, [PORT1_PRESSED]
+        test r0, #PAD_START
+        jeq  @done
+        movp p0, #title_begins
+        jmp  go_to
+@done:  ret
+the_end_text: .byte "THE END", 0
+thanks_text: .byte "THANK YOU FOR FLYING!", 0

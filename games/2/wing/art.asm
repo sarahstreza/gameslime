@@ -20,6 +20,12 @@
         .asset carrier_mesh, mesh, file="art/carrier.obj"
         .asset shaft_mesh, mesh, file="art/shaft.obj"
         .asset tunnel_mesh, mesh, file="art/tunnel.obj"
+        .asset trench_mesh, mesh, file="art/trench.obj"
+        .asset mast_mesh, mesh, file="art/mast.obj"
+        .asset mouth_mesh, mesh, file="art/mouth.obj"
+        .asset wall_mesh, mesh, file="art/wall.obj"
+        .asset port_mesh, mesh, file="art/port.obj"
+        .asset cellar_mesh, mesh, file="art/cellar.obj"
         .asset slab_mesh, mesh, file="art/slab.obj"
         .asset post_mesh, mesh, file="art/post.obj"
         .asset drain_mesh, mesh, file="art/drain.obj"
@@ -39,12 +45,14 @@
         .asset boulder_mesh, mesh, file="art/boulder.obj"
         .asset cookie_mesh, mesh, file="art/cookie.obj"
         .asset donut_mesh, mesh, file="art/donut.obj"
+        .asset snow_mesh, mesh, file="art/snow.obj"
         .asset speck_mesh, mesh, file="art/speck.obj"
         .asset frigate_mesh, mesh, file="art/frigate.obj"
         .asset tanker_mesh, mesh, file="art/tanker.obj"
         .asset tower_mesh, mesh, file="art/tower.obj"
         .asset vent_mesh, mesh, file="art/vent.obj"
         .asset space_mesh, mesh, file="art/space.obj"
+        .asset night_mesh, mesh, file="art/night.obj"
         .asset mountains_mesh, mesh, file="art/mountains.obj"
         .asset sky_mesh, mesh, file="art/sky.obj"
         .asset ground_mesh, mesh, file="art/ground.obj"
@@ -160,6 +168,7 @@ lake_heights:
 
 ; ---- Textures, and pictures for the screen
         .asset ground_art, direct, file="art/ground_art.png", levels=8
+        .asset hull_art, direct, file="art/hull_art.png", levels=8
         .asset lake_art, direct, file="art/lake_art.png", levels=8
         .asset land_art, direct, file="art/land_art.png", levels=6
         .asset glow_art, direct, file="art/glow_art.png"
@@ -171,6 +180,8 @@ lake_heights:
         .asset belt_around, direct, file="art/belt_around.png"
         .asset milky_sky, direct, file="art/milky_sky.png"
         .asset milky_around, direct, file="art/milky_around.png"
+        .asset cellar_sky, direct, file="art/cellar_sky.png"
+        .asset cellar_around, direct, file="art/cellar_around.png"
         .asset mama_face_0, direct, file="art/mama_face_0.png"
         .asset mama_face_1, direct, file="art/mama_face_1.png"
         .asset pip_face_0, direct, file="art/pip_face_0.png"
@@ -183,6 +194,8 @@ lake_heights:
         .asset saltine_face_1, direct, file="art/saltine_face_1.png"
         .asset baron_face_0, direct, file="art/baron_face_0.png"
         .asset baron_face_1, direct, file="art/baron_face_1.png"
+        .asset sodium_face_0, direct, file="art/sodium_face_0.png"
+        .asset sodium_face_1, direct, file="art/sodium_face_1.png"
         .asset drain_face_0, direct, file="art/drain_face_0.png"
         .asset drain_face_1, direct, file="art/drain_face_1.png"
         .asset shield_strip, direct, file="art/shield_strip.png"

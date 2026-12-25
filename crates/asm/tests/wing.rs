@@ -256,7 +256,7 @@ impl Pilot {
         }
         let flat = way[0].hypot(way[2]);
         // Do not fly into a pump, but past it, and far enough away to turn around.
-        self.passing = ["pump", "tanker"].contains(&&*kind) && flat < if self.passing { 190.0 } else { 55.0 };
+        self.passing = ["pump", "tanker", "mast"].contains(&&*kind) && flat < if self.passing { 190.0 } else { 55.0 };
         if self.passing {
             let ahead = self.numbers(self.at("ahead"));
             way = [ahead[0], 0.2, ahead[2]];
@@ -412,7 +412,15 @@ fn missions_follow_each_other() {
             pilot.start();
         }
     }
-    // After the last mission comes the title.
+    // After the last mission the crew flies home and talks. Then the title comes.
+    pilot.hold(START, [0, 0], 2);
+    pilot.hold(0, [0, 0], 2);
+    assert_eq!(pilot.stage(), "home");
+    let begin = pilot.frames;
+    while pilot.get("won") == 0 {
+        assert!(pilot.frames - begin < 2000, "the ending does not end");
+        pilot.hold(0, [0, 0], 10);
+    }
     pilot.hold(START, [0, 0], 2);
     pilot.hold(0, [0, 0], 2);
     assert_eq!(pilot.stage(), "title");
@@ -459,7 +467,7 @@ fn missions_are_complete() {
                     foes += 1;
                 }
                 6 => {
-                    assert!(pilot.word(at + 2) < 7);
+                    assert!(pilot.word(at + 2) < 8);
                     fits(&text(pilot.long(at + 4)));
                 }
                 12 => assert!(pilot.label(pilot.long(at + 2)).ends_with("_song")),
@@ -951,4 +959,64 @@ fn the_baron_rolls_away_and_calls_for_help() {
     pilot.set("boss_health", 28);
     pilot.hold(0, [0, 0], 30);
     assert_eq!(hunters(&pilot), before + 2);
+}
+
+/// Load a part of a mission, as the script does when the ship flies into it. Its script waits.
+fn enter(pilot: &mut Pilot, part: &str) {
+    let part = pilot.map.labels.iter().find(|(_, _, name)| name == part).unwrap().1;
+    // A script of one command, `enter`, in the place of the last bit, which nothing uses yet.
+    let command = pilot.at("bits") + 39 * 68;
+    let bytes = [&20u16.to_le_bytes()[..], &part.to_le_bytes()].concat();
+    (command..).zip(bytes).for_each(|(address, byte)| pilot.machine.poke(address, byte));
+    pilot.set_long("script", command);
+    pilot.set("script_wait", 0);
+    pilot.set("entered", 1);
+    // Copying the ground and the sky takes longer than a frame.
+    pilot.hold(0, [0, 0], 5);
+    assert_eq!(pilot.long(pilot.at("level")), part);
+    pilot.set("script_wait", 5000);
+}
+
+#[test]
+fn the_other_generators_burn_out() {
+    let mut pilot = Pilot::playing_mission(4);
+    pilot.hold(0, [0, 0], 3);
+    let count = |pilot: &Pilot, kind: &str| pilot.things("foes", FOES).iter().filter(|foe| foe.kind == kind).count();
+    assert_eq!(count(&pilot, "mast"), 7);
+    pilot.set("script_wait", 5000);
+    pilot.hold(0, [0, 0], 60);
+    assert_eq!(count(&pilot, "mast"), 7);
+    pilot.put("foes", "mouth", [0.0; 3], [0.0; 3]);
+    pilot.put_ship([400.0, 60.0, -400.0]);
+    pilot.hold(0, [0, 0], 600);
+    assert_eq!((count(&pilot, "mast"), count(&pilot, "mouth")), (0, 1));
+}
+
+#[test]
+fn a_missed_hole_can_be_tried_again() {
+    let mut pilot = Pilot::playing_mission(4);
+    enter(&mut pilot, "cellar_trench");
+    pilot.put("foes", "wall", [0.0, 0.0, 430.0], [0.0; 3]);
+    pilot.hold(0, [0, 0], 2);
+    assert_eq!((pilot.get("boss_most"), pilot.get("boss_health")), (120, 120));
+    pilot.set("boss_health", 50);
+    let wall = |pilot: &Pilot| {
+        let wall = pilot.things("foes", FOES).into_iter().find(|foe| foe.kind == "wall").unwrap();
+        wall.place[2] - pilot.ship()[2]
+    };
+    let mut before = wall(&pilot);
+    let mut frames = 0;
+    while wall(&pilot) <= before {
+        before = wall(&pilot);
+        pilot.set("hull", 96);
+        pilot.hold(0, [0, 0], 1);
+        frames += 1;
+        assert!(frames < 500, "the ship flies into the wall");
+    }
+    assert!(before > 40.0 && wall(&pilot) > 400.0, "from {before} to {}", wall(&pilot));
+    assert_eq!(pilot.get("boss_health"), 50);
+    // Without it, the wall breaks and the ship is through.
+    pilot.set("boss_health", 0);
+    pilot.hold(0, [0, 0], 200);
+    assert_eq!((pilot.get("entered"), pilot.get("boss_most")), (1, 0));
 }
