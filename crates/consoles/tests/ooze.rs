@@ -1,0 +1,641 @@
+//! Ooze, the operating system of Slime Station 1: its kernel, its shell and its programs, used like a
+//! person would, and by small programs that are written here.
+
+use slime_consoles::station;
+use slime_core2::keyboard::{Action, KeyEvent};
+use slime_core2::{Device, Machine, Model, Station};
+use slime_disk::{Disk, START, date};
+use std::path::Path;
+use std::sync::OnceLock;
+
+const GAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/station");
+const DISK: usize = 0;
+const PROGRAMS: [&str; 7] = ["cat", "count", "echo", "kill", "ls", "ps", "sleep"];
+
+/// Assemble a file, or `source` as if it were a file in the folder `games/station`.
+fn build(name: &str, source: Option<&str>) -> Vec<u8> {
+    assemble(name, source).rom
+}
+
+fn assemble(name: &str, source: Option<&str>) -> slime_asm::Output {
+    let first = Path::new(GAMES).join(name);
+    let read = |path: &str| match source {
+        Some(source) if Path::new(path) == first => Ok(source.as_bytes().to_vec()),
+        _ => std::fs::read(path).map_err(|error| error.to_string()),
+    };
+    slime_asm::assemble(first.to_str().unwrap(), &read).unwrap_or_else(|errors| panic!("{name}: {}", errors[0]))
+}
+
+/// A program for Ooze, from what comes after its header.
+fn tool(code: &str) -> Vec<u8> {
+    let source = format!(
+        ".console 3\n.title \"test\"\n.id \"test\"\n.system \"ooze\"\n.reset start\n.include \"shared/tool.asm\"\n{code}"
+    );
+    build("test.asm", Some(&source))
+}
+
+fn kernel() -> &'static slime_asm::Output {
+    static KERNEL: OnceLock<slime_asm::Output> = OnceLock::new();
+    KERNEL.get_or_init(|| assemble("ooze/kernel/kernel.asm", None))
+}
+
+/// Read a variable of 2 bytes that the kernel has.
+fn variable(m: &Machine<Station>, name: &str) -> u16 {
+    let (at, _, _) = kernel().map.variables.iter().find(|(_, _, other)| other == name).unwrap();
+    u16::from_le_bytes([m.peek(*at).unwrap(), m.peek(at + 1).unwrap()])
+}
+
+/// The disk of a new computer, with more files.
+fn disk(files: &[(&str, &[u8])]) -> Disk {
+    disk_of(Device::DISK_SIZE, files)
+}
+
+/// The same, but it has only 1 MB.
+fn small_disk(files: &[(&str, &[u8])]) -> Disk {
+    disk_of(1 << 20, files)
+}
+
+fn disk_of(size: usize, files: &[(&str, &[u8])]) -> Disk {
+    static SYSTEM: OnceLock<Vec<(String, Vec<u8>)>> = OnceLock::new();
+    let system = SYSTEM.get_or_init(|| {
+        let mut system = vec![
+            (START.to_string(), kernel().rom.clone()),
+            ("system/shell".to_string(), build("ooze/shell.asm", None)),
+        ];
+        for name in PROGRAMS {
+            system.push((format!("system/programs/{name}"), build(&format!("ooze/programs/{name}.asm"), None)));
+        }
+        system
+    });
+    let mut disk = Disk::new(size, "Test").unwrap();
+    system.iter().for_each(|(path, bytes)| disk.write(path, bytes, true, 0).unwrap());
+    files.iter().for_each(|(path, bytes)| disk.write(path, bytes, true, 0).unwrap());
+    disk
+}
+
+/// A computer that has started Ooze from a disk.
+fn computer(disk: &Disk) -> Machine<Station> {
+    let mut m = station(None);
+    m.set_clock(date::parse("1995-12-25 09:30").unwrap());
+    m.plug(DISK, Some(Device::disk(disk.data().to_vec())));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    m
+}
+
+fn run(m: &mut Machine<Station>, frames: u64) {
+    m.run_frames(frames).unwrap_or_else(|report| panic!("{report}\n{}", screen(m)));
+}
+
+/// Wait until the last row that has text ends in `end`, for 20 seconds at most.
+fn until(m: &mut Machine<Station>, end: &str) {
+    for _ in 0..1200 {
+        run(m, 1);
+        if screen(m).ends_with(&format!("{}\n", end.trim_end())) {
+            return;
+        }
+    }
+    panic!("no {end:?} at the end of:\n{}", screen(m));
+}
+
+fn type_keys(m: &mut Machine<Station>, text: &str) {
+    for character in text.chars() {
+        KeyEvent::typing(character).into_iter().for_each(|event| m.add_key(event));
+        run(m, 1);
+    }
+}
+
+fn press(m: &mut Machine<Station>, key: u8, character: u16, modifiers: u8) {
+    for action in [Action::Press, Action::Release] {
+        m.add_key(KeyEvent { key, action, character, modifiers });
+    }
+    run(m, 1);
+}
+
+fn control(m: &mut Machine<Station>, letter: u8) {
+    press(m, letter - b'a' + 4, u16::from(letter), 2);
+}
+
+/// Type a command, wait until it is done, and return what is on the screen after it.
+fn command(m: &mut Machine<Station>, line: &str) -> String {
+    type_keys(m, &format!("{line}\n"));
+    until(m, "> ");
+    after(m, line)
+}
+
+/// What is on the screen between the last time `line` was typed and the last prompt.
+fn after(m: &Machine<Station>, line: &str) -> String {
+    let screen = screen(m);
+    let start = screen.rfind(&format!("> {line}\n")).unwrap_or_else(|| panic!("no {line:?} in:\n{screen}"));
+    let rest = &screen[start + line.len() + 3..];
+    rest.trim_end().rsplit_once('\n').map_or(String::new(), |(output, _)| format!("{output}\n"))
+}
+
+/// The text on the screen under the bar, up to the last row that has any.
+fn screen(m: &Machine<Station>) -> String {
+    let word = |at: u32| u32::from(m.peek(at).unwrap()) | u32::from(m.peek(at + 1).unwrap()) << 8;
+    let first = u32::from(variable(m, "first_row"));
+    let row = |row: u32| {
+        let map = Station::VIDEO.start + 0x4000 + (first + row) % 32 * 1024;
+        let letters = (0..80).map(|column| char::from_u32(word(map + column * 4) / 2 + 32).unwrap_or('?'));
+        letters.collect::<String>().trim_end().to_string()
+    };
+    format!("{}\n", (0..29).map(row).collect::<Vec<_>>().join("\n").trim_end())
+}
+
+/// What is on the computer's disk now.
+fn now(m: &Machine<Station>) -> Disk {
+    Disk::open(m.device(DISK).unwrap().data().to_vec()).unwrap()
+}
+
+#[test]
+fn runs_programs() {
+    let mut m = computer(&disk(&[]));
+    assert_eq!(command(&mut m, "echo Hello,   'big   world'"), "Hello, big   world\n");
+    assert_eq!(command(&mut m, "echo; echo a;echo \"it's\" # nothing"), "\na\nit's\n");
+    assert_eq!(command(&mut m, "nonsense"), "nonsense is not a program. Type help to see some.\n");
+    assert_eq!(command(&mut m, "system/start"), "system/start: It is not a program for Ooze\n");
+    assert_eq!(command(&mut m, "/system"), "/system: It is a folder\n");
+    assert_eq!(command(&mut m, "echo 'a"), "A quote has no end.\n");
+}
+
+#[test]
+fn lists_folders() {
+    let mut m = computer(&disk(&[("programs/hop", b"1"), ("Notes/a b", b"four"), ("notes", &[7; 9000])]));
+    assert_eq!(command(&mut m, "ls"), "Notes/\nnotes\nprograms/\nsystem/\n");
+    let long = command(&mut m, "ls -l");
+    assert!(
+        long.contains("\n      9000  1995-01-01 00:00  notes\n            1995-01-01 00:00  programs/\n"),
+        "{long}"
+    );
+    assert_eq!(
+        command(&mut m, "ls Notes notes nothing"),
+        "Notes:\na b\nnotes\nnothing: There is no such file or folder\n"
+    );
+    command(&mut m, "cd Notes");
+    assert!(screen(&m).ends_with("\n/Notes>\n"));
+}
+
+#[test]
+fn moves_bytes_between_files_and_programs() {
+    let long: Vec<u8> = (0..150_000).map(|at| b"0123456789abcdefghijklmnopqrstuvwxyz\n"[at % 37]).collect();
+    let mut m = computer(&disk(&[("long", &long), ("short", b"few\n")]));
+    assert_eq!(command(&mut m, "cat short"), "few\n");
+    assert_eq!(command(&mut m, "cat short long short > together"), "");
+    assert_eq!(now(&m).read("together").unwrap(), [b"few\n", &long[..], b"few\n"].concat());
+    assert_eq!(command(&mut m, "cat < long | cat | cat - > /copy"), "-: There is no such file or folder\n");
+    assert_eq!(command(&mut m, "cat < long | cat | cat > /copy"), "");
+    assert!(now(&m).read("copy").unwrap() == long);
+    assert_eq!(command(&mut m, "echo one > copy; echo two >> copy; cat copy"), "one\ntwo\n");
+    assert_eq!(now(&m).read("copy").unwrap(), b"one\ntwo\n");
+    assert_eq!(command(&mut m, "cat long >> copy; cat short >> copy"), "");
+    assert_eq!(now(&m).read("copy").unwrap(), [b"one\ntwo\n", &long[..], b"few\n"].concat());
+    assert_eq!(command(&mut m, "count | echo it ends"), "it ends\n");
+    let free = now(&m).free();
+    command(&mut m, "echo > copy; echo > together");
+    assert_eq!(now(&m).free(), free + 2 * 37 * 4096 - 2 * 4096);
+}
+
+#[test]
+fn many_programs_run_at_once() {
+    let mut m = computer(&disk(&[]));
+    let list = command(&mut m, "count 3 > a & count 2 > b & ps");
+    assert_eq!(
+        list,
+        "[3]\n[4]\nNUMBER PARENT CPU time KBytes  State    Program\n\
+         \x20    1     0      0.00      9  waiting  ooze\n\
+         \x20    2     1      0.00     15  running  shell\n\
+         \x20    3     2      0.00     10  waiting  count\n\
+         \x20    4     2      0.00     10  waiting  count\n\
+         \x20    5     2      0.00     11  running  ps\n"
+    );
+    run(&mut m, 240);
+    assert_eq!(command(&mut m, "cat a b"), "1\n2\n3\n1\n2\n[3] has ended\n[4] has ended\n");
+    // Programs that never wait share the CPU: each has a third of these 3 seconds or so.
+    let busy = tool("start: jmp start\n");
+    let mut m = computer(&disk(&[("programs/busy", &busy)]));
+    let list = command(&mut m, "busy & busy & busy & sleep 3; ps; kill 3 4 5; ps");
+    let times: Vec<f32> = list
+        .lines()
+        .filter(|line| line.ends_with("running  busy"))
+        .map(|line| line.split_whitespace().nth(2).unwrap().parse().unwrap())
+        .collect();
+    assert_eq!(times.len(), 3, "{list}");
+    assert!(times.iter().all(|time| (0.95..1.1).contains(time)), "{list}");
+}
+
+#[test]
+fn control_c_ends_what_runs_in_front() {
+    let mut m = computer(&disk(&[]));
+    type_keys(&mut m, "count 100 > /back &\ncount | cat\n");
+    run(&mut m, 90);
+    control(&mut m, b'c');
+    until(&mut m, "> ");
+    assert_eq!(after(&m, "count | cat"), "1\n2\n");
+    run(&mut m, 120);
+    let list = command(&mut m, "ps");
+    assert_eq!(list.lines().filter(|line| line.ends_with("count")).count(), 1, "{list}");
+    // And what was being typed goes.
+    type_keys(&mut m, "echo no");
+    control(&mut m, b'c');
+    assert_eq!(command(&mut m, "echo yes"), "yes\n");
+    assert!(screen(&m).contains("/> echo no^C\n/> echo yes\nyes\n/>\n"), "{}", screen(&m));
+}
+
+#[test]
+fn the_end_of_the_input() {
+    let mut m = computer(&disk(&[]));
+    type_keys(&mut m, "cat > /note\nMilk\nBread\n");
+    control(&mut m, b'd');
+    until(&mut m, "> ");
+    assert_eq!(now(&m).read("note").unwrap(), b"Milk\nBread\n");
+    // The shell ends too, and another one starts.
+    command(&mut m, "cd system");
+    control(&mut m, b'd');
+    run(&mut m, 60);
+    assert!(screen(&m).ends_with("\n/>\n"), "{}", screen(&m));
+}
+
+#[test]
+fn lines_can_be_changed() {
+    let (home, end, delete, left, up, down) = (74, 77, 76, 80, 82, 81);
+    let mut m = computer(&disk(&[]));
+    type_keys(&mut m, "ho one two");
+    [home, delete, delete].into_iter().for_each(|key| press(&mut m, key, 0, 0));
+    type_keys(&mut m, "echo");
+    press(&mut m, end, 0, 0);
+    press(&mut m, left, 0, 0);
+    type_keys(&mut m, "\u{8}\u{8}s\n");
+    until(&mut m, "> ");
+    assert_eq!(after(&m, "echo one so"), "one so\n");
+    command(&mut m, "echo b");
+    [up, up, up, down].into_iter().for_each(|key| press(&mut m, key, 0, 0));
+    assert!(screen(&m).ends_with("/> echo b\n"));
+    press(&mut m, up, 0, 0);
+    type_keys(&mut m, "!\n");
+    until(&mut m, "> ");
+    assert_eq!(after(&m, "echo one so!"), "one so!\n");
+    // A line longer than a row, at the bottom of the screen.
+    let long = "0123456789".repeat(20);
+    for _ in 0..12 {
+        type_keys(&mut m, &format!("echo {long}\n"));
+        until(&mut m, "> ");
+    }
+    let row = |from: usize, to: usize| "0123456789".repeat(21)[from..to].to_string();
+    let shown = format!(
+        "/> echo {}\n{}\n{}\n{}\n{}\n{}\n/>\n",
+        row(0, 72),
+        row(2, 82),
+        row(2, 50),
+        row(0, 80),
+        row(0, 80),
+        row(0, 40)
+    );
+    assert!(screen(&m).ends_with(&shown), "{}\n{shown}", screen(&m));
+}
+
+#[test]
+fn a_program_that_fails_only_ends_itself() {
+    let mut m = computer(&disk(&[
+        ("programs/bad", &tool("start: movp p0, #$FFFFF0\nldw r0, [p0 + 1]\n")),
+        ("programs/deep", &tool("start: call start\n")),
+        ("programs/busy", &tool("start: jmp start\n")),
+        ("programs/path", &tool("start: movp p0, #$FFFF00\nmov r2, #0\ncall ooze_open\njmp succeed\n")),
+    ]));
+    assert_eq!(
+        command(&mut m, "bad"),
+        "bad stopped at $101032E: $FFFFF1 is odd, but words, pairs and code are at even a\nddresses.\n"
+    );
+    let text = command(&mut m, "deep");
+    assert!(text.starts_with("deep stopped at $1010328: "), "{text}");
+    // Even in the kernel, where it had the lock for files.
+    let text = command(&mut m, "path");
+    assert!(text.contains("stopped at $1012"), "{text}");
+    assert_eq!(command(&mut m, "ls"), "programs/\nsystem/\n");
+    assert_eq!(command(&mut m, "busy & deep; echo still here").lines().last(), Some("still here"));
+}
+
+/// What the calls themselves give, in a program that writes each result.
+const CALLS: &str = r#"
+        .var buffer, 256
+        .var other, 256
+        .var place, 4
+
+        .macro show call
+        call \call
+        call show_result
+        .endm
+        .macro on path, call
+        movp p0, #\path
+        call \call
+        call show_result
+        .endm
+
+start:  on folder, ooze_make_folder             ; 0
+        on folder, ooze_make_folder             ; EXISTS
+        on folder_in_it, ooze_make_folder       ; 0
+        on nowhere, ooze_make_folder            ; NOT_FOUND
+        on in_a_file, ooze_make_folder          ; NOT_A_FOLDER
+        on folder, ooze_remove                  ; NOT_EMPTY
+        on folder, ooze_set_folder              ; 0
+        on up, ooze_remove                      ; BAD_ARGUMENT, as it is the outermost folder
+        on b, ooze_remove                       ; 0
+        call new_line
+
+        mov  r2, #OPEN_APPEND                   ; 3
+        on a, ooze_open
+        mov  r8, r0
+        movp p1, #text
+        movp p2, #10                            ; 10
+        show ooze_write
+        mov  r2, #OPEN_READ                     ; IN_USE
+        on a, ooze_open
+        on a, ooze_remove                       ; IN_USE
+        mov  r0, r8
+        show ooze_close                         ; 0
+        mov  r0, r8
+        show ooze_close                         ; NO_SUCH_STREAM
+        mov  r2, #OPEN_CHANGE                   ; 3
+        on a, ooze_open
+        mov  r8, r0
+        movp p1, #4
+        show ooze_seek                          ; 4
+        mov  r0, r8
+        movp p1, #text
+        movp p2, #2
+        show ooze_write                         ; 2
+        mov  r0, r8
+        movp p1, #buffer
+        movp p2, #100
+        show ooze_read                          ; 4
+        mov  r0, r8
+        movp p1, #11
+        show ooze_seek                          ; BAD_ARGUMENT
+        mov  r0, r8
+        show ooze_close
+        call new_line
+        movp p0, #buffer
+        call print                              ; 6789
+        call new_line
+
+        movp p1, #b
+        on a, ooze_rename                       ; 0
+        movp p1, #outside
+        on b, ooze_rename                       ; 0
+        movp p1, #buffer
+        on b, ooze_status                       ; NOT_FOUND
+        movp p1, #buffer
+        on outside, ooze_status                 ; 0
+        movp p1, #inside
+        on folder, ooze_rename                  ; BAD_ARGUMENT
+        movp p1, #folder
+        on outside, ooze_rename                 ; EXISTS
+        movp p1, #file
+        on outside, ooze_rename                 ; 0, in place of the one that was there
+        mov  r2, #1
+        on file, ooze_mark                      ; 0
+        on file, ooze_set_folder                ; NOT_A_FOLDER
+        call new_line
+        movp p0, #buffer + ENTRY_NAME
+        call print                              ; outside
+        ldp  p0, [buffer + ENTRY_BYTES]
+        call show_result                        ; 10
+        call new_line
+
+        mov  r0, #1
+        movp p1, #buffer
+        show ooze_disk                          ; 0
+        mov  r0, #2
+        movp p1, #buffer
+        show ooze_disk                          ; NOT_FOUND
+        movp p0, #0
+        show ooze_disk                          ; BAD_ARGUMENT
+        movp p0, #100000
+        call ooze_allocate
+        stp  [place], p0
+        movp p1, #100000
+        addp p1, p0
+        mov  r4, #1
+        stw  [p1 - 2], r4
+        show ooze_free                          ; 0
+        ldp  p0, [place]
+        show ooze_free                          ; BAD_ARGUMENT
+        movp p0, #100000000
+        show ooze_allocate                      ; NO_MEMORY
+        mov  r0, #OUTPUT
+        movp p1, #$FFFFF0
+        movp p2, #10
+        show ooze_write                         ; BAD_ARGUMENT: there is no memory
+        mov  r0, #1
+        show ooze_kill                          ; NO_SUCH_PROCESS: the kernel's own does not end
+        mov  r0, #999
+        show ooze_kill                          ; NO_SUCH_PROCESS
+        mov  r0, #0
+        mov  r1, #0
+        show ooze_wait                          ; NO_SUCH_PROCESS
+        show OOZE + 8 * 127                     ; UNKNOWN_CALL
+        movp p0, #other
+        show ooze_get_folder                    ; 0
+        movp p0, #other
+        call print                              ; /folder
+        jmp  succeed
+
+show_result:                                    ; p0 stays
+        pushp p4
+        pushp p0
+        movp p4, p0
+        cmpp p4, #0
+        jges @number
+        mov  r0, #'-'
+        call put_char
+        negp p4
+@number:
+        movp p0, p4
+        call print_number
+        mov  r0, #' '
+        call put_char
+        popp p0
+        popp p4
+        ret
+
+text:         .byte "0123456789"
+folder:       .byte "/folder", 0
+folder_in_it: .byte "/folder/./b", 0
+nowhere:      .byte "/nowhere/b", 0
+in_a_file:    .byte "/file/b", 0
+inside:       .byte "/folder/inside", 0
+outside:      .byte "../outside", 0
+file:         .byte "//file", 0
+up:           .byte "..", 0
+a:            .byte "a", 0
+b:            .byte "b", 0
+"#;
+
+#[test]
+fn the_calls_give_results_and_errors() {
+    let mut m = computer(&disk(&[("programs/calls", &tool(CALLS)), ("file", &[1; 5000])]));
+    assert_eq!(
+        command(&mut m, "calls"),
+        "0 -4 0 -1 -3 -5 0 -15 0\n\
+         3 10 -8 -8 0 -12 3 4 2 4 -15 0\n6789\n\
+         0 0 -1 0 -15 -4 0 0 -3\noutside10\n\
+         0 -1 -15 0 -15 -10 -15 -13 -13 -13 -17 0 /folder\n"
+    );
+    assert_eq!(now(&m).read("file").unwrap(), b"0123016789");
+}
+
+#[test]
+fn a_power_cut_leaves_one_name() {
+    let rename = tool(
+        "start: call take_arguments\ncall next_argument\nmovp p4, p0\ncall next_argument\nmovp p1, p0\n\
+         movp p0, p4\ncall ooze_rename\ncmpp p0, #0\njeq succeed\nmovp p1, p0\nmovp p0, p4\n\
+         call complain\njmp fail\n",
+    );
+    let files: &[(&str, &[u8])] =
+        &[("programs/rename", &rename), ("a/one", &[1; 9000]), ("b/two", &[2; 5000]), ("b/more/c", b"3")];
+    for line in ["rename a/one b/one", "rename a/one b/two", "rename b/more a/more"] {
+        cut_power(files, line, |disk, change| {
+            let names = |path: &str| {
+                disk.list(path).unwrap().into_iter().map(|entry| format!("{path}/{}", entry.name)).collect::<Vec<_>>()
+            };
+            let all = [names("a"), names("b")].concat();
+            let one = all.iter().filter(|path| !path.ends_with("more") && disk.read(path).unwrap() == [1; 9000]);
+            assert_eq!(one.count(), 1, "{line}, change {change}: {all:?}");
+            assert_eq!(all.iter().filter(|path| path.ends_with("more")).count(), 1, "{line}, change {change}: {all:?}");
+        });
+    }
+    // The computer itself makes the changes that it finds.
+    let noted = std::cell::RefCell::new(None);
+    cut_power(files, "rename a/one b/two", |disk, _| {
+        if disk.noted {
+            noted.borrow_mut().get_or_insert(disk.raw.clone());
+        }
+    });
+    let mut m = station(None);
+    m.plug(DISK, Some(Device::disk(noted.take().expect("there were changes in the header"))));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "ls a b"), "a:\nb:\nmore/\ntwo\n");
+    assert_eq!(m.device(DISK).unwrap().data()[52], 0);
+    assert!(now(&m).read("b/two").unwrap() == [1; 9000]);
+}
+
+/// What a power cut leaves: the disk as this repairs it, and as it was.
+struct Left {
+    disk: Disk,
+    raw: Vec<u8>,
+    noted: bool,
+}
+
+impl std::ops::Deref for Left {
+    type Target = Disk;
+    fn deref(&self) -> &Disk {
+        &self.disk
+    }
+}
+
+/// Run a command and look at the disk each time that it has changed: what a power cut would leave.
+fn cut_power(files: &[(&str, &[u8])], line: &str, look: impl Fn(&Left, usize)) {
+    let mut m = computer(&small_disk(files));
+    while m.device_mut(DISK).unwrap().take_change().is_some() {}
+    type_keys(&mut m, line);
+    KeyEvent::typing('\n').into_iter().for_each(|event| m.add_key(event));
+    let mut changes = 0;
+    let mut quiet = 0;
+    while quiet < 150_000 {
+        (0..20).for_each(|_| m.step().unwrap());
+        quiet += 1;
+        let mut changed = false;
+        while m.device_mut(DISK).unwrap().take_change().is_some() {
+            changed = true;
+        }
+        if changed {
+            quiet = 0;
+            changes += 1;
+            let raw = m.device(DISK).unwrap().data().to_vec();
+            let disk = Disk::open(raw.clone()).unwrap_or_else(|error| panic!("change {changes}: {error}"));
+            look(&Left { disk, noted: raw[52] != 0, raw }, changes);
+        }
+    }
+    assert!(changes > 2, "{changes}");
+}
+
+#[test]
+fn a_power_cut_leaves_the_old_file_or_the_new_one() {
+    let old = [b'o'; 6000];
+    let new = [b'n'; 9000];
+    let files: &[(&str, &[u8])] = &[("file", &old), ("new", &new)];
+    cut_power(files, "cat new > file", |disk, change| {
+        let file = disk.read("file").unwrap();
+        assert!(file == old || file == new, "change {change}: {} bytes", file.len());
+    });
+    cut_power(files, "cat new new >> file", |disk, change| {
+        let file = disk.read("file").unwrap();
+        assert!(file == old || file == [&old[..], &new, &new].concat(), "change {change}: {} bytes", file.len());
+    });
+}
+
+#[test]
+fn other_disks_are_in_the_folder_disks() {
+    let mut other = Disk::new(1 << 20, "Other").unwrap();
+    other.write("a/b", b"Far away\n", false, 0).unwrap();
+    let mut m = station(None);
+    m.plug(DISK, Some(Device::disk(disk(&[("disks", b"hidden")]).data().to_vec())));
+    m.plug(2, Some(Device::disk(other.data().to_vec())));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    assert_eq!(
+        command(&mut m, "ls /disks /disks/3 /disks/2"),
+        "/disks:\n1/\n3/\n/disks/3:\na/\n/disks/2: There is no such file or folder\n"
+    );
+    assert_eq!(command(&mut m, "cat /disks/3/a/b"), "Far away\n");
+    assert_eq!(command(&mut m, "cd /disks/3/a; cat b > ../c; cat /disks/1/system/start > d"), "");
+    let other = Disk::open(m.device(2).unwrap().data().to_vec()).unwrap();
+    assert_eq!(other.read("c").unwrap(), b"Far away\n");
+    assert!(other.read("a/d").unwrap() == kernel().rom);
+}
+
+#[test]
+fn a_full_disk() {
+    let free = small_disk(&[]).free();
+    let mut m = computer(&small_disk(&[("big", &vec![1; free - 40_000]), ("small", &[2; 9000])]));
+    assert_eq!(command(&mut m, "cat small big > copy"), "The output: The disk is full\n");
+    // What fits stays, as nobody can know what a program wants to do with it.
+    let left = now(&m);
+    assert_eq!(left.free(), 0);
+    assert_eq!(left.read("copy").unwrap()[..9000], [2; 9000]);
+    assert_eq!(command(&mut m, "> copy; cat small > copy"), "");
+    assert_eq!(now(&m).read("copy").unwrap(), [2; 9000]);
+}
+
+#[test]
+fn programs_leave_nothing_behind() {
+    let greedy = tool(
+        "start: movp p0, #100000\ncall ooze_allocate\nmov r2, #OPEN_READ\nmovp p0, #name\n\
+                       call ooze_open\ncall ooze_pipe\nmovp p0, #name\ncall print\ncall new_line\njmp succeed\n\
+                       name: .byte \"/file\", 0\n",
+    );
+    let mut m = computer(&disk(&[("programs/greedy", &greedy), ("file", b"1")]));
+    // 8 MB hold about 70 of these, and there are 64 streams and 31 processes.
+    for _ in 0..16 {
+        let line = "greedy; greedy | greedy; greedy & greedy; greedy";
+        assert!(command(&mut m, line).contains("/file\n/file\n"));
+    }
+    assert_eq!(command(&mut m, "cat file > file"), "file: It is in use\n");
+}
+
+#[test]
+fn the_terminal_knows_codes() {
+    let mut m = computer(&disk(&[(
+        "codes",
+        b"\x1B[2J\x1B[3;5Hhere\x1B[5;1Hbelow\x1B[A\x1B[3Dup\x1B[4C.\x1B[20;1H\x1B[31;44mred\x1B[m \xC3\xBCber\ta\x1B[93mb\x1B[7mc\x1B[m\r\x1B[2Cd\x1B[K\n",
+    )]));
+    type_keys(&mut m, "cat codes\n");
+    until(&mut m, "> ");
+    let screen = screen(&m);
+    let rows: Vec<&str> = screen.lines().collect();
+    assert_eq!(rows[2], "    here");
+    assert_eq!(rows[3], "  up    .");
+    assert_eq!(rows[4], "below");
+    assert_eq!(rows[19], "red");
+}

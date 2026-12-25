@@ -3,7 +3,7 @@
     "game": "station/station",
     "title": "Slime Station 1",
     "disk": "station/station.disk",
-    "about": "A computer from 1995, being built from the parts of Game Slime 2. So far it has a hard drive, a setup, and a first system with a few commands. For a computer or a tablet.",
+    "about": "A computer from 1995, being built from the parts of Game Slime 2. It has a hard drive, a setup, and Ooze: an operating system with a shell, files, and several programs at once. For a computer or a tablet.",
     "controls": [["Keyboard", "Type commands"], ["Enter", "Carry them out"], ["Delete", "Setup, at the start"]],
     "pictureFrame": 260
   },

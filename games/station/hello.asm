@@ -7,6 +7,7 @@
         .vblank on_vblank
 
         .include "shared/keys.asm"
+        .include "shared/frames.asm"
 
 start:  mov  r8, r0                     ; the port that the BIOS started, from 1
         movp p0, #on_keys

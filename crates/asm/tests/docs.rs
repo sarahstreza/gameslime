@@ -19,8 +19,9 @@ const DOCS2: [(&str, &str); 3] = [
 ];
 
 /// The pages about Slime Station 1.
-const DOCS_STATION: [(&str, &str); 2] = [
+const DOCS_STATION: [(&str, &str); 3] = [
     ("station/ASM.md", include_str!("../../../docs/station/ASM.md")),
+    ("station/OOZE.md", include_str!("../../../docs/station/OOZE.md")),
     ("station/SPEC.md", include_str!("../../../docs/station/SPEC.md")),
 ];
 
@@ -125,14 +126,14 @@ fn every_example_for_slime_station_1_assembles() {
             assert!(result.is_ok(), "{document}, add {} to these line numbers:\n{:?}", line - 1, result.err());
         }
     }
-    assert!(count >= 1, "only {count} examples were found");
+    assert!(count >= 2, "only {count} examples were found");
 }
 
 /// Every register is in the SPEC with its address, and every name that the console does not have is in
 /// the assembler's page.
 #[test]
 fn the_names_of_slime_station_1_are_documented() {
-    let [(_, assembler), (_, spec)] = DOCS_STATION;
+    let [(_, assembler), _, (_, spec)] = DOCS_STATION;
     let mut shown: Vec<String> = Vec::new();
     for line in spec.lines().filter(|line| line.starts_with("| `$FF") || line.starts_with("| +")) {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
@@ -408,4 +409,29 @@ fn sprite_layers_match_the_spec() {
     for layer in 0..4 {
         assert_eq!(names::value(&format!("SPRITE_LAYER{layer}")), Some(layer << 5));
     }
+}
+
+/// The page about Ooze has every call and every error, with the numbers that its programs use.
+#[test]
+fn the_calls_of_ooze_are_in_its_page() {
+    let page = include_str!("../../../docs/station/OOZE.md");
+    let source = include_str!("../../../games/station/shared/ooze.asm");
+    let mut found = [0, 0];
+    for line in source.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let row = match words[..] {
+            [name, "=", "OOZE", ref rest @ ..] if name.starts_with("ooze_") => {
+                found[0] += 1;
+                let offset: u32 = rest.get(1).map_or(0, |offset| offset.parse().unwrap());
+                format!("| `${:X}` | `{name}` |", 0x100_0000 + offset)
+            }
+            [name, "=", value, ..] if value.starts_with('-') => {
+                found[1] += 1;
+                format!("| \u{2212}{} | `{name}` |", &value[1..])
+            }
+            _ => continue,
+        };
+        assert!(page.contains(&row), "docs/station/OOZE.md does not have {row}");
+    }
+    assert_eq!(found, [27, 17]);
 }
