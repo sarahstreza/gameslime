@@ -1,4 +1,4 @@
-; Slime Airlines: a flight simulator. The first part of it: a Sessile 172 over the land around Seattle.
+; Slime Airlines: a flight simulator. So far it has a Sessile 172 and the whole Earth.
 ; Read airlines/DESIGN.md first.
 ; Run it with: slime run games/2/airlines.slime --input games/pictures/2/airlines.input --frames 1800 --png airlines.png
         .console 2
@@ -14,6 +14,7 @@
         .include "airlines/sounds.asm"
         .include "airlines/view.asm"
         .include "airlines/kinds.asm"
+        .include "airlines/ground.asm"
         .include "airlines/land.asm"
         .include "airlines/things.asm"
         .include "airlines/panel.asm"
@@ -29,6 +30,7 @@ FRAMES_EACH = 2                       ; for each picture, so there are 30 in a s
         .var stage, 4
         .var stage_time, 2            ; pictures since it began
         .var paused, 2
+        .var longest_work, 2          ; the most lines that the CPU needed for a picture, for tests
         .var late, 2                  ; how many pictures took longer than they should
 
 ; ---- Every picture ----
@@ -83,7 +85,21 @@ start:  mov  r0, #1
         ldp  p0, [stage]
         call p0
         call draw_next
+        ; How long did all that take?
+        ldw  r0, [FRAME]
+        ldw  r1, [picture_time]
+        sub  r0, r1
+        mov  r1, #SCREEN_LINES
+        mul  p0, r0, r1
+        ldw  r1, [LINE]
+        add  r0, r1
+        sub  r0, #SCREEN_HEIGHT       ; it began with a vertical blank
+        ldw  r1, [longest_work]
+        cmp  r0, r1
+        jleu @picture
+        stw  [longest_work], r0
         jmp  @picture
+SCREEN_LINES = 320                    ; with those in the vertical blank
 
 ; Changes everything.
 draw_next:

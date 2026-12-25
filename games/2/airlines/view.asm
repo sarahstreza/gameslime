@@ -369,6 +369,7 @@ add_command:
 
 ; Make the list for the next picture, and everything that goes with it.
 make_picture:
+        call find_packs
         call measure_place
         call aim_camera
         call find_airports
@@ -408,6 +409,8 @@ make_picture:
         command SCENE_FOG, 1, haze
         call spare_time
         call draw_land
+        mov  r0, #FEW_CHUNKS
+        stw  [chunks_most], r0
         call draw_airports
         call draw_landmarks
         call draw_scenery

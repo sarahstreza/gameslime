@@ -896,7 +896,14 @@ move_plane:
         stp  [lat_rest], p0
         ldp  p0, [lat]
         addp p0, p1
-        stp  [lat], p0
+        cmpp p0, #LAST_LAT            ; right at the poles the map ends, and one flies along its edge
+        jles @south
+        movp p0, #LAST_LAT
+@south: cmpp p0, #-LAST_LAT
+        jges @north
+        movp p0, #-LAST_LAT
+@north: stp  [lat], p0
+LAST_LAT = $3CAA0000                  ; 85.3 degrees
 ; How high it is over the ground.
 measure_height:
         ldp  p0, [lon]

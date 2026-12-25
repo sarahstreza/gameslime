@@ -15,15 +15,13 @@ Each stage is a whole game that can be played on the page.
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
-| 2 | The whole planet and its airports, a map, time of day, weather, faster time | Planned |
+| 2 | The whole planet and its airports, a map, time of day, weather, faster time | The planet is built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Planned |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
 
 What was decided for the later ones:
 
-- **All airports of the world with a real runway layout**, about 4,500. The 50 largest get buildings and land of their own, and the others are furnished by rule, as those of stage 1 are.
-- **The planet keeps its character.** Where there are mountains there are mountains, and where there is rainforest there are trees. The land close to the 50 largest airports has cells of about 600 m, and the rest is coarser.
 - **Small planes have round dials, and jets have glass screens.**
 - **Controllers talk as real ones do**, and only on the frequency that is set. The words are on the screen, and chirps through a bad radio stand for the voice. The pilot answers from a short menu.
 - **Time runs up to 16 times faster** in cruise.
@@ -45,6 +43,7 @@ What was decided for the later ones:
 - **30 a second, with two frames for each.** That gives twice the triangles. The flight itself still has 60 steps a second, and the sound and the pad are read each frame. If a picture is late, the flight catches up.
 - **A list must stay below the 640 lines of two frames.** The scenery makes room by itself: with more than `HEAVY` lines there are fewer trees and houses, and then the land gets coarser. The tests allow 625, at every runway.
 - **Land is made of chunks**, meshes of 8 × 8 cells that the CPU makes in work RAM when they are needed, and keeps. Far away their cells are up to 16 times larger. A skirt around each one hides the seams.
+- **A picture makes only a few new chunks.** Where one is still missing, the larger one around it stands in for it, so land gets finer over a few pictures instead of making one late. Only the first picture of a flight takes the time it needs.
 - **What stands on the land follows from its kind.** Each cell has dice of its own, so the same trees are always in the same place, and none of them is stored. [`kinds.asm`](kinds.asm) says what grows where.
 - **Text and dials are flat pixels**, over the 3D picture. Only the ground in 3D is smoothed.
 - **What is painted on a runway is made of shapes**, not of a texture. A smoothed texture seen at such a flat angle turns lines into mud.
@@ -57,7 +56,13 @@ What was decided for the later ones:
 
 [`world/README.md`](world/README.md) says how to edit the land and the airports.
 
-A place is two 32-bit numbers, its longitude and its latitude, with 2^32 for a full turn. The high half is the number of its *cell*, which is 611 m from north to south. Everything is drawn from the plane outward, so floating point is fine enough anywhere on Earth.
+A place is two 32-bit numbers, its longitude and its latitude, with 2^32 for a full turn. The high half is the number of its *cell*, which is 611 m from north to south. Everything is drawn from the plane outward, so floating point is fine enough anywhere on Earth. Within 5 degrees of the poles that no longer works, so the map ends there.
+
+- **The planet keeps its character.** Where there are mountains there are mountains, and where there is rainforest there are trees.
+- **Around the largest airports the land is real**, in cells of 611 m. There are 52 such regions.
+- **Everywhere else it is grown from a coarse map.** That has a cell each 19.5 km, with the height, the kind of land, and how rugged it is. [`ground.asm`](ground.asm) adds hills or ridges as high as that says, lets the borders between kinds wander, mixes in what else usually grows there, and puts rock and snow on what is high. It always gives the same land for the same place. Coasts away from the regions are therefore only roughly where they should be.
+- **Every airport stands on level ground.** The game pulls the land around the runways to their height, wherever it came from, and takes back from the sea what they need.
+- **All airports with a runway for airliners are there**, about 4,500, with their real runways. The small ones, for planes such as the Sessile, are there only in western Washington. Buildings and taxiways follow from an airport's size, so none are drawn by hand.
 
 ## Packs
 
@@ -65,7 +70,7 @@ The land and the airports are in *packs*. A later console may have a disk or the
 
 - **Nothing in a pack is an address.** All places count from its own start, so it works from anywhere in memory.
 - **The game finds packs through a list** in work RAM, `land_packs`, from fine to coarse. The first one that covers a place wins. To patch the world, put another one in front.
-- **Each has a version and an encoding**, for what comes later. Both formats have version 1. Encoding 0 is plain.
+- **Each has a version and an encoding**, for what comes later. Both formats have version 2.
 
 Numbers are little endian. `long` has 32 bits, `word` has 16.
 
@@ -75,7 +80,7 @@ Numbers are little endian. `long` has 32 bits, `word` has 16.
 |---|---|---|
 | 0 | 4 bytes | `LAND` |
 | 4 | word | Version |
-| 6 | word | Encoding |
+| 6 | word | Encoding: 1 for real land, 2 for the coarse map |
 | 8 | word | Level: its cells are 2^level of the smallest |
 | 10 | word | Tiles from west to east |
 | 12 | word | Tiles from south to north |
@@ -84,14 +89,19 @@ Numbers are little endian. `long` has 32 bits, `word` has 16.
 | 20 | long | Row of its first tile, from the equator. Signed |
 | 24 | longs | Where each tile is, from the southwest on, row by row. 0 is a tile that is all sea |
 
-A tile is 64 × 64 cells. It has 65 × 65 longs, one for each corner, from the southwest on, row by row. So tiles share their edges.
+A tile is 32 × 32 cells. It has 33 × 33 words, one for each corner, from the southwest on, row by row. So tiles share their edges.
 
-| Bits | Contents |
-|---|---|
-| 0–15 | Height in feet, signed |
-| 16–19 | Kind of land, from [`kinds.asm`](kinds.asm) |
-| 20–25 | How much it rises to the east, signed, in 64 feet for each of the smallest cells. For the light |
-| 26–31 | The same to the north |
+| Bits | Encoding 1 | Encoding 2 |
+|---|---|---|
+| 0–8 | The low bits of v | v |
+| 9–11 | The high bits of v | How rugged it is: a number in `RELIEF` in [`scripts/airlines-land.mjs`](../../../scripts/airlines-land.mjs) |
+| 12–15 | Kind of land, from [`kinds.asm`](kinds.asm) | The same |
+
+The height in feet is v² / 512 in encoding 1, and v² / 8 in encoding 2. So plains are finer than mountains, where nobody sees a step of 20 feet. Land below the sea is at its level.
+
+### Patterns: `hills.pack`
+
+After `HILL`, a version and a word with 0 come two patterns of 256 × 256 bytes that repeat without a seam, one of soft hills and one of ridges. The grown land is made of them.
 
 ### Airports: `.pack`
 
@@ -101,9 +111,13 @@ A tile is 64 × 64 cells. It has 65 × 65 longs, one for each corner, from the s
 | 4 | word | Version |
 | 6 | word | How many airports |
 | 8 | word | How many landmarks |
-| 10 | word | 0 |
+| 10 | word | How many well-known airports |
 | 12 | long | Where the landmarks are. They are things, as below |
-| 16 | | The airports, 64 bytes each |
+| 16 | long | Where the squares are |
+| 20 | long | Where the numbers of the well-known airports are, a word for each, for the menu |
+| 24 | | The airports, 64 bytes each |
+
+The airports are sorted by square. A square is 1/128 of a turn wide and high, and they go from the South Pole and longitude 0 to the east, and then row by row to the north, 64 of them. The list of squares has a word for each, which says how many airports are before it, and one more at its end.
 
 An airport:
 

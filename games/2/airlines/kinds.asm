@@ -54,3 +54,30 @@ land_kinds:
         grows blocks, 2, houses, 2, 1             ; city
         grows blocks, 5, 0, 0, 1                  ; downtown
         grows 0, 0, 0, 0, 0                       ; airfield
+
+; ---- What it is mixed with ----
+
+; Away from the largest airports, the map only knows what there is most of in 19.5 km. So here and there a
+; kind has patches of another one. The second number says how rare they are: at 128 there are none, at 60
+; about one cell in twelve, at 30 one in four, and at 0 every other one.
+        .macro mixes other, rare
+        .word \other, \rare
+        .endm
+
+land_mixes:
+        mixes WATER, 128                          ; water
+        mixes ROCK, 70                            ; snow
+        mixes GRASS, 50                           ; rock
+        mixes ROCK, 60                            ; desert
+        mixes BROADLEAF, 45                       ; grass
+        mixes BROADLEAF, 55                       ; savanna
+        mixes GRASS, 35                           ; farmland
+        mixes GRASS, 40                           ; broadleaf forest
+        mixes GRASS, 55                           ; conifer forest
+        mixes SWAMP, 75                           ; rainforest
+        mixes GRASS, 30                           ; swamp
+        mixes ROCK, 55                            ; tundra
+        mixes BROADLEAF, 35                       ; suburb
+        mixes SUBURB, 20                          ; city
+        mixes CITY, 0                             ; downtown
+        mixes GRASS, 0                            ; airfield

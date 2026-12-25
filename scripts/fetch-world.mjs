@@ -4,14 +4,15 @@
 //
 // It needs the internet, and overwrites those files. Changes that should last belong in `edits.json`.
 //
-//     node scripts/fetch-world.mjs            everything
-//     node scripts/fetch-world.mjs airports   only the airports
+//     node scripts/fetch-world.mjs                everything
+//     node scripts/fetch-world.mjs airports       only the airports
+//     node scripts/fetch-world.mjs london paris   only these regions
 //
 // Behind a proxy, set NODE_USE_ENV_PROXY=1. The sources, which README.md in that folder credits:
 // heights from Terrain Tiles, land from ESA WorldCover 2021, airports from OurAirports.
 import { readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { CELLS, KINDS, height, latitude, longitude, width } from "./airlines-land.mjs";
+import { CELLS, KINDS, RELIEF, height, latitude, longitude, width, withTiles } from "./airlines-land.mjs";
 import { decodePng, encodePng } from "./png.mjs";
 
 const HOME = new URL("../games/2/airlines/world/", import.meta.url);
@@ -20,7 +21,7 @@ const COVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/ma
 const AIRPORTS = "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main";
 const FEET = 1 / 0.3048;
 
-const regions = JSON.parse(readFileSync(new URL("regions.json", HOME)));
+const read = (name) => JSON.parse(readFileSync(new URL(name, HOME)));
 
 /** The bytes at an address, or nothing if there is no such file. */
 async function get(url, from, to) {
@@ -54,13 +55,18 @@ async function heights(region, zoom) {
   const line = (degrees) => (1 - Math.asinh(Math.tan((degrees * Math.PI) / 180)) / Math.PI) / 2 * across;
   const tiles = new Map();
   const margin = 2 ** region.level * 360 / CELLS;
-  for (let x = Math.floor(column(longitude(region, 0) - margin) / 256); x <= column(longitude(region, width(region)) + margin) / 256; x++) {
-    for (let y = Math.floor(line(latitude(region, 0) + margin) / 256); y <= line(latitude(region, height(region)) - margin) / 256; y++) tiles.set(`${x}/${y}`);
+  const world = across / 256;
+  const [west, east, north, south] = region.level ? [0, world - 1, 0, world - 1] : [column(longitude(region, 0) - margin) / 256, column(longitude(region, width(region)) + margin) / 256, line(latitude(region, 0) + margin) / 256, line(latitude(region, height(region)) - margin) / 256].map(Math.floor);
+  for (let x = west; x <= east; x++) {
+    for (let y = north; y <= south; y++) tiles.set(`${x}/${y}`);
   }
   await each(tiles.keys(), async (at) => tiles.set(at, decodePng(await get(`${HEIGHTS}/${zoom}/${at}.png`)).pixels));
   return (lon, lat) => {
     const [x, y] = [Math.floor(column(lon)), Math.floor(line(lat))];
-    const [r, g, b] = tiles.get(`${x >> 8}/${y >> 8}`)[(y & 255) * 256 + (x & 255)];
+    // The maps end at 85 degrees. There is sea at one end, and ice at the other.
+    if (y < 0) return 0;
+    if (y >= across) return 2800;
+    const [r, g, b] = tiles.get(`${((x + across) % across) >> 8}/${y >> 8}`)[(y & 255) * 256 + (x & 255)];
     return r * 256 + g + b / 256 - 32768;
   };
 }
@@ -102,6 +108,7 @@ async function readCover(url, size) {
     }
     return { across, pixels };
   }
+  throw new Error(`${url} has no copy that is ${size} pixels across or less`);
 }
 
 /** A function that gives the class of land cover at a place. */
@@ -112,20 +119,26 @@ async function covers(region, size) {
     const two = (value, digits) => String(Math.abs(value)).padStart(digits, "0");
     return `${south < 0 ? "S" : "N"}${two(south, 2)}${west < 0 ? "W" : "E"}${two(west, 3)}`;
   };
-  for (let y = 0; y <= height(region); y += 4) {
-    for (let x = 0; x <= width(region); x += 4) files.set(file(longitude(region, x), latitude(region, y)));
+  for (let y = 0; y <= height(region); y += region.level ? 1 : 4) {
+    for (let x = 0; x <= width(region); x += region.level ? 1 : 4) files.set(file(Math.min(179.9, longitude(region, x)), latitude(region, y)));
   }
   await each(files.keys(), async (name) => files.set(name, await readCover(`${COVER}/ESA_WorldCover_10m_2021_v200_${name}_Map.tif`, size)));
   return (lon, lat) => {
-    const found = files.get(file(lon, lat));
-    if (!found) return 80; // there are no files for the open sea
+    const found = files.get(file(lon >= 180 ? lon - 360 : lon, lat));
+    if (!found) return lat < -60 ? 70 : 80; // there are no files for the open sea and for Antarctica
     const at = (degrees) => Math.min(found.across - 1, Math.floor((degrees / 3 - Math.floor(degrees / 3)) * found.across));
     return found.pixels[(found.across - 1 - at(lat)) * found.across + at(lon)];
   };
 }
 
-/** The kind of land for how much of a cell each class covers, from 0 to 1. */
-function kindOf(share, feet, lat) {
+/** The kind of land for how much of a cell each class covers, from 0 to 1. The classes know trees, but not which. */
+function kindOf(share, feet, latitude, lon) {
+  // No border in nature is a straight line.
+  const lat = latitude + 1.8 * Math.sin(lon / 4) + 1.2 * Math.sin(lon * 0.9 + latitude * 0.7) + 0.8 * Math.sin(lon * 2.3);
+  const america = lon < -30;
+  const wet = Math.abs(lat) < 12 || (Math.abs(lat) < 20 && ((lon > 90 && lon < 130) || (lon > -95 && lon < -60)));
+  // Conifers grow in the north, in the west of North America, and up in the mountains.
+  const cold = lat > 57 || (lat > 42 && lon < -100) || (lat > 46 && america) || (lat > 50 && lon > 40) || feet > (Math.abs(lat) > 42 ? 2500 : 5000);
   const of = (code) => share.get(code) ?? 0;
   const warm = Math.abs(lat) < 23;
   if (of(80) + of(0) >= 0.5) return "water";
@@ -133,12 +146,12 @@ function kindOf(share, feet, lat) {
   if (of(50) >= 0.2) return "suburb";
   const [code] = [...share].filter(([code]) => code !== 80 && code !== 0).sort((a, b) => b[1] - a[1])[0];
   switch (code) {
-    case 10: return Math.abs(lat) < 12 ? "rainforest" : Math.abs(lat) > 42 || feet > 5000 ? "conifer" : "broadleaf";
+    case 10: return wet && feet < 6000 ? "rainforest" : cold ? "conifer" : "broadleaf";
     case 20: return warm ? "savanna" : "grass";
     case 30: return feet > 5500 && Math.abs(lat) > 40 ? "tundra" : warm ? "savanna" : "grass";
     case 40: return "farmland";
     case 50: return "suburb";
-    case 60: return feet > 4000 || Math.abs(lat) > 42 ? "rock" : "desert";
+    case 60: return feet > 9000 || Math.abs(lat) > 50 || (america && lat > 42) ? "rock" : "desert";
     case 70: return "snow";
     case 90: return "swamp";
     case 95: return "rainforest";
@@ -157,20 +170,25 @@ async function fetchRegion(region) {
       const [lon, lat] = [longitude(region, x), latitude(region, y)];
       // The mean of 25 points around the corner, half a cell to each side.
       const share = new Map();
-      let sum = 0;
+      let [sum, squares] = [0, 0];
       for (let i = -2; i <= 2; i++) {
         for (let j = -2; j <= 2; j++) {
           const [east, north] = [lon + (i * cell) / 5, lat + (j * cell) / 5];
-          sum += Math.max(0, height_at(east, north)) / 25;
+          const meters = Math.max(0, height_at(east, north));
+          sum += meters / 25;
+          squares += meters ** 2 / 25;
           const code = cover_at(east, north);
           share.set(code, (share.get(code) ?? 0) + 1 / 25);
         }
       }
       const feet = Math.round(sum * FEET);
-      const kind = kindOf(share, feet, lat);
+      const kind = kindOf(share, feet, lat, lon);
       // The sea is flat. What is a lake keeps its height.
       const level = kind === "water" && feet < 8 ? 0 : feet;
-      high.push([level >> 8, level & 255, 0]);
+      // The mean of so few points hides some of how rugged it is.
+      const rough = Math.sqrt(Math.max(0, squares - sum ** 2)) * FEET * 1.3;
+      const relief = RELIEF.reduce((best, most, i) => (Math.abs(most - rough) < Math.abs(RELIEF[best] - rough) ? i : best), 0);
+      high.push([level >> 8, level & 255, region.level && kind !== "water" ? relief * 32 : 0]);
       land.push(KINDS[kind]);
     }
   }
@@ -198,27 +216,33 @@ function readCsv(text) {
   return rows.filter((row) => row.length === names.length).map((row) => Object.fromEntries(row.map((value, i) => [names[i], value])));
 }
 
+/** All airports of the world with a runway for airliners, and the small ones where the game begins. */
 async function fetchAirports() {
   const [airports, runways, beacons] = await Promise.all(["airports", "runways", "navaids"].map(async (name) => readCsv((await get(`${AIRPORTS}/${name}.csv`)).toString())));
-  const fine = regions.filter((region) => region.level === 0);
-  const inside = (lat, lon) => fine.some((region) => {
+  const [first] = read("regions.json");
+  const inside = (lat, lon) => {
     const edge = 0.03;
-    return lon > longitude(region, 0) + edge && lon < longitude(region, width(region) - 1) - edge
-      && lat < latitude(region, 0) - edge && lat > latitude(region, height(region) - 1) + edge;
-  });
+    return lon > longitude(first, 0) + edge && lon < longitude(first, width(first) - 1) - edge
+      && lat < latitude(first, 0) - edge && lat > latitude(first, height(first) - 1) + edge;
+  };
+  const byAirport = Map.groupBy(runways, (runway) => runway.airport_ident);
+  const known = beacons.filter((beacon) => beacon.magnetic_variation_deg);
   const sizes = { large_airport: "large", medium_airport: "medium", small_airport: "small" };
   const found = [];
   for (const airport of airports) {
     const size = sizes[airport.type];
-    if (!size || !inside(+airport.latitude_deg, +airport.longitude_deg)) continue;
-    const strips = runways.filter((runway) => runway.airport_ident === airport.ident && runway.closed === "0"
-      && runway.le_latitude_deg && runway.he_latitude_deg && +runway.length_ft >= 1900 && /^(ASP|CON|BIT|PEM)/i.test(runway.surface));
-    if (!strips.length) continue;
+    if (!size || (size === "small" && !inside(+airport.latitude_deg, +airport.longitude_deg))) continue;
+    const strips = (byAirport.get(airport.ident) ?? []).filter((runway) => runway.closed === "0"
+      && runway.le_latitude_deg && runway.he_latitude_deg && +runway.length_ft >= 1900 && (size !== "small" || /^(ASP|CON|BIT|PEM)/i.test(runway.surface)));
+    // Some only have a number of the list's own, which nobody would say on the radio.
+    const code = [airport.ident, airport.icao_code, airport.gps_code, airport.iata_code, airport.local_code].find((code) => /^[A-Z0-9]{3,4}$/.test(code ?? ""));
+    // At the poles themselves there is no east or west to fly to.
+    if (!strips.length || !code || Math.abs(airport.latitude_deg) > 84) continue;
     // How far magnetic north is to the east of true north, from the closest radio beacon that says so.
     const away = (beacon) => Math.hypot(beacon.latitude_deg - airport.latitude_deg, beacon.longitude_deg - airport.longitude_deg);
-    const beacon = beacons.filter((beacon) => beacon.magnetic_variation_deg).reduce((a, b) => (away(b) < away(a) ? b : a));
+    const beacon = known.reduce((a, b) => (away(b) < away(a) ? b : a));
     found.push({
-      code: airport.ident,
+      code,
       name: airport.name.replace(/^.* Airport - /, "").replace(/\s*\(.*\)$/, "").replace(/ (International )?Airport$| Air(field|park)$/, "").replace(/[–—]/g, "-"),
       size,
       feet: Math.round(+airport.elevation_ft),
@@ -227,19 +251,19 @@ async function fetchAirports() {
         names: [runway.le_ident, runway.he_ident],
         from: [+runway.le_latitude_deg, +runway.le_longitude_deg],
         to: [+runway.he_latitude_deg, +runway.he_longitude_deg],
-        width: +runway.width_ft,
+        width: Math.min(+runway.width_ft || 100, 300), // some have none, and some a typing error
       })),
     });
   }
   const order = ["large", "medium", "small"];
   found.sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size) || (a.code < b.code ? -1 : 1));
-  const lines = found.map((airport) => {
-    const { runways: strips, ...rest } = airport;
-    return `  { ${JSON.stringify(rest).slice(1, -1)}, "runways": [\n${strips.map((strip) => `    ${JSON.stringify(strip)}`).join(",\n")}\n  ] }`;
-  });
-  writeFileSync(new URL("airports.json", HOME), `[\n${lines.join(",\n")}\n]\n`);
+  // One line for each, which is easy to find and to change.
+  writeFileSync(new URL("airports.json", HOME), `[\n${found.map((airport) => `  ${JSON.stringify(airport)}`).join(",\n")}\n]\n`);
   console.log(`${found.length} airports`);
 }
 
-if (process.argv[2] !== "airports") for (const region of regions) await fetchRegion(region);
-await fetchAirports();
+const wanted = process.argv.slice(2);
+if (!wanted.length || wanted.includes("airports")) await fetchAirports();
+for (const region of withTiles(read("regions.json"), read("airports.json"))) {
+  if (!wanted.length || wanted.includes(region.name)) await fetchRegion(region);
+}
