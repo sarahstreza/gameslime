@@ -31,8 +31,8 @@ const USAGE: &str = "usage:
                         after about 200 frames. So do the next two
     --disk <file>       the disk of Slime Station 1, which keeps what the program writes on it
     --time <time>       the time on its clock, such as \"1995-12-25 09:30\" (default: 1995 begins)
-  slime run <options> --and <options>           run up to 4 computers that are on one network, each with
-                                                its own disk, cartridge, input and outputs
+  slime run <options> --and <options>           run up to 4 computers that are on one network, or linked
+                                                consoles, each with its own cartridge, input and outputs
   slime disk new <file.disk> [name]             make an empty 40 MB disk for Slime Station 1
   slime disk list <file.disk> [folder]          show the files in it, or in a folder
   slime disk put <file.disk> <file> <path>      copy a file onto it, and make the folders of its path
@@ -301,8 +301,17 @@ struct Play<'a> {
 
 impl<'a> Play<'a> {
     fn start(options: &'a Options<'a>, cartridge: Option<Vec<u8>>) -> Result<(Console, Play<'a>), String> {
-        let older = cartridge.as_ref().is_some_and(|rom| !slime_core2::cart::is_program(rom));
-        let mut computer = Console::computer(cartridge);
+        let is_older = cartridge.as_ref().is_some_and(|rom| !slime_core2::cart::is_program(rom));
+        let is_alone = !options.station && options.disk.is_none() && options.time.is_none();
+        let (mut computer, older, sockets) = match cartridge {
+            // A game for Game Slime 2 needs no computer to be on a network.
+            Some(rom) if is_alone && slime_core2::cart::is_for::<Two>(&rom) => {
+                let console = Console::start(rom)?;
+                let sticks = console.uses_sticks();
+                (console, false, Sockets { sticks, keyboard: false })
+            }
+            cartridge => (Console::computer(cartridge), is_older, Sockets { sticks: true, keyboard: true }),
+        };
         computer.set_clock(options.time.unwrap_or(0));
         if let Some(path) = options.disk {
             computer.insert_disk(disk::read(path)?);
@@ -315,7 +324,7 @@ impl<'a> Play<'a> {
             }
         }
         computer.set_pad(0, Some(Pad::default()));
-        let script = read_script(options, Sockets { sticks: true, keyboard: true })?;
+        let script = read_script(options, sockets)?;
         Ok((computer, Play { options, script, sound: Vec::new(), older }))
     }
 

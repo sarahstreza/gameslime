@@ -1,6 +1,6 @@
-//! Computers that are connected with each other.
+//! Computers and consoles that are connected with each other.
 
-use slime_consoles::{Cable, Console};
+use slime_consoles::{COMPUTERS, Cable, Console};
 
 /// A program that sends its number to machine 0, or if it is that, a 9 to all the others. It logs two digits
 /// for each message: who sent it, and the byte in it.
@@ -86,13 +86,66 @@ fn a_cable_carries_messages_to_those_they_are_for() {
     assert_eq!(run(6), (logs, arrived + 5));
 }
 
+/// A game for Game Slime 2 that sends its number to all others, and logs whose number has come.
+const LINKED: &str = r#"
+        .console 2
+        .title "Linked"
+        .id    "linked"
+        .reset start
+        .link
+        .var number, 2
+start:  movp p0, #number
+        stp  [LINK_ADDRESS], p0
+@alone: ldw  r0, [LINK_PRESENT]
+        cmp  r0, #7
+        jne  @alone
+        ldw  r0, [LINK_NUMBER]
+        add  r0, #'0'
+        stw  [number], r0
+        mov  r0, #TO_ALL
+        stw  [LINK_TO], r0
+        mov  r0, #2
+        stw  [LINK_SEND], r0
+@next:  ldw  r0, [LINK_WAITING]
+        test r0, r0
+        jeq  @next
+        mov  r0, #1
+        stw  [LINK_RECEIVE], r0
+        ldw  r0, [number]
+        stw  [LOG], r0
+        jmp  @next
+"#;
+
 #[test]
-fn a_computer_that_plays_an_older_game_is_not_on_the_network() {
-    let game = program(".title \"B\"\n.id \"b\"\n.reset start\nstart: jmp start\n");
-    let mut computer = Console::computer(Some(game));
-    assert!(computer.network().is_some());
-    (0..300).for_each(|_| computer.run_frame().unwrap());
-    assert!(computer.network().is_none());
-    computer.reset();
-    assert!(computer.network().is_some());
+fn a_game_is_linked_on_its_own_console_and_on_a_computer() {
+    let game = program(LINKED);
+    let console = Console::start(game.clone()).unwrap();
+    let mut all = [console, Console::computer(Some(game.clone())), Console::computer(Some(game))];
+    assert_eq!(all.each_ref().map(Console::network_name), [Some("linked"), Some(COMPUTERS), Some(COMPUTERS)]);
+    let mut cable = Cable::new(2);
+    for _ in 0..300 {
+        all.iter_mut().for_each(|console| console.run_frame().unwrap());
+        // The computers are on their own network until their games start.
+        cable.pass(&mut all.each_mut().map(|console| {
+            let is_linked = console.network_name() == Some("linked");
+            console.network().filter(|_| is_linked)
+        }));
+    }
+    assert_eq!(all.each_ref().map(Console::log), [b"12", b"02", b"01"]);
+    assert_eq!(all.each_ref().map(Console::network_name), [Some("linked"); 3]);
+}
+
+#[test]
+fn a_game_without_the_link_port_is_not_on_the_network() {
+    for console in ["", ".console 2\n"] {
+        let game = program(&format!("{console}.title \"B\"\n.id \"b\"\n.reset start\nstart: jmp start\n"));
+        let mut alone = Console::start(game.clone()).unwrap();
+        assert!(alone.network().is_none() && alone.network_name().is_none());
+        let mut computer = Console::computer(Some(game));
+        assert!(computer.network().is_some());
+        (0..300).for_each(|_| computer.run_frame().unwrap());
+        assert!(computer.network().is_none() && computer.network_name().is_none());
+        computer.reset();
+        assert!(computer.network().is_some());
+    }
 }

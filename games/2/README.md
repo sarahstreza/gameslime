@@ -1,6 +1,6 @@
 # Game Slime 2 programs
 
-Game Slime 2 has everything but its link port so far. Build and run a program with:
+Build and run a program with:
 
 ```sh
 cargo run --release -p slime-cli -- asm games/2/islands.asm

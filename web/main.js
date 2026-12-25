@@ -180,7 +180,8 @@ const followInput = (game, signal) => {
 
 /**
  * Play a loaded game until it stops or `signal` aborts. `keep` gets its save RAM when that changes.
- * `disk` and `network` are the computer's, if it is one, and `painters` draw its 3D, if there are any.
+ * `disk` is the computer's, if it is one, and `painters` draw its 3D, if there are any. `network` passes
+ * messages on, if this browser can.
  */
 const play = (game, keep, disk, network, painters, speaker, signal) => {
   let input, pad, keyboard, effort;
@@ -323,7 +324,7 @@ const open = async ({ cartridge: file, computer }, inserted, restart, signal) =>
     }
     const sound = await speaker;
     if (signal.aborted) return;
-    const network = computer ? Network.open(game) : undefined;
+    const network = Network.open(game);
     if (network) {
       signal.addEventListener("abort", () => network.close(), { once: true });
       document.addEventListener("visibilitychange", () => network.look(), { signal });

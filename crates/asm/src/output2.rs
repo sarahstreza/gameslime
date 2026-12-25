@@ -8,7 +8,7 @@ use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::output::writes_to_rom;
 use crate::program::{Code, Program};
-use slime_core2::cart::{ADDRESSES, FEATURES, STICKS, SYSTEM};
+use slime_core2::cart::{ADDRESSES, FEATURES, LINK, STICKS, SYSTEM};
 use slime_core2::isa::{self, Half, Tail};
 use slime_core2::memory::REGISTERS;
 use slime_core2::{Model, Station, Two};
@@ -137,6 +137,9 @@ impl Program<'_> {
         rom[0x14..0x18].copy_from_slice(&stack_limit.to_le_bytes());
         if self.settings.contains_key(".sticks") {
             rom[FEATURES] |= STICKS;
+        }
+        if self.settings.contains_key(".link") {
+            rom[FEATURES] |= LINK;
         }
         self.write_names(rom);
     }

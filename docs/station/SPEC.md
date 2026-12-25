@@ -369,7 +369,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 
 The first use is a [bulletin board](OOZE.md#the-bulletin-board) in the way of teletext: pages of text and colored blocks, from another machine that is the host, with messages to read and leave. It works over the [network adapter](#network-adapter), between up to 4 machines. A board is there as long as its machine runs. One that is always there would need a server.
 
-**On the page**, the computers in up to 4 windows of the same browser share a network. That needs no server, and nothing leaves the device. A computer in a hidden window or tab stands still, so it is not on the network until it is shown again. Put the windows beside each other. One that plays an older game is away too. Each window has a disk, but only the first one's is kept.
+**On the page**, the computers in up to 4 windows of the same browser share a network. That needs no server, and nothing leaves the device. A computer in a hidden window or tab stands still, so it is not on the network until it is shown again. Put the windows beside each other. One that plays an older game is on that game's own network, if it uses the [link port](../2/SPEC.md#link-port). Each window has a disk, but only the first one's is kept.
 
 **In `slime run`**, `--and` puts [another computer](ASM.md) on the network.
 

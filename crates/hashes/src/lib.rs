@@ -465,6 +465,6 @@ mod tests {
     #[test]
     fn save_states_look_as_they_did() {
         assert_eq!(states(), 0x91F8_8298_9A96_1D4B);
-        assert_eq!(console2::states(), 0xD2FA_B64E_5311_9C4B);
+        assert_eq!(console2::states(), 0xFF94_D513_4131_D18F);
     }
 }

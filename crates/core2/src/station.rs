@@ -131,7 +131,7 @@ impl Model for Station {
     const INTERRUPTS: u16 = 31;
     type Devices = Devices;
 
-    fn check_load(address: u32) -> Option<Result<(), Stop>> {
+    fn check_load(_: &Machine<Station>, address: u32) -> Option<Result<(), Stop>> {
         match address & !1 {
             FAULT_DONE | STACK | KEY_NEXT | HAND_OVER => Some(Err(Stop::WriteOnly(address))),
             0xFF_0846 => Some(Err(Stop::WriteOnly(address))),
@@ -180,7 +180,7 @@ impl Model for Station {
                 None => Err(Stop::BadValue { address, value }),
             }),
             _ => device::check_store(m, address, value)
-                .or_else(|| Station::check_load(address).map(|_| Err(Stop::ReadOnly(address)))),
+                .or_else(|| Station::check_load(m, address).map(|_| Err(Stop::ReadOnly(address)))),
         }
     }
 

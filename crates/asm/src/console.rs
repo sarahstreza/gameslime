@@ -181,6 +181,7 @@ impl Console {
                 ".id",
                 ".include",
                 ".line",
+                ".link",
                 ".long",
                 ".macro",
                 ".reset",

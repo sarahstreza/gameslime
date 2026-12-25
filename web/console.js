@@ -6,6 +6,7 @@ import { DISK_SIZE, PIECE } from "./disk.js";
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
 const ERROR = 1;
+const NETWORK = 2;
 /** What `run_frame` returns if it could go on at once, and if it has to wait. 0 is for a stop, 1 for the end. */
 const DRAW = 2;
 const WAIT = 3;
@@ -88,29 +89,32 @@ export class Console {
     this.#core.set_clock(Math.floor((here - Date.UTC(1995, 0, 1)) / 1000));
   }
 
-  /** Whether this can be on a network now. Only a computer can, and not while it plays an older game. */
-  get hasNetwork() {
-    return this.#core.has_network() !== 0;
+  /**
+   * The network that this can be on now, or `undefined`. A computer has one, and so has a game that uses the
+   * link port. A computer's changes when it starts such a game.
+   */
+  get networkName() {
+    return this.#text(NETWORK) || undefined;
   }
 
-  /** Say which computer this is, from 0, and which are there, as a sum of bits: 0 without a network. */
+  /** Say which console or computer this is, from 0, and which are there, as a sum of bits: 0 without a network. */
   join(number, present) {
     this.#core.join_network(number, present);
   }
 
-  /** Give a computer a message from another one: 1 to 256 bytes. */
+  /** Give it a message from another one: 1 to 256 bytes. */
   addMessage(from, bytes) {
     const at = this.#core.network_buffer(bytes.length);
     new Uint8Array(this.#core.memory.buffer).set(bytes, at);
     this.#core.add_message(from);
   }
 
-  /** How many messages the computer's program has not taken yet. */
+  /** How many messages the program has not taken yet. */
   get waitingMessages() {
     return this.#core.waiting_messages();
   }
 
-  /** What the computer has sent since the last call: the bytes, and which computer they are for. */
+  /** What it has sent since the last call: the bytes, and which one they are for. */
   takeMessages() {
     const messages = [];
     for (let to; (to = this.#core.take_message()) >= 0;) {
