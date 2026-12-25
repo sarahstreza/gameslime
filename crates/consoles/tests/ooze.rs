@@ -206,7 +206,7 @@ fn many_programs_run_at_once() {
         list,
         "[3]\n[4]\nNUMBER PARENT CPU time KBytes  State    Program\n\
          \x20    1     0      0.00      9  waiting  ooze\n\
-         \x20    2     1      0.00     15  running  shell\n\
+         \x20    2     1      0.00     32  running  shell\n\
          \x20    3     2      0.00     10  waiting  count\n\
          \x20    4     2      0.00     10  waiting  count\n\
          \x20    5     2      0.00     11  running  ps\n"
@@ -642,6 +642,236 @@ fn the_terminal_knows_codes() {
     assert_eq!(rows[19], "red");
 }
 
+#[test]
+fn names_with_signs() {
+    let files: &[(&str, &[u8])] = &[
+        ("a/two.txt", b"2\n"),
+        ("a/one.txt", b"1\n"),
+        ("a/three", b"3\n"),
+        ("a/b/x", b""),
+        ("a/four words.txt", b"4\n"),
+    ];
+    let mut m = computer(&small_disk(files));
+    assert_eq!(command(&mut m, "echo a/*.txt"), "a/four words.txt a/one.txt a/two.txt\n");
+    assert_eq!(command(&mut m, "cat a/*.txt a/t??ee"), "4\n1\n2\n3\n");
+    assert_eq!(
+        command(&mut m, "cd a; echo * '*' \"?\" *z x* *o*e* ?; cd"),
+        "b four words.txt one.txt three two.txt * ? *z x* one.txt b\n"
+    );
+    assert_eq!(command(&mut m, "echo /a/b/* /*/x"), "/a/b/x /*/x\n");
+}
+
+#[test]
+fn copies_moves_and_removes() {
+    let files: &[(&str, &[u8])] =
+        &[("a/one", &[1; 50_000]), ("a/b/two", b"2"), ("a/b/c/three", b"3"), ("four", b"4"), ("five", b"5")];
+    let mut m = computer(&small_disk(files));
+    let paths = |m: &Machine<Station>, folder: &str| {
+        fn walk(disk: &Disk, folder: &str, found: &mut Vec<String>) {
+            for entry in disk.list(folder).unwrap() {
+                let path = if folder.is_empty() { entry.name } else { format!("{folder}/{}", entry.name) };
+                if entry.kind == slime_disk::Kind::Folder {
+                    walk(disk, &path, found);
+                }
+                found.push(path);
+            }
+        }
+        let mut found = Vec::new();
+        walk(&now(m), folder, &mut found);
+        found.join(" ")
+    };
+    assert_eq!(command(&mut m, "cp a/one one; cp four five a/b; cp system/shell sh"), "");
+    assert!(now(&m).read("one").unwrap() == [1; 50_000]);
+    assert_eq!(paths(&m, "a/b"), "a/b/c/three a/b/c a/b/five a/b/four a/b/two");
+    assert_eq!(command(&mut m, "echo x > x; cp x y; rm x"), "");
+    let program =
+        |m: &Machine<Station>, name| now(m).list("").unwrap().iter().find(|entry| entry.name == name).unwrap().program;
+    assert!(program(&m, "sh") && !program(&m, "y"));
+    assert_eq!(command(&mut m, "cp a x; cp four one a/nothing"), "a: It is a folder\na/nothing: It is not a folder\n");
+    // A copy inside what is copied is no part of it.
+    assert_eq!(command(&mut m, "cp -r a/ a/b/c/copy"), "");
+    assert_eq!(
+        paths(&m, "a/b/c/copy"),
+        "a/b/c/copy/b/c/three a/b/c/copy/b/c a/b/c/copy/b/five a/b/c/copy/b/four a/b/c/copy/b/two a/b/c/copy/b a/b/c/copy/one"
+    );
+    assert_eq!(
+        command(&mut m, "rm a/b/c; rm four nothing; rm -r a/b/c a/b/five"),
+        "a/b/c: The folder is not empty\nnothing: There is no such file or folder\n"
+    );
+    assert_eq!(paths(&m, "a"), "a/b/four a/b/two a/b a/one");
+    assert_eq!(
+        command(&mut m, "mkdir a a/new; mv a/b/* one a/new; mv a/new z; mv five a/b"),
+        "a: That name is taken\n"
+    );
+    assert_eq!(paths(&m, "a"), "a/b/five a/b a/one");
+    assert_eq!(paths(&m, "z"), "z/four z/one z/two");
+    assert_eq!(command(&mut m, "rm -r a z sh y; ls"), "system/\n");
+}
+
+#[test]
+fn moves_to_another_disk() {
+    let other = Disk::new(1 << 20, "Other").unwrap();
+    let mut m = station(None);
+    m.plug(DISK, Some(Device::disk(small_disk(&[("a/b", &[7; 5000]), ("a/c/d", b"8")]).data().to_vec())));
+    m.plug(2, Some(Device::disk(other.data().to_vec())));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    assert_eq!(
+        command(&mut m, "mv a /disks/3/new; ls /disks/3/new /disks/3/new/c"),
+        "/disks/3/new:\nb\nc/\n/disks/3/new/c:\nd\n"
+    );
+    let other = Disk::open(m.device(2).unwrap().data().to_vec()).unwrap();
+    assert!(other.read("new/b").unwrap() == [7; 5000]);
+    assert!(now(&m).list("a").is_err());
+    assert_eq!(
+        command(&mut m, "df"),
+        format!(
+            "PORT      KBytes        Free  Changes  Name\n   1        1024        {:4}  yes      Test\n   3        1024        {:4}  yes      Other\n",
+            now(&m).free() / 1024,
+            other.free() / 1024
+        )
+    );
+}
+
+#[test]
+fn tools_for_text() {
+    let files: &[(&str, &[u8])] = &[
+        ("fruit", b"pear\nApple\nfig\npear tree\n\nbanana"),
+        ("numbers", b"10\n9\n8\n"),
+        ("commands", b"echo from a file > out # and more\ncat out | grep file\nnothing\ncd system\nls"),
+    ];
+    let mut m = computer(&small_disk(files));
+    assert_eq!(command(&mut m, "sort fruit numbers"), "\n10\n8\n9\nApple\nbanana\nfig\npear\npear tree\n");
+    assert_eq!(command(&mut m, "sort -r < fruit | head -3"), "pear tree\npear\nfig\n");
+    assert_eq!(command(&mut m, "grep ear fruit; grep -i APP fruit; grep x fruit"), "pear\npear tree\nApple\n");
+    assert_eq!(
+        command(&mut m, "wc fruit; cat fruit numbers | wc"),
+        "       5        6       32\n       8        8       39\n"
+    );
+    assert_eq!(command(&mut m, "head -1 nowhere numbers"), "nowhere: There is no such file or folder\n10\n");
+    assert_eq!(
+        command(&mut m, "shell commands"),
+        "from a file\nnothing is not a program. Type help to see some.\nprograms/\nshell\nstart\n"
+    );
+    assert!(command(&mut m, "date").starts_with("1995-12-25 09:30:"));
+    // 5,000 lines, in and out of order.
+    let lines: Vec<String> = (0..5000).map(|n: u32| format!("{:05}", n * 7919 % 5000)).collect();
+    let mut sorted = lines.clone();
+    sorted.sort();
+    let mut m = computer(&small_disk(&[("lines", (lines.join("\n") + "\n").as_bytes())]));
+    type_keys(&mut m, "sort lines > sorted; clear\n");
+    until(&mut m, "/> ");
+    assert_eq!(screen(&m), "/>\n");
+    assert!(now(&m).read("sorted").unwrap() == (sorted.join("\n") + "\n").as_bytes());
+}
+
+#[test]
+fn a_page_at_a_time() {
+    let numbers: String = (1..=70).map(|n| format!("{n}\n")).collect();
+    let mut m = computer(&small_disk(&[("numbers", numbers.as_bytes()), ("wide", &[b'w'; 200])]));
+    let page = |m: &mut Machine<Station>, last: &str| {
+        run(m, 10);
+        let shown = screen(m);
+        let end = format!("\n{last}\n Space: more   Enter: one row   Q: end");
+        assert!(shown.trim_end().ends_with(&end), "{shown}");
+    };
+    type_keys(&mut m, "cat numbers | more\n");
+    page(&mut m, "28");
+    type_keys(&mut m, "\n");
+    page(&mut m, "29");
+    type_keys(&mut m, " ");
+    page(&mut m, "57");
+    type_keys(&mut m, " ");
+    until(&mut m, "/> ");
+    assert!(screen(&m).contains("\n57\n58\n"), "{}", screen(&m));
+    type_keys(&mut m, "more numbers wide\n");
+    page(&mut m, "28");
+    type_keys(&mut m, "q");
+    until(&mut m, "/> ");
+    assert!(screen(&m).ends_with("\n28\n/>\n"), "{}", screen(&m));
+}
+
+#[test]
+fn the_editor() {
+    let (home, end, delete, left, up, down) = (74, 77, 76, 80, 82, 81);
+    let mut m = computer(&small_disk(&[("list", b"Milk\nBread\n\tJam\n")]));
+    let editor = |m: &mut Machine<Station>, file: &str| {
+        type_keys(m, &format!("edit {file}\n"));
+        run(m, 40);
+    };
+    let keys = |m: &mut Machine<Station>, keys: &[u8]| {
+        keys.iter().for_each(|key| press(m, *key, 0, 0));
+        run(m, 5);
+    };
+    editor(&mut m, "list");
+    let first = screen(&m);
+    assert!(first.starts_with("Milk\nBread\n        Jam\n\n"), "{first}");
+    assert!(first.ends_with("\n Control and S: save   X: cut line   V: paste it   Escape: end   Line 1\n"), "{first}");
+    type_keys(&mut m, "Oat ");
+    keys(&mut m, &[delete]);
+    type_keys(&mut m, "m");
+    keys(&mut m, &[down, down, end]);
+    type_keys(&mut m, "\nTea");
+    keys(&mut m, &[up, up, home]);
+    control(&mut m, b'x');
+    keys(&mut m, &[down, down, down]);
+    type_keys(&mut m, "\n");
+    control(&mut m, b'v');
+    keys(&mut m, &[left]);
+    type_keys(&mut m, "\u{8}\u{8}k\n!");
+    run(&mut m, 5);
+    let shown = screen(&m);
+    assert!(shown.starts_with("Oat milk\n        Jam\nTea\n\nBrek\n!\n"), "{shown}");
+    assert!(shown.ends_with("Line 6 *\n"), "{shown}");
+    assert_eq!(now(&m).read("list").unwrap(), b"Milk\nBread\n\tJam\n");
+    control(&mut m, b's');
+    run(&mut m, 30);
+    assert!(screen(&m).contains("\n It is saved"));
+    assert_eq!(now(&m).read("list").unwrap(), b"Oat milk\n\tJam\nTea\n\nBrek\n!\n");
+    // Leaving asks, but only if there is something to save.
+    type_keys(&mut m, "?\u{1B}");
+    run(&mut m, 5);
+    assert!(screen(&m).contains("Save the changes?"));
+    type_keys(&mut m, "\u{1B}?\u{1B}y");
+    until(&mut m, "/> ");
+    assert_eq!(screen(&m), "/>\n");
+    assert_eq!(now(&m).read("list").unwrap(), b"Oat milk\n\tJam\nTea\n\nBrek\n!??\n");
+    // A new file, longer and wider than the screen.
+    editor(&mut m, "new");
+    for number in 1..=40 {
+        type_keys(&mut m, &format!("{number}\n"));
+    }
+    type_keys(&mut m, &"0123456789".repeat(9));
+    run(&mut m, 5);
+    let shown = screen(&m);
+    assert!(shown.contains("Line 41"), "{shown}");
+    assert!(shown.contains("\n678901234567"), "{shown}");
+    keys(&mut m, &[75, 75]);
+    assert!(screen(&m).starts_with("1\n2\n"), "{}", screen(&m));
+    type_keys(&mut m, "\u{1B}n");
+    until(&mut m, "/> ");
+    assert!(now(&m).read("new").is_err());
+}
+
+#[test]
+fn a_file_of_commands_is_one_job() {
+    let long: Vec<String> = (0..10).map(|n| format!("a{n}{}", "x".repeat(80))).collect();
+    let mut files: Vec<(&str, &[u8])> = vec![
+        ("slow", b"echo start\ncount 1000000 > numbers\necho never\n"),
+        ("many", b"echo a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a* a*\necho next\n"),
+    ];
+    files.extend(long.iter().map(|name| (name.as_str(), &b""[..])));
+    let mut m = computer(&small_disk(&files));
+    type_keys(&mut m, "shell slow\n");
+    run(&mut m, 60);
+    control(&mut m, b'c');
+    until(&mut m, "/> ");
+    assert!(!screen(&m).contains("never"), "{}", screen(&m));
+    assert_eq!(command(&mut m, "ps").lines().count(), 4);
+    assert_eq!(command(&mut m, "shell many"), "That is too much for one command.\nnext\n");
+    assert_eq!(command(&mut m, "shell none"), "none: There is no such file or folder\n");
+}
+
 /// Lets two paths trade places, and says how that went.
 const EXCHANGE: &str = r#"
 start:  call take_arguments
@@ -709,7 +939,7 @@ fn formats_a_disk() {
         until(&mut m, "/> ");
         assert!(screen(&m).ends_with(&format!("do it: yes\n{result}/>\n")), "{}", screen(&m));
     }
-    assert_eq!(command(&mut m, "cat file > /disks/3/copy; cat /disks/3/copy; echo"), "x\n");
+    assert_eq!(command(&mut m, "cp file /disks/3/copy; cat /disks/3/copy; echo"), "x\n");
     // Every drive holds 40 MB, also one that had a smaller disk.
     let new = |name: &str| Disk::new(40 << 20, name).unwrap();
     assert!(m.device(3).unwrap().data() == new("New 4").data());

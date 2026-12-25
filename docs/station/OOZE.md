@@ -1,6 +1,6 @@
 # Ooze, the operating system of Slime Station 1
 
-Status: **the kernel, a shell and a few programs are built**. More tools and the cartridge that installs Ooze are next in the [plan](SPEC.md#plan).
+Status: **the kernel, the shell and the tools are built**. The cartridge that installs Ooze is next in the [plan](SPEC.md#plan).
 
 Ooze has UNIX habits: a tree of files, a shell, small programs that work together, and several of them at once. It is made of ordinary files on a [disk](DISK.md):
 
@@ -13,7 +13,7 @@ Ooze has UNIX habits: a tree of files, a shell, small programs that work togethe
 
 ## The shell
 
-It shows the folder that it is in, and waits for a command: the name of a program and its arguments. A name with `/` in it is a path. Any other is looked for in `/programs` and then in `/system/programs`.
+It shows the folder that it is in, and waits for a command: the name of a program and its arguments. A name with `/` in it is a path. Any other is looked for in `/programs`, then in `/system/programs`, and then in `/system`.
 
 | Typed | Does |
 |---|---|
@@ -30,18 +30,49 @@ It shows the folder that it is in, and waits for a command: the name of a progra
 
 While a line is typed, the arrows, Home, End, Delete and Backspace change it, and up and down bring back one of the last 16. Control-U empties it. A line has up to 240 characters. **Control-C** ends the programs in front, and **Control-D** at the start of a line ends their input.
 
+Letters that stand for others, outside quotes, work in the last name of a path. `*` is any text, or none, and `?` is one letter: `cp letters/*.txt old` copies all names that end in `.txt`, in their order. If no name fits, the word stays as it is.
+
+**A file of commands** runs with `shell file`, one command to a line. All that it starts is one job, so Control-C ends the rest of it too. What ends in `&` goes on after the file has ended, without a word about it.
+
 | Program | Does |
 |---|---|
 | `cat [files]` | Writes files, or its input |
+| `clear` | Empties the screen |
 | `count [number]` | Counts to it, or for ever, a number each second |
+| `cp [-r] file new`, `cp [-r] files folder` | Copies a file, or several into a folder. `-r` copies folders with all that is in them. Files with the same names are replaced |
+| `date` | Writes the date and time |
 | `df` | Lists the disks: port, size and room in KB, whether they can be changed, and name |
 | `echo words` | Writes the words |
+| `edit file` | Changes a text on the [whole screen](#the-editor) |
 | `format port name` | Empties the disk in a port and gives it a name, once you have typed `yes` |
+| `grep [-i] text [files]` | Writes the lines that have the text. With `-i`, capitals are like small letters |
+| `head [-number] [files]` | Writes the first lines, 10 without a number |
 | `help` | Lists what can be typed |
 | `kill numbers` | Ends processes |
 | `ls [-l] [paths]` | Lists folders, in order of their names. `-l` adds sizes and dates |
+| `mkdir folders` | Makes folders |
+| `more [files]` | Shows a page at a time: Space goes on, Enter shows one more row, and Q ends it |
+| `mv path new`, `mv paths folder` | Gives a file or folder a new name, or moves several into a folder, also to another disk |
 | `ps` | Lists the processes: number, who started it, CPU time in seconds, memory, state and name |
+| `rm [-r] paths` | Removes files and empty folders. `-r` removes folders with all that is in them |
 | `sleep seconds` | Does nothing for so long |
+| `sort [-r] [files]` | Writes lines in order, by the numbers of their characters, or the other way around |
+| `wc [files]` | Counts lines, words and bytes |
+
+### The editor
+
+`edit file` shows a text, or starts a new one.
+
+| Key | Does |
+|---|---|
+| Arrows, Home, End, Page Up, Page Down | Move the cursor |
+| Backspace, Delete | Remove the letter before the cursor, or the one at it |
+| Control-S | Saves |
+| Control-X | Takes the line away and keeps it |
+| Control-V | Puts it before the cursor |
+| Escape | Ends. It asks about changes that are not saved |
+
+A line that is longer than the screen moves it sideways.
 
 ## Files
 
@@ -79,7 +110,7 @@ greeting:
 greeting_end:
 ```
 
-[`shared/ooze.asm`](../../games/station/shared/ooze.asm) has the names on this page. [`shared/tool.asm`](../../games/station/shared/tool.asm) includes it, and has routines for arguments, text, numbers and mistakes. [`echo`](../../games/station/ooze/programs/echo.asm) shows how little a program is then.
+[`shared/ooze.asm`](../../games/station/shared/ooze.asm) has the names on this page. [`shared/tool.asm`](../../games/station/shared/tool.asm) includes it, and has routines for arguments, text, numbers and mistakes. [`shared/lines.asm`](../../games/station/shared/lines.asm) reads lines from the files that are a program's arguments, or from its input, and [`shared/trees.asm`](../../games/station/shared/trees.asm) copies and removes folders. [`echo`](../../games/station/ooze/programs/echo.asm) shows how little a program is then.
 
 - **Memory:** the kernel puts a program where there is room, with its variables and a stack of 8 KB after it. More comes from `ooze_allocate`. All of it is given back when the program ends.
 - **Turns:** a hundred times a second, the next program that has something to do gets the CPU. A program that waits, for a key or a disk, takes no time.

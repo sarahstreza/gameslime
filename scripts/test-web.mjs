@@ -502,7 +502,7 @@ test("the computer's disk goes in and out in pieces", async () => {
 
   const saved = diskFile(before);
   checkDisk(saved);
-  assert.ok(saved.length < 200_000);
+  assert.ok(saved.length < 1_000_000, "the empty rest of the disk is left out");
   assert.ok(Buffer.from(saved).includes("Hello"));
   const pieces = piecesOf(saved);
   const again = new Uint8Array(DISK_SIZE);
