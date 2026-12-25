@@ -1,0 +1,18 @@
+{
+  "land": [
+    { "about": "Seattle", "at": [47.6085, -122.3365], "km": 1.3, "kind": "downtown" },
+    { "about": "South Lake Union", "at": [47.6225, -122.3375], "km": 0.7, "kind": "downtown" },
+    { "about": "Bellevue", "at": [47.6155, -122.196], "km": 0.7, "kind": "downtown" },
+    { "about": "Tacoma", "at": [47.2545, -122.442], "km": 0.6, "kind": "downtown" },
+    { "about": "Everett", "at": [47.979, -122.203], "km": 0.6, "kind": "city" }
+  ],
+  "things": [
+    { "about": "Downtown Seattle", "thing": "skyline", "at": [47.6065, -122.3345], "heading": 330 },
+    { "about": "The Space Noodle", "thing": "noodle", "at": [47.6205, -122.3493] },
+    { "about": "Bellevue", "thing": "skyline", "at": [47.6155, -122.196], "scale": [0.55, 0.55, 0.55] }
+  ],
+  "airports": {
+    "KSEA": { "side": "left" },
+    "KBFI": { "side": "left" }
+  }
+}

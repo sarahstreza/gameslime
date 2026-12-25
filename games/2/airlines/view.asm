@@ -1,0 +1,851 @@
+; What the player sees: the art in video RAM, the layers, the camera, the list for the 3D unit, and the
+; signs that belong to each picture.
+;
+; Layer 0 is the sky, layer 1 the 3D picture, layer 2 the panel or a dark strip, and layer 3 text.
+
+PICTURE   = VIDEO
+SKY_AT    = PICTURE + SCREEN_WIDTH * SCREEN_HEIGHT * 2
+SKY_WIDE  = 8
+SKY_ROWS  = 1024                      ; the horizon is in the middle
+LANDS_AT  = SKY_AT + SKY_WIDE * SKY_ROWS * 2
+ONE_LAND  = count(land_water) * 2
+STRIP_AT  = LANDS_AT + KINDS * ONE_LAND
+END_AT    = STRIP_AT + count(strip) * 2
+DIGITS_AT = END_AT + count(strip_end) * 2
+STONE_AT  = DIGITS_AT + count(runway_digits) * 2
+TAXI_AT   = STONE_AT + count(concrete) * 2
+TREES_AT  = TAXI_AT + count(taxi) * 2
+OFFICE_AT = TREES_AT + count(trees) * 2
+GLOW_AT   = OFFICE_AT + count(office) * 2
+PANEL_AT  = GLOW_AT + count(glow) * 2
+CARD_AT   = PANEL_AT + count(panel) * 2
+LONG_AT   = CARD_AT + count(compass_card) * 2
+SHORT_AT  = LONG_AT + count(long_hand) * 2
+TURN_AT   = SHORT_AT + count(short_hand) * 2
+WINGS_AT  = TURN_AT + count(turn_plane) * 2
+NOSE_AT   = WINGS_AT + count(fixed_wings) * 2
+BALL_AT   = NOSE_AT + count(fixed_plane) * 2
+KNOB_AT   = BALL_AT + count(slip_ball) * 2
+SHADE_AT  = KNOB_AT + count(knob) * 2
+LOGO_AT   = SHADE_AT + count(shade) * 2
+TILES     = VIDEO + $1F0000           ; the letters
+TEXT      = TILES + $4000             ; and the map that shows them
+
+PANEL_TOP  = SCREEN_HEIGHT - height(panel)
+OUTSIDE    = 146                      ; rows of the 3D picture that show above the panel
+OUTSIDE_CENTER = 66
+ZOOM       = 260.0
+VIEW_FAR   = 96000.0                  ; meters. Weather will change it
+
+        .var camera, CAMERA_SIZE
+        ; Which way right, up and ahead are for the camera, three numbers each.
+        .var camera_right, 12
+        .var camera_up, 12
+        .var camera_ahead, 12
+        .var chase_heading, 4         ; where the camera outside looks, as an angle × 65,536
+        .var look_x, 4                ; how far the player looks aside and up, from -1 to 1
+        .var look_y, 4
+        .var view_far, 4              ; meters to where the haze hides everything
+        .var across, 4                ; the cosine of the latitude
+        .var east_meters, 4           ; meters in one step of longitude
+
+; Which view. SELECT changes between the first two. The title turns around the plane by itself.
+VIEW_COCKPIT = 0
+VIEW_CHASE   = 1
+VIEW_AROUND  = 2
+        .var view, 2
+        .var panel_shown, 2           ; 1 if the panel is in this picture
+
+load_art:
+        copy_asset land_water, LANDS_AT + WATER * ONE_LAND
+        copy_asset land_snow, LANDS_AT + SNOW * ONE_LAND
+        copy_asset land_rock, LANDS_AT + ROCK * ONE_LAND
+        copy_asset land_desert, LANDS_AT + DESERT * ONE_LAND
+        copy_asset land_grass, LANDS_AT + GRASS * ONE_LAND
+        copy_asset land_savanna, LANDS_AT + SAVANNA * ONE_LAND
+        copy_asset land_farmland, LANDS_AT + FARMLAND * ONE_LAND
+        copy_asset land_broadleaf, LANDS_AT + BROADLEAF * ONE_LAND
+        copy_asset land_conifer, LANDS_AT + CONIFER * ONE_LAND
+        copy_asset land_rainforest, LANDS_AT + RAINFOREST * ONE_LAND
+        copy_asset land_swamp, LANDS_AT + SWAMP * ONE_LAND
+        copy_asset land_tundra, LANDS_AT + TUNDRA * ONE_LAND
+        copy_asset land_suburb, LANDS_AT + SUBURB * ONE_LAND
+        copy_asset land_city, LANDS_AT + CITY * ONE_LAND
+        copy_asset land_downtown, LANDS_AT + DOWNTOWN * ONE_LAND
+        copy_asset land_airfield, LANDS_AT + AIRFIELD * ONE_LAND
+        copy_asset strip, STRIP_AT
+        copy_asset strip_end, END_AT
+        copy_asset runway_digits, DIGITS_AT
+        copy_asset concrete, STONE_AT
+        copy_asset taxi, TAXI_AT
+        copy_asset trees, TREES_AT
+        copy_asset office, OFFICE_AT
+        copy_asset glow, GLOW_AT
+        copy_asset panel, PANEL_AT
+        copy_asset compass_card, CARD_AT
+        copy_asset long_hand, LONG_AT
+        copy_asset short_hand, SHORT_AT
+        copy_asset turn_plane, TURN_AT
+        copy_asset fixed_wings, WINGS_AT
+        copy_asset fixed_plane, NOSE_AT
+        copy_asset slip_ball, BALL_AT
+        copy_asset knob, KNOB_AT
+        copy_asset shade, SHADE_AT
+        copy_asset logo, LOGO_AT
+        jmp  load_letters
+
+set_layers:
+        movp p0, #SKY_AT
+        stp  [LAYER0_IMAGE], p0
+        mov  r0, #SKY_WIDE
+        stw  [LAYER0_WIDTH], r0
+        mov  r0, #SKY_ROWS
+        stw  [LAYER0_HEIGHT], r0
+        mov  r0, #SCREEN_WIDTH / 2
+        stw  [LAYER0_CENTER_X], r0
+        mov  r0, #256
+        stw  [LAYER0_SCALE_X], r0
+        stw  [LAYER0_SCALE_Y], r0
+        mov  r0, #MODE_DIRECT | MODE_WRAP | MODE_TRANSFORM
+        stw  [LAYER0_MODE], r0
+        movp p0, #PICTURE
+        stp  [LAYER1_IMAGE], p0
+        mov  r0, #SCREEN_WIDTH
+        stw  [LAYER1_WIDTH], r0
+        mov  r0, #SCREEN_HEIGHT
+        stw  [LAYER1_HEIGHT], r0
+        mov  r0, #MODE_DIRECT
+        stw  [LAYER1_MODE], r0
+        movp p0, #TILES
+        stp  [LAYER3_IMAGE], p0
+        movp p0, #TEXT
+        stp  [LAYER3_MAP], p0
+        mov  r0, #64
+        stw  [LAYER3_WIDTH], r0
+        stw  [LAYER3_HEIGHT], r0
+        mov  r0, #MODE_TILES
+        stw  [LAYER3_MODE], r0
+        mov  r0, #STRIP_ALPHA
+        stw  [LAYER2_ALPHA], r0
+        movf p0, #ZOOM
+        stp  [camera + CAMERA_ZOOM], p0
+        movf p0, #VIEW_FAR
+        stp  [view_far], p0
+        mov  r0, #SCREEN_WIDTH / 2
+        stw  [camera + CAMERA_CENTER_X], r0
+        ret
+STRIP_ALPHA = 150
+
+; ---- The sky ----
+
+; Colors from below the horizon to straight up: a row of the picture and red, green and blue there. The one
+; at the horizon is also the haze. When there are other times of the day, each will have such a table.
+sky_colors:
+        .word 1024, 196, 214, 228
+        .word 512, 196, 214, 228
+        .word 480, 178, 206, 232
+        .word 420, 138, 182, 228
+        .word 330, 88, 146, 214
+        .word 180, 52, 104, 184
+        .word 0, 36, 78, 156
+HAZE = rgb(196, 214, 228)
+SKY_ENTRY = 8
+
+        .var sky_row, 2
+        .var sky_steps, 12            ; three numbers: how much each channel changes for a row
+        .var sky_now, 12              ; right after them
+
+; Paint the sky, with a fine pattern between the few shades that a color can have.
+make_sky:
+        movp p4, #sky_colors
+        mov  r0, #SKY_ROWS
+        stw  [sky_row], r0
+        movp p6, #SKY_AT + SKY_ROWS * SKY_WIDE * 2
+@band:  ; From this entry to the next one.
+        movp p5, #0
+@channel:
+        movp p0, p4
+        addp p0, p5
+        ldw  r2, [p0 + 2]
+        ldw  r4, [p0 + SKY_ENTRY + 2]
+        ext  p1, r2
+        ext  p2, r4
+        itof p1, p1
+        itof p2, p2
+        subf p2, p1
+        ldw  r6, [p4]
+        ldw  r7, [p4 + SKY_ENTRY]
+        sub  r6, r7
+        ext  p3, r6
+        itof p3, p3
+        divf p2, p3
+        movp p0, p5
+        addp p0, p5
+        addp p0, #sky_steps
+        stp  [p0], p2
+        stp  [p0 + 12], p1            ; in `sky_now`
+        addp p5, #2
+        cmpp p5, #6
+        jne  @channel
+@row:   ldw  r0, [sky_row]
+        sub  r0, #1
+        stw  [sky_row], r0
+        subp p6, #SKY_WIDE * 2
+        mov  r14, #0
+@pixel: ; Where it is in a pattern of 4 x 4, from 0 to 15.
+        mov  r0, r14
+        and  r0, #3
+        ldw  r1, [sky_row]
+        and  r1, #3
+        shl  r1, #2
+        or   r0, r1
+        ext  p0, r0
+        addp p0, #pattern
+        ldb  r15, [p0]
+        mov  r7, #COLOR_SOLID
+        ldp  p0, [sky_now]
+        call sky_shade
+        or   r7, r0
+        ldp  p0, [sky_now + 4]
+        call sky_shade
+        shl  r0, #5
+        or   r7, r0
+        ldp  p0, [sky_now + 8]
+        call sky_shade
+        shl  r0, #10
+        or   r7, r0
+        ext  p0, r14
+        shlp p0, #1
+        addp p0, p6
+        stw  [p0], r7
+        add  r14, #1
+        cmp  r14, #SKY_WIDE
+        jne  @pixel
+        movp p5, #0
+@move:  movp p0, p5
+        addp p0, #sky_steps
+        ldp  p1, [p0 + 12]
+        ldp  p2, [p0]
+        addf p1, p2
+        stp  [p0 + 12], p1
+        addp p5, #4
+        cmpp p5, #12
+        jne  @move
+        ldw  r0, [sky_row]
+        ldw  r1, [p4 + SKY_ENTRY]
+        cmp  r0, r1
+        jne  @row
+        addp p4, #SKY_ENTRY
+        test r0, r0
+        jne  @band
+        ret
+; In: p0 = a channel from 0 to 255, r15 = the place in the pattern. Out: r0 = 0 to 31.
+sky_shade:
+        mulf p0, #31.0 * 16 / 255
+        ftoi p0, p0
+        add  r0, r15
+        shr  r0, #4
+        ret
+pattern: .byte 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
+
+; ---- Paints ----
+
+; The numbers of the materials, which the models name.
+FLAT_PAINT      = 0
+SOFT_PAINT      = 1
+DISC_PAINT      = 2
+SHADOW_PAINT    = 3
+STRIP_PAINT     = 4
+STRIP_END_PAINT = 5
+DIGIT_PAINT     = 6
+CONCRETE_PAINT  = 7
+TAXI_PAINT      = 8
+TREE_PAINT      = 9
+OFFICE_PAINT    = 10
+LAMP_PAINT      = 11
+LAND_PAINT      = 16                  ; and one for each kind of land
+PAINTS          = LAND_PAINT + KINDS
+
+        .macro plain mode, alpha, glow
+        .word \mode, 0
+        .long 0
+        .word 0, 0, 0, \alpha, $FFFF, \glow
+        .endm
+        .macro texture mode, image, asset
+        .word MODE_DIRECT | \mode, 0
+        .long \image
+        .word width(\asset), height(\asset), levels(\asset), 0, $FFFF, 0
+        .endm
+        .macro ground kind
+        texture MATERIAL_SMOOTH, LANDS_AT + \kind * ONE_LAND, land_water
+        .endm
+
+paints: plain MATERIAL_FLAT, 0, 0
+        plain 0, 0, 0
+        plain BLEND_MIX | MATERIAL_BOTH_SIDES, 60, 128
+        plain BLEND_MIX | MATERIAL_BOTH_SIDES, 120, 0
+        texture MATERIAL_SMOOTH, STRIP_AT, strip
+        texture MATERIAL_SMOOTH, END_AT, strip_end
+        texture 0, DIGITS_AT, runway_digits
+        texture MATERIAL_SMOOTH, STONE_AT, concrete
+        texture MATERIAL_SMOOTH, TAXI_AT, taxi
+        texture MATERIAL_BOTH_SIDES, TREES_AT, trees
+        texture MATERIAL_FLAT, OFFICE_AT, office
+        plain 0, 0, 256
+        plain 0, 0, 0
+        plain 0, 0, 0
+        plain 0, 0, 0
+        plain 0, 0, 0
+        ground 0
+        ground 1
+        ground 2
+        ground 3
+        ground 4
+        ground 5
+        ground 6
+        ground 7
+        ground 8
+        ground 9
+        ground 10
+        ground 11
+        ground 12
+        ground 13
+        ground 14
+        ground 15
+
+; ---- The list for the 3D unit ----
+
+MOST_COMMANDS = 420
+MOST_PLACES   = 420
+        .var list, (MOST_COMMANDS + 1) * COMMAND_SIZE
+        .var list_end, 4
+        .var places, MOST_PLACES * PLACE_SIZE
+        .var next_place, 4
+        .var picture_record, PICTURE_SIZE
+
+lights: .word LIGHT_BASE, rgb(118, 126, 146)
+        .float 0.0, 0.0, 0.0, 0.0
+        .word LIGHT_SUN, rgb(196, 184, 160)
+        .float SUN_X, SUN_Y, SUN_Z, 0.0
+; The direction to the sun, from the southwest and not yet low.
+SUN_X = -0.52
+SUN_Y = 0.62
+SUN_Z = -0.59
+
+        .var haze, FOG_SIZE
+
+; Take a place, which is not turned and has its size at 1. Out: p5 = the place. Changes p0.
+new_place:
+        ldp  p5, [next_place]
+        cmpp p5, #places + MOST_PLACES * PLACE_SIZE
+        jeq  @last
+        movp p0, p5
+        addp p0, #PLACE_SIZE
+        stp  [next_place], p0
+@last:  movp p0, #0
+        stp  [p5], p0
+        stp  [p5 + 4], p0
+        movf p0, #1
+        stp  [p5 + PLACE_SCALE_X], p0
+        stp  [p5 + PLACE_SCALE_Y], p0
+        stp  [p5 + PLACE_SCALE_Z], p0
+        ret
+
+; Draw a mesh. In: p0 = the mesh, p5 = its place, or the first one of its parts. Changes p1 and p2.
+add_mesh:
+        movp p1, #SCENE_MESH | 1 << 16
+; Add any command. In: p1 = its code and its count, p0 = its record, p5 = its places.
+add_command:
+        ldp  p2, [list_end]
+        cmpp p2, #list + MOST_COMMANDS * COMMAND_SIZE
+        jeq  @full
+        stp  [p2], p1
+        stp  [p2 + 4], p0
+        stp  [p2 + 8], p5
+        addp p2, #COMMAND_SIZE
+        stp  [list_end], p2
+@full:  ret
+
+        .macro command code, count, record
+        movp p1, #\code | \count << 16
+        movp p0, #\record
+        movp p5, #0
+        call add_command
+        .endm
+
+; Make the list for the next picture, and everything that goes with it.
+make_picture:
+        call measure_place
+        call aim_camera
+        call find_airports
+        movp p0, #list
+        stp  [list_end], p0
+        movp p0, #places
+        stp  [next_place], p0
+        ; The picture, which is lower with the panel below it.
+        movp p0, #PICTURE
+        stp  [picture_record + PICTURE_IMAGE], p0
+        mov  r0, #SCREEN_WIDTH
+        stw  [picture_record + PICTURE_WIDTH], r0
+        stw  [picture_record + PICTURE_STRIDE], r0
+        mov  r0, #PICTURE_DITHER
+        stw  [picture_record + PICTURE_MODE], r0
+        mov  r0, #0                   ; clear, so that the sky shows
+        stw  [picture_record + PICTURE_COLOR], r0
+        mov  r0, #SCREEN_HEIGHT
+        mov  r1, #SCREEN_HEIGHT / 2
+        ldw  r2, [panel_shown]
+        test r2, r2
+        jeq  @high
+        mov  r0, #OUTSIDE
+        mov  r1, #OUTSIDE_CENTER
+@high:  stw  [picture_record + PICTURE_HEIGHT], r0
+        stw  [camera + CAMERA_CENTER_Y], r1
+        command SCENE_PICTURE, 1, picture_record
+        command SCENE_CAMERA, 1, camera
+        command SCENE_LIGHTS, 2, lights
+        command SCENE_MATERIALS, PAINTS, paints
+        ldp  p0, [view_far]
+        stp  [haze + FOG_FULL], p0
+        mulf p0, #0.12
+        stp  [haze + FOG_START], p0
+        mov  r0, #HAZE
+        stw  [haze + FOG_COLOR], r0
+        command SCENE_FOG, 1, haze
+        call draw_land
+        call draw_airports
+        call draw_landmarks
+        call draw_scenery
+        call draw_plane
+        call draw_horizon
+        ldp  p2, [list_end]
+        mov  r6, #SCENE_END
+        stw  [p2], r6
+        jmp  make_signs
+
+; What depends on where the plane is on the Earth.
+measure_place:
+        ldw  r0, [lat + 2]
+        cos  p0, r0
+        stp  [across], p0
+        mulf p0, #STEP_METERS
+        stp  [east_meters], p0
+        jmp  measure_height
+        .var ground_below, 4          ; meters above the sea, below the plane
+        .var above_ground, 4          ; how high the middle of the plane is over it
+
+; ---- The camera ----
+
+; East and north are meters from the plane, and up is meters above the sea.
+aim_camera:
+        call read_look
+        mov  r0, #0
+        stw  [panel_shown], r0
+        ldw  r0, [view]
+        cmp  r0, #VIEW_COCKPIT
+        jeq  @inside
+        ; Outside, the camera turns with the plane, but takes its time.
+        cmp  r0, #VIEW_AROUND
+        jeq  @around
+        ldw  r0, [plane_angles + 2]
+        ldw  r1, [chase_heading + 2]
+        sub  r0, r1
+        mov  r1, r0
+        mov  r0, #0
+        sarp p0, #4
+        ldp  p1, [chase_heading]
+        addp p0, p1
+        stp  [chase_heading], p0
+        jmp  @look
+@around:
+        ldp  p0, [chase_heading]
+        addp p0, #50 << 16
+        stp  [chase_heading], p0
+@look:  ldp  p0, [look_x]
+        mulf p0, #28000
+        ftoi p0, p0
+        ldw  r1, [chase_heading + 2]
+        add  r0, r1
+        mov  r8, r0
+        ldp  p0, [look_y]
+        mulf p0, #9000
+        ftoi p0, p0
+        sub  r0, #2100                ; a little down
+        mov  r1, r0
+        mov  r0, r8
+        movp p4, #camera_right
+        call set_axes
+        movp p4, #camera_right
+        movp p5, #camera + CAMERA_ANGLE_X
+        call find_angles
+        ; Behind the plane, and a little above it.
+        movf p4, #-15
+        ldp  p0, [camera_ahead]
+        mulf p0, p4
+        stp  [camera + CAMERA_X], p0
+        ldp  p0, [camera_ahead + 8]
+        mulf p0, p4
+        stp  [camera + CAMERA_Z], p0
+        ldp  p0, [camera_ahead + 4]
+        mulf p0, p4
+        ldp  p1, [plane_y]
+        addf p0, p1
+        addf p0, #2.4
+        ; But not in the ground.
+        ldp  p1, [ground_below]
+        addf p1, #1
+        cmpf p0, p1
+        jges @above
+        movp p0, p1
+@above: stp  [camera + CAMERA_Y], p0
+        movf p0, #1
+        stp  [camera + CAMERA_NEAR], p0
+        ret
+
+@inside:
+        ; The panel is there while the player looks about straight ahead.
+        ldp  p0, [look_x]
+        absf p0
+        ldp  p1, [look_y]
+        absf p1
+        addf p0, p1
+        cmpf p0, #0.16
+        jgts @aside
+        mov  r0, #1
+        stw  [panel_shown], r0
+        copy_bytes body_right, camera_right, 36
+        jmp  @seat
+@aside: ; Turn to the side first, and then up or down.
+        ldp  p0, [look_x]
+        mulf p0, #24000
+        ftoi p0, p0
+        mov  r8, r0
+        ldp  p0, [look_y]
+        mulf p0, #11000
+        ftoi p0, p0
+        mov  r9, r0
+        movp p0, #body_ahead
+        movp p1, #body_right
+        movp p2, #camera_ahead
+        movp p3, #camera_right
+        call turn_axes
+        mov  r8, r9
+        movp p0, #camera_ahead
+        movp p1, #body_up
+        movp p2, #camera_ahead
+        movp p3, #camera_up
+        call turn_axes
+@seat:  movp p4, #camera_right
+        movp p5, #camera + CAMERA_ANGLE_X
+        call find_angles
+        ; Where the pilot's eyes are.
+        ldp  p7, [plane]
+        movp p6, #camera + CAMERA_X
+        movp p5, #body_right
+        mov  r9, #3
+@axis:  ldp  p0, [p5]
+        ldp  p1, [p7 + PLANE_EYES]
+        mulf p0, p1
+        ldp  p1, [p5 + 12]
+        ldp  p2, [p7 + PLANE_EYES + 4]
+        mulf p1, p2
+        addf p0, p1
+        ldp  p1, [p5 + 24]
+        ldp  p2, [p7 + PLANE_EYES + 8]
+        mulf p1, p2
+        addf p0, p1
+        stp  [p6], p0
+        addp p5, #4
+        addp p6, #4
+        sub  r9, #1
+        jne  @axis
+        ldp  p0, [camera + CAMERA_Y]
+        ldp  p1, [plane_y]
+        addf p0, p1
+        stp  [camera + CAMERA_Y], p0
+        movf p0, #0.25
+        stp  [camera + CAMERA_NEAR], p0
+        ret
+
+; Turn two directions around the third one.
+; In: r8 = the angle, p0 and p1 = the addresses of the one in front and the one to turn it to, p2 and p3 =
+; where the new ones go, which can be the same. Changes p0 to p3 and p6 and p7.
+turn_axes:
+        pushp p5
+        mov  r10, #12
+@next:  cos  p6, r8
+        ldp  p7, [p0]
+        mulf p6, p7
+        pushp p2
+        pushp p3
+        sin  p2, r8
+        ldp  p3, [p1]
+        mulf p3, p2
+        addf p6, p3                   ; the new front
+        cos  p3, r8
+        pushp p1
+        ldp  p1, [p1]
+        mulf p3, p1
+        popp p1
+        mulf p7, p2
+        subf p3, p7
+        movp p7, p3                   ; and the new side
+        popp p3
+        popp p2
+        stp  [p2], p6
+        stp  [p3], p7
+        addp p0, #4
+        addp p1, #4
+        addp p2, #4
+        addp p3, #4
+        sub  r10, #4
+        jne  @next
+        popp p5
+        ret
+
+; The right stick looks around, and comes back by itself.
+read_look:
+        ldw  r0, [PORT1_RIGHT_X]
+        exts p0, r0
+        itof p0, p0
+        divf p0, #256
+        ease look_x, 0.25
+        ldw  r0, [PORT1_RIGHT_Y]
+        exts p0, r0
+        itof p0, p0
+        divf p0, #-256
+        ease look_y, 0.25
+        ret
+
+; ---- The plane ----
+
+        .var plane_places, 8 * PLACE_SIZE
+
+draw_plane:
+        ldp  p7, [plane]
+        ; Where it moves: each part on its joint.
+        mov  r9, #0
+        movp p5, #plane_places
+        movp p4, p7
+        addp p4, #PLANE_JOINTS
+@part:  movp p0, #0
+        stp  [p5], p0
+        stp  [p5 + 4], p0
+        ldp  p0, [p4]
+        stp  [p5 + PLACE_X], p0
+        ldp  p0, [p4 + 4]
+        stp  [p5 + PLACE_Y], p0
+        ldp  p0, [p4 + 8]
+        stp  [p5 + PLACE_Z], p0
+        movf p0, #1
+        stp  [p5 + PLACE_SCALE_X], p0
+        stp  [p5 + PLACE_SCALE_Y], p0
+        stp  [p5 + PLACE_SCALE_Z], p0
+        addp p4, #12
+        addp p5, #PLACE_SIZE
+        cmpp p5, #plane_places + 8 * PLACE_SIZE
+        jne  @part
+        ldp  p0, [plane_angles]
+        stp  [plane_places + PLACE_ANGLE_X], p0
+        ldw  r0, [plane_angles + 4]
+        stw  [plane_places + PLACE_ANGLE_Z], r0
+        ldp  p0, [plane_y]
+        stp  [plane_places + PLACE_Y], p0
+        ; The parts that move. A trailing edge goes down with a positive angle.
+        ldp  p0, [flaps]
+        mulf p0, #5461                ; 30 degrees
+        ftoi p0, p0
+        stw  [plane_places + LEFT_FLAP_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
+        stw  [plane_places + RIGHT_FLAP_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
+        ldp  p0, [aileron]
+        mulf p0, #3600
+        ftoi p0, p0
+        stw  [plane_places + LEFT_AILERON_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
+        neg  r0
+        stw  [plane_places + RIGHT_AILERON_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
+        ldp  p0, [elevator]
+        mulf p0, #-4500
+        ftoi p0, p0
+        stw  [plane_places + ELEVATOR_PART * PLACE_SIZE + PLACE_ANGLE_X], r0
+        ldp  p0, [rudder]
+        mulf p0, #-3600
+        ftoi p0, p0
+        stw  [plane_places + RUDDER_PART * PLACE_SIZE + PLACE_ANGLE_Y], r0
+        ldw  r0, [propeller]
+        stw  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_ANGLE_Z], r0
+        ; From the inside its disc would cover the sky, which is on a layer behind this picture.
+        ldw  r0, [view]
+        test r0, r0
+        jne  @shadow
+        movf p0, #0.001
+        stp  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_SCALE_X], p0
+        stp  [plane_places + PROPELLER_PART * PLACE_SIZE + PLACE_SCALE_Y], p0
+@shadow:
+
+        ; Its shadow lies on the ground, as if the sun were right above.
+        ldp  p0, [above_ground]
+        cmpf p0, #400
+        jgts @hull
+        call new_place
+        ldp  p0, [ground_below]
+        ldp  p1, [lift]
+        mulf p1, #1.6
+        addf p0, p1
+        stp  [p5 + PLACE_Y], p0
+        ldw  r0, [plane_angles + 2]
+        stw  [p5 + PLACE_ANGLE_Y], r0
+        movp p0, #shadow
+        call add_mesh
+@hull:  ldp  p7, [plane]
+        ldp  p0, [p7 + PLANE_MODEL]
+        movp p5, #plane_places
+        jmp  add_mesh
+
+; The parts of a plane's model.
+HULL_PART          = 0
+LEFT_FLAP_PART     = 1
+RIGHT_FLAP_PART    = 2
+LEFT_AILERON_PART  = 3
+RIGHT_AILERON_PART = 4
+ELEVATOR_PART      = 5
+RUDDER_PART        = 6
+PROPELLER_PART     = 7
+
+; ---- The ball in the panel ----
+
+; It is a picture of its own, right behind the hole in the panel.
+BALL_X    = 79                        ; the middle of the hole
+BALL_Y    = PANEL_TOP + 28
+BALL_HALF = 22
+horizon_picture:
+        .long PICTURE + ((BALL_Y - BALL_HALF) * SCREEN_WIDTH + BALL_X - BALL_HALF) * 2
+        .word BALL_HALF * 2, BALL_HALF * 2, SCREEN_WIDTH, 0, rgb(0, 0, 0), 0
+horizon_camera:
+        .float 0.0, 0.0, 0.0
+        .word 0, 0, 0, 0
+        .float 200.0, 1.0
+        .word BALL_HALF, BALL_HALF
+no_haze: .float 1000.0, 2000.0
+        .word 0, 0
+
+draw_horizon:
+        ldw  r0, [panel_shown]
+        test r0, r0
+        jeq  @done
+        command SCENE_PICTURE, 1, horizon_picture
+        command SCENE_CAMERA, 1, horizon_camera
+        command SCENE_LIGHTS, 0, lights
+        command SCENE_FOG, 0, no_haze
+        call new_place
+        ldw  r8, [plane_angles + 4]
+        neg  r8
+        stw  [p5 + PLACE_ANGLE_Z], r8
+        ; A degree is 0.05 high, so an angle of 65,536 is 18.
+        ldw  r0, [plane_angles]
+        exts p0, r0
+        itof p0, p0
+        mulf p0, #-18.0 / 65536
+        limit p0, -2.6, 2.6
+        sin  p1, r8
+        mulf p1, p0
+        stp  [p5 + PLACE_X], p1
+        cos  p1, r8
+        mulf p1, p0
+        stp  [p5 + PLACE_Y], p1
+        movf p0, #10
+        stp  [p5 + PLACE_Z], p0
+        movp p0, #horizon
+        jmp  add_mesh
+@done:  ret
+
+; ---- Showing a picture ----
+
+; What the layers and the sprites show with a picture. It waits until the 3D unit has drawn that picture.
+SHOW_SKY_Y   = 0
+SHOW_ANGLE   = 4
+SHOW_CENTER  = 6
+SHOW_FRONT   = 8                      ; what layer 2 shows
+SHOW_SIGNS   = 12
+SIGNS        = 24
+SHOW_SIZE    = SHOW_SIGNS + SIGNS * SPRITE_SIZE
+FRONT_NONE   = 0
+FRONT_PANEL  = 1
+FRONT_STRIP  = 2
+        .var show, SHOW_SIZE          ; for the list that is made now
+        .var show_later, SHOW_SIZE    ; for the one that the 3D unit has
+        .var show_waits, 2            ; 1 until that one is on the screen
+        .var picture_time, 2          ; the frame in which the last list started
+        .var pictures, 2              ; how many
+
+; Start the list that is ready.
+start_picture:
+        movp p0, #list
+        stp  [SCENE], p0
+        ldw  r2, [SCENE_TIME]
+        ldw  r0, [longest_list]
+        cmp  r2, r0
+        jleu @shorter
+        stw  [longest_list], r2
+@shorter:
+        copy_bytes show, show_later, SHOW_SIZE
+        mov  r0, #1
+        stw  [show_waits], r0
+        ldw  r0, [FRAME]
+        stw  [picture_time], r0
+        ldw  r0, [pictures]
+        add  r0, #1
+        stw  [pictures], r0
+        ret
+        .var longest_list, 2          ; in lines, of which a frame has 320
+
+; In each vertical blank: if the picture has come, show what belongs to it. Changes p0.
+show_picture:
+        ldw  r0, [show_waits]
+        test r0, r0
+        jeq  @done
+        ldw  r0, [SCENE_BUSY]
+        test r0, r0
+        jne  @done
+        stw  [show_waits], r0
+        copy_bytes show_later + SHOW_SIGNS, SPRITES, SIGNS * SPRITE_SIZE
+        ldp  p0, [show_later + SHOW_SKY_Y]
+        stp  [LAYER0_Y_FINE], p0
+        ldw  r0, [show_later + SHOW_ANGLE]
+        stw  [LAYER0_ANGLE], r0
+        ldw  r0, [show_later + SHOW_CENTER]
+        stw  [LAYER0_CENTER_Y], r0
+        ldw  r0, [show_later + SHOW_FRONT]
+        cmp  r0, #FRONT_PANEL
+        jeq  @panel
+        cmp  r0, #FRONT_STRIP
+        jeq  @strip
+        mov  r0, #0
+        stw  [LAYER2_MODE], r0
+        ret
+@panel: movp p0, #PANEL_AT
+        stp  [LAYER2_IMAGE], p0
+        mov  r0, #SCREEN_WIDTH
+        stw  [LAYER2_WIDTH], r0
+        mov  r0, #height(panel)
+        stw  [LAYER2_HEIGHT], r0
+        mov  r0, #-PANEL_TOP
+        stw  [LAYER2_Y], r0
+        mov  r0, #0
+        stw  [LAYER2_CUT_TOP], r0
+        mov  r0, #MODE_DIRECT
+        stw  [LAYER2_MODE], r0
+@done:  ret
+@strip: movp p0, #SHADE_AT
+        stp  [LAYER2_IMAGE], p0
+        mov  r0, #width(shade)
+        stw  [LAYER2_WIDTH], r0
+        stw  [LAYER2_HEIGHT], r0
+        mov  r0, #0
+        stw  [LAYER2_Y], r0
+        ldw  r0, [strip_from]
+        stw  [LAYER2_CUT_TOP], r0
+        mov  r0, #MODE_DIRECT | MODE_WRAP | BLEND_MIX
+        stw  [LAYER2_MODE], r0
+        ret
+STRIP_TOP = 204                       ; below the numbers of the outside view
+        .var strip_from, 2            ; the line where the dark strip begins

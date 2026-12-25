@@ -1,0 +1,122 @@
+[
+  { "code":"KSEA","name":"Seattle-Tacoma","size":"large","feet":433,"variation":17.4, "runways": [
+    {"names":["16C","34C"],"from":[47.463799,-122.310997],"to":[47.438,-122.310997],"width":150},
+    {"names":["16L","34R"],"from":[47.463799,-122.307999],"to":[47.431198,-122.307999],"width":150},
+    {"names":["16R","34L"],"from":[47.463799,-122.318001],"to":[47.440498,-122.318001],"width":150}
+  ] },
+  { "code":"KAWO","name":"Arlington Municipal","size":"medium","feet":142,"variation":17.5, "runways": [
+    {"names":["11","29"],"from":[48.161701,-122.168999],"to":[48.155882,-122.157372],"width":75},
+    {"names":["16","34"],"from":[48.169345,-122.156527],"to":[48.154701,-122.155998],"width":100}
+  ] },
+  { "code":"KBFI","name":"Boeing Field","size":"medium","feet":21,"variation":17.4, "runways": [
+    {"names":["14L","32R"],"from":[47.538025,-122.30748],"to":[47.5292,-122.30002],"width":100},
+    {"names":["14R","32L"],"from":[47.540549,-122.311372],"to":[47.516745,-122.291252],"width":200}
+  ] },
+  { "code":"KCLM","name":"William R Fairchild","size":"medium","feet":291,"variation":18, "runways": [
+    {"names":["09","27"],"from":[48.121037,-123.511514],"to":[48.116656,-123.486367],"width":150},
+    {"names":["13","31"],"from":[48.126598,-123.504997],"to":[48.119038,-123.497609],"width":50}
+  ] },
+  { "code":"KGRF","name":"Gray Army Air Field","size":"medium","feet":300,"variation":17.3, "runways": [
+    {"names":["15","33"],"from":[47.0874,-122.583536],"to":[47.070999,-122.578003],"width":150}
+  ] },
+  { "code":"KNUW","name":"Whidbey Island Naval Air Station","size":"medium","feet":47,"variation":18, "runways": [
+    {"names":["07","25"],"from":[48.35129929,-122.6729965],"to":[48.35240173,-122.6399994],"width":200},
+    {"names":["14","32"],"from":[48.361703,-122.662509],"to":[48.341885,-122.648419],"width":200}
+  ] },
+  { "code":"KOLM","name":"Olympia Regional","size":"medium","feet":209,"variation":17.3, "runways": [
+    {"names":["08","26"],"from":[46.971323,-122.907983],"to":[46.968629,-122.891804],"width":150},
+    {"names":["17","35"],"from":[46.976367,-122.902389],"to":[46.961578,-122.906708],"width":150}
+  ] },
+  { "code":"KPAE","name":"Seattle Paine Field","size":"medium","feet":606,"variation":17.5, "runways": [
+    {"names":["16L","34R"],"from":[47.906429,-122.271708],"to":[47.898197,-122.271619],"width":75},
+    {"names":["16R","34L"],"from":[47.921343,-122.285874],"to":[47.896643,-122.285324],"width":150}
+  ] },
+  { "code":"KPWT","name":"Bremerton National","size":"medium","feet":444,"variation":17.4, "runways": [
+    {"names":["02","20"],"from":[47.483327,-122.77138],"to":[47.4972,-122.758003],"width":150}
+  ] },
+  { "code":"KTCM","name":"McChord Air Force Base","size":"medium","feet":322,"variation":17.3, "runways": [
+    {"names":["16","34"],"from":[47.151533,-122.476564],"to":[47.123822,-122.476386],"width":150}
+  ] },
+  { "code":"KTIW","name":"Tacoma Narrows","size":"medium","feet":294,"variation":17.3, "runways": [
+    {"names":["17","35"],"from":[47.2747,-122.577004],"to":[47.261135,-122.579335],"width":100}
+  ] },
+  { "code":"06WN","name":"Western","size":"small","feet":394,"variation":17.3, "runways": [
+    {"names":["09","27"],"from":[46.926334,-122.558381],"to":[46.923636,-122.547697],"width":30}
+  ] },
+  { "code":"1S2","name":"Darrington Municipal","size":"small","feet":553,"variation":17.5, "runways": [
+    {"names":["10","28"],"from":[48.2598,-121.614998],"to":[48.257409,-121.605419],"width":40}
+  ] },
+  { "code":"1WA6","name":"Fall City","size":"small","feet":140,"variation":17.4, "runways": [
+    {"names":["E","W"],"from":[47.55939865112305,-121.87000274658203],"to":[47.55970001220703,-121.85800170898438],"width":25}
+  ] },
+  { "code":"21W","name":"Ranger Creek State","size":"small","feet":2650,"variation":17.4, "runways": [
+    {"names":["15","33"],"from":[47.01694,-121.535215],"to":[47.009348,-121.532106],"width":30}
+  ] },
+  { "code":"2W3","name":"Swanson","size":"small","feet":843,"variation":17.3, "runways": [
+    {"names":["16","34"],"from":[46.875745,-122.256722],"to":[46.867573,-122.25771],"width":36}
+  ] },
+  { "code":"55S","name":"Packwood","size":"small","feet":1057,"variation":17.3, "runways": [
+    {"names":["01","19"],"from":[46.600996,-121.680423],"to":[46.606659,-121.675911],"width":60}
+  ] },
+  { "code":"K0S9","name":"Jefferson County","size":"small","feet":108,"variation":17.6, "runways": [
+    {"names":["09","27"],"from":[48.054774,-122.81659],"to":[48.052834,-122.804671],"width":75}
+  ] },
+  { "code":"KBVS","name":"Skagit Regional","size":"small","feet":144,"variation":17.6, "runways": [
+    {"names":["04","22"],"from":[48.463031,-122.426559],"to":[48.467575,-122.416255],"width":60},
+    {"names":["11","29"],"from":[48.47779846,-122.4309998],"to":[48.46889877,-122.413002],"width":100}
+  ] },
+  { "code":"KCLS","name":"Chehalis Centralia","size":"small","feet":176,"variation":17.3, "runways": [
+    {"names":["16","34"],"from":[46.683899,-122.983002],"to":[46.67018,-122.982363],"width":140}
+  ] },
+  { "code":"KNOW","name":"Port Angeles Cgas","size":"small","feet":13,"variation":18, "runways": [
+    {"names":["08","26"],"from":[48.141701,-123.422997],"to":[48.1409,-123.404999],"width":150}
+  ] },
+  { "code":"KNRA","name":"Coupeville Nolf","size":"small","feet":199,"variation":17.6, "runways": [
+    {"names":["14","32"],"from":[48.19499969482422,-122.63600158691406],"to":[48.18170166015625,-122.62799835205078],"width":200}
+  ] },
+  { "code":"KOKH","name":"AJ Eisenberg","size":"small","feet":193,"variation":17.6, "runways": [
+    {"names":["07","25"],"from":[48.251544,-122.680374],"to":[48.251499,-122.667],"width":60}
+  ] },
+  { "code":"KPLU","name":"Pierce County-Thun Field","size":"small","feet":538,"variation":17.3, "runways": [
+    {"names":["17","35"],"from":[47.108898,-122.287003],"to":[47.098918,-122.287278],"width":60}
+  ] },
+  { "code":"KRNT","name":"Renton Municipal","size":"small","feet":32,"variation":17.4, "runways": [
+    {"names":["16","34"],"from":[47.500482,-122.216878],"to":[47.485796,-122.214651],"width":200}
+  ] },
+  { "code":"KS36","name":"Norman Grier Field","size":"small","feet":472,"variation":17.4, "runways": [
+    {"names":["16","34"],"from":[47.341499,-122.105003],"to":[47.3326,-122.101997],"width":40}
+  ] },
+  { "code":"KS50","name":"Auburn Municipal","size":"small","feet":63,"variation":17.4, "runways": [
+    {"names":["17","35"],"from":[47.332298,-122.226997],"to":[47.323002,-122.226997],"width":75}
+  ] },
+  { "code":"KSHN","name":"Sanderson Field","size":"small","feet":273,"variation":17.4, "runways": [
+    {"names":["05","23"],"from":[47.23099899291992,-123.15699768066406],"to":[47.23609924316406,-123.13800048828125],"width":100}
+  ] },
+  { "code":"KTDO","name":"Ed Carlson Memorial Field South Lewis County","size":"small","feet":374,"variation":17.2, "runways": [
+    {"names":["06","24"],"from":[46.47539902,-122.8150024],"to":[46.47890091,-122.7979965],"width":150}
+  ] },
+  { "code":"KW28","name":"Sequim Valley","size":"small","feet":144,"variation":18, "runways": [
+    {"names":["09R","27L"],"from":[48.099300384521484,-123.19400024414062],"to":[48.09700012207031,-123.18000030517578],"width":40}
+  ] },
+  { "code":"KZ10","name":"Fort Lewis Road / Pacemaker Landing Zone","size":"small","feet":397,"variation":17.3, "runways": [
+    {"names":["16","34"],"from":[47.02640151977539,-122.44599914550781],"to":[47.01689910888672,-122.44599914550781],"width":60}
+  ] },
+  { "code":"S31","name":"Lopez Island","size":"small","feet":209,"variation":18.1, "runways": [
+    {"names":["16","34"],"from":[48.487894,-122.937701],"to":[48.479932,-122.93766],"width":61}
+  ] },
+  { "code":"S43","name":"Harvey Field","size":"small","feet":22,"variation":17.5, "runways": [
+    {"names":["15L","33R"],"from":[47.908331,-122.10366],"to":[47.901299,-122.100998],"width":36}
+  ] },
+  { "code":"W10","name":"Whidbey Air Park","size":"small","feet":271,"variation":17.5, "runways": [
+    {"names":["16","34"],"from":[48.020999908447266,-122.43800354003906],"to":[48.01430130004883,-122.43699645996094],"width":25}
+  ] },
+  { "code":"W16","name":"First Air Field","size":"small","feet":50,"variation":17.5, "runways": [
+    {"names":["07","25"],"from":[47.871459,-121.999494],"to":[47.8713,-121.990997],"width":34}
+  ] },
+  { "code":"WA05","name":"Apex","size":"small","feet":525,"variation":17.4, "runways": [
+    {"names":["17","35"],"from":[47.659817,-122.732514],"to":[47.653047,-122.733844],"width":28}
+  ] },
+  { "code":"WN53","name":"Frontier","size":"small","feet":480,"variation":17.5, "runways": [
+    {"names":["16","34"],"from":[48.115601,-122.064003],"to":[48.105301,-122.060997],"width":30}
+  ] }
+]
