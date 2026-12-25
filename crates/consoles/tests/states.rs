@@ -46,7 +46,7 @@ fn step(console: &mut Console) -> bool {
     match console {
         Console::One(machine) => machine.step().is_ok(),
         Console::Two(machine) => machine.step().is_ok(),
-        Console::Station(machine) => machine.step().is_ok(),
+        Console::Station(computer) => computer.machine.step().is_ok(),
     }
 }
 

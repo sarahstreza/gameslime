@@ -308,6 +308,30 @@ struct Cut {
 /// A triangle has 3 corners, and each of the 5 cuts can add one.
 pub const MOST_CORNERS: usize = 8;
 
+/// What is left of a triangle after cutting, lit and ready to be drawn at any size.
+#[derive(Clone, Copy, Debug)]
+pub struct Shape {
+    corners: [Cut; MOST_CORNERS],
+    count: usize,
+    both_sides: bool,
+}
+
+impl Shape {
+    /// Where its corners are in the picture, or in one with `scale` times the width and height.
+    /// Returns how many there are. They go around it, clockwise. 0 is for one that cannot be seen.
+    pub fn points(&self, camera: &Camera, scale: i32, out: &mut [Point; MOST_CORNERS]) -> usize {
+        let count = self.count;
+        for (out, corner) in out.iter_mut().zip(&self.corners[..count]) {
+            *out = camera.project(corner, scale);
+        }
+        let size: i64 = (2..count).map(|i| area([&out[0], &out[i - 1], &out[i]])).sum();
+        if size < 0 && self.both_sides {
+            out[..count].reverse();
+        }
+        if size == 0 || size < 0 && !self.both_sides { 0 } else { count }
+    }
+}
+
 impl Camera {
     pub fn new(at: Vector, angles: [u16; 3], [zoom, near]: [f32; 2], center: [i16; 2]) -> Camera {
         let rows = turn(angles);
@@ -362,13 +386,13 @@ impl Camera {
         sub(ahead, scale(facing, 2.0 * dot(ahead, facing)))
     }
 
-    fn project(&self, corner: &Cut) -> Point {
+    fn project(&self, corner: &Cut, scale: i32) -> Point {
         let near = 1.0 / f64::from(corner.view[2]);
         // Rounded to the nearest 16th. Adding a large number first makes it round down.
         let place = |center: f32, across: f32| {
             let place = f64::from(center) + f64::from(across) * f64::from(self.zoom) * near;
             const LARGE: i32 = 1 << 20;
-            (place * f64::from(FINE) + 0.5 + f64::from(LARGE)) as i32 - LARGE
+            (place * f64::from(FINE * scale) + 0.5 + f64::from(LARGE)) as i32 - LARGE
         };
         Point {
             x: place(self.center[0], corner.view[0]),
@@ -380,18 +404,18 @@ impl Camera {
         }
     }
 
-    /// Work out how to draw a triangle: cut it down to what can be drawn, and light it. Returns how many
-    /// corners are left. They go around it, clockwise. 0 is for one that cannot be seen.
+    /// Work out how to draw a triangle: cut it down to what can be drawn, and light it. `None` if it cannot
+    /// be seen at any size up to `scale` times the picture's.
     pub fn triangle(
         &self,
         mut corners: [&Corner; 3],
         shade: &Shade,
         lights: Option<&[Light]>,
-        out: &mut [Point; MOST_CORNERS],
-    ) -> usize {
+        scale: i32,
+    ) -> Option<Shape> {
         let [a, b, c] = corners.map(|corner| corner.outside);
         if a & b & c & SIDES != 0 {
-            return 0;
+            return None;
         }
         if corners[0].mirrored {
             corners.swap(1, 2);
@@ -402,8 +426,9 @@ impl Camera {
         }
         let whole = (a | b | c) & MUST_CUT == 0;
         // Most triangles that are turned away need no light.
-        if whole && !shade.both_sides && area([0, 1, 2].map(|i| self.project(&list[i])).each_ref()) <= 0 {
-            return 0;
+        let away = |scale| area([0, 1, 2].map(|i| self.project(&list[i], scale)).each_ref()) <= 0;
+        if whole && !shade.both_sides && (1..=scale).all(away) {
+            return None;
         }
         let one = shade.flat.then(|| {
             let at = corners.map(|corner| corner.at);
@@ -436,14 +461,7 @@ impl Camera {
                 (list, count) = cut_side(&list[..count], inside);
             }
         }
-        for (out, corner) in out.iter_mut().zip(&list[..count]) {
-            *out = self.project(corner);
-        }
-        let size: i64 = (2..count).map(|i| area([&out[0], &out[i - 1], &out[i]])).sum();
-        if size < 0 && shade.both_sides {
-            out[..count].reverse();
-        }
-        if size == 0 || size < 0 && !shade.both_sides { 0 } else { count }
+        Some(Shape { corners: list, count, both_sides: shade.both_sides })
     }
 }
 

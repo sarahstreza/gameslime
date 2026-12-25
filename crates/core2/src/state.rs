@@ -11,6 +11,7 @@ use crate::memory::ADDRESSES;
 use crate::model::Model;
 use crate::random::Random;
 use crate::scene::Scene;
+use crate::sharp::Sharp;
 use crate::sound::Sound;
 use crate::sprite::Sprites;
 use crate::video::{PICTURE_SIZE, Video};
@@ -52,6 +53,7 @@ impl Machine {
             handlers: _,
             devices: (),
             line_end: _,
+            sharp: _, // only for showing
             cpu,
             ram,
             video,
@@ -130,6 +132,10 @@ impl Machine {
         self.video.copy_from_slice(video);
         self.halt = 0;
         self.stopped = None;
+        if let Some(sharp) = &mut self.sharp {
+            // 3D pictures have the console's pixels until the game draws them again.
+            sharp.clear();
+        }
         Ok(())
     }
 }
@@ -137,7 +143,9 @@ impl Machine {
 impl<M: Model> Machine<M> {
     /// Another machine with the same parts and cartridge, which has just been switched on.
     pub fn switched_on(&self) -> Machine<M> {
-        Machine::with_specs(self.cart.clone(), self.specs)
+        let mut machine = Machine::with_specs(self.cart.clone(), self.specs);
+        machine.sharp = self.sharp.is_some().then(|| Sharp::boxed::<M>(self.video.len()));
+        machine
     }
 
     /// Work RAM, for tools that change memory. It stays where it is for as long as the machine

@@ -9,6 +9,7 @@ use crate::machine::Machine;
 use crate::memory::{PALETTES, SPRITES};
 use crate::model::{Model, Two};
 use crate::raster::{self, Canvas, Fog, Paint, Point, Texture, area};
+use crate::sharp::{SCALE, Sharp};
 use crate::stop::Stop;
 use crate::video::{BLEND, DIRECT, INDEXED, KIND, PALETTE_SIZE};
 use alloc::vec::Vec;
@@ -131,7 +132,19 @@ struct Stored {
     colors: Vec<u16>,
 }
 
+/// Where a picture is drawn: at its own size, and again with more pixels if somebody wants that. What a
+/// game can notice only depends on the first.
+struct Easel<'a> {
+    canvas: &'a mut Canvas,
+    sharp: Option<&'a mut Sharp>,
+}
+
 impl Stored {
+    /// Its place in words, as [`Sharp`] wants it: its start, stride, width and height.
+    fn place(&self, height: usize) -> [usize; 4] {
+        [self.start / 2, self.stride / 2, self.width, height]
+    }
+
     /// Swap with what is in video RAM.
     fn swap(&mut self, video: &mut [u8]) {
         for (row, colors) in self.colors.chunks_exact_mut(self.width).enumerate() {
@@ -407,7 +420,7 @@ impl State {
     }
 
     /// Start on a picture. Returns where it goes, with the colors that it has now.
-    fn picture<M: Model>(&mut self, machine: &Machine<M>, address: u32, canvas: &mut Canvas) -> Result<Stored> {
+    fn picture<M: Model>(&mut self, machine: &Machine<M>, address: u32, easel: &mut Easel) -> Result<Stored> {
         let record = read(machine, "picture", address, PICTURE_SIZE)?;
         let side = |size| (1..=LARGEST_PICTURE).contains(&size);
         let width = record.check_word("WIDTH", 4, side)?;
@@ -422,7 +435,7 @@ impl State {
         let (width, height, stride) = (usize::from(width), usize::from(height), usize::from(stride) * 2);
         let mut stored = Stored { start, stride, width, colors: Vec::new() };
         // The colors that the canvas had are not needed any more, but their memory is.
-        let mut colors = core::mem::take(&mut canvas.colors);
+        let mut colors = core::mem::take(&mut easel.canvas.colors);
         colors.clear();
         if mode & KEEP != 0 {
             for row in 0..height {
@@ -433,7 +446,11 @@ impl State {
             colors.resize(width * height, record.word(12));
         }
         stored.colors.reserve_exact(width * height);
-        canvas.start(width, height, colors, mode & DITHER != 0);
+        easel.canvas.start(width, height, colors, mode & DITHER != 0);
+        if let Some(sharp) = &mut easel.sharp {
+            let clear = (mode & KEEP == 0).then(|| record.word(12));
+            sharp.start_picture(stored.place(height), mode & DITHER != 0, clear, &machine.video);
+        }
         Ok(stored)
     }
 
@@ -524,7 +541,7 @@ impl State {
         count: u16,
         address: u32,
         places: u32,
-        canvas: &mut Canvas,
+        easel: &mut Easel,
     ) -> Result<()> {
         let header = read(machine, "mesh", address, MESH_SIZE)?;
         let [corners, triangles] = header.words(0);
@@ -537,7 +554,7 @@ impl State {
         let (corners, triangles) = read(machine, "mesh", address, size)?.bytes[MESH_SIZE..].split_at(corner_bytes);
 
         let mut camera = self.camera.expect("checked before");
-        camera.sees([canvas.width, canvas.height]);
+        camera.sees([easel.canvas.width, easel.canvas.height]);
         let paints: Vec<Paint> = self.materials.iter().map(|material| material.paint(machine)).collect();
         for copy in 0..u32::from(count) {
             let at = u64::from(places) + u64::from(copy) * u64::from(parts) * PLACE_SIZE as u64;
@@ -546,7 +563,7 @@ impl State {
             let places = self.read_places(machine, at, parts)?;
             if !camera.misses(&places[0], radius) {
                 self.move_corners(corners, scale, &places, &camera)?;
-                self.draw_triangles(triangles, &camera, &paints, machine.specs.scene_pixels, canvas)?;
+                self.draw_triangles(triangles, &camera, &paints, machine.specs.scene_pixels, easel)?;
             }
         }
         Ok(())
@@ -582,7 +599,7 @@ impl State {
         camera: &Camera,
         paints: &[Paint],
         speed: u32,
-        canvas: &mut Canvas,
+        easel: &mut Easel,
     ) -> Result<()> {
         self.spend((records.len() / TRIANGLE_SIZE) as u64 * TRIANGLE_COST)?;
         let mut points = [Point::default(); MOST_CORNERS];
@@ -596,17 +613,24 @@ impl State {
             let corners = [corner(a)?, corner(b)?, corner(c)?];
             let past = SceneError::Past { what: "material", value: number, count: self.materials.len() as u16 };
             let material = self.materials.get(usize::from(number)).ok_or(past)?;
-            let count = camera.triangle(corners, &material.shade, self.lights.as_deref(), &mut points);
+            let scale = if easel.sharp.is_some() { SCALE as i32 } else { 1 };
+            let Some(shape) = camera.triangle(corners, &material.shade, self.lights.as_deref(), scale) else {
+                continue;
+            };
+            let paint = &paints[usize::from(number)];
+            let draw = |canvas: &mut Canvas, count: usize, points: &[Point]| -> u64 {
+                let fan = (2..count).map(|i| [&points[0], &points[i - 1], &points[i]]);
+                fan.filter(|corners| area(*corners) > 0).map(|corners| canvas.triangle(corners, paint, self.fog)).sum()
+            };
+            if let Some(sharp) = &mut easel.sharp {
+                let count = shape.points(camera, scale, &mut points);
+                draw(&mut sharp.canvas, count, &points);
+            }
+            let count = shape.points(camera, 1, &mut points);
             if count == 0 {
                 continue;
             }
-            let mut pixels = 0;
-            for i in 2..count {
-                let triangle = [&points[0], &points[i - 1], &points[i]];
-                if area(triangle) > 0 {
-                    pixels += canvas.triangle(triangle, &paints[usize::from(number)], self.fog);
-                }
-            }
+            let pixels = draw(easel.canvas, count, &points);
             self.spend(DRAWN_COST + pixels.div_ceil(speed.into()))?;
         }
         Ok(())
@@ -619,14 +643,14 @@ impl<M: Model> Machine<M> {
     fn run_list(
         &mut self,
         list: u32,
-        canvas: &mut Canvas,
+        easel: &mut Easel,
         pictures: &mut Vec<Stored>,
     ) -> core::result::Result<u64, (u16, SceneError)> {
         let mut state = State { limit: most_cycles::<M>(), ..State::default() };
         let mut picture = None;
         for number in 0.. {
             // The time limit ends a list long before its number is too large.
-            let done = self.run_command(list, number, &mut state, canvas, pictures, &mut picture);
+            let done = self.run_command(list, number, &mut state, easel, pictures, &mut picture);
             if done.map_err(|problem| (number as u16, problem))? {
                 break;
             }
@@ -640,7 +664,7 @@ impl<M: Model> Machine<M> {
         list: u32,
         number: u32,
         state: &mut State,
-        canvas: &mut Canvas,
+        easel: &mut Easel,
         pictures: &mut Vec<Stored>,
         picture: &mut Option<Stored>,
     ) -> Result<bool> {
@@ -649,7 +673,10 @@ impl<M: Model> Machine<M> {
         let code = read(self, "command", address, 2)?.word(0);
         if code == END || code == PICTURE {
             if let Some(mut picture) = picture.take() {
-                picture.colors.extend_from_slice(&canvas.colors);
+                picture.colors.extend_from_slice(&easel.canvas.colors);
+                if let Some(sharp) = &mut easel.sharp {
+                    sharp.end_picture(picture.place(easel.canvas.height));
+                }
                 picture.swap(&mut self.video);
                 pictures.push(picture);
             }
@@ -665,7 +692,7 @@ impl<M: Model> Machine<M> {
         match code {
             PICTURE => {
                 one(count == 1)?;
-                let new = state.picture(self, address, canvas)?;
+                let new = state.picture(self, address, easel)?;
                 *picture = Some(new);
             }
             CAMERA => {
@@ -691,7 +718,7 @@ impl<M: Model> Machine<M> {
                 if state.camera.is_none() {
                     return Err(SceneError::Missing("camera"));
                 }
-                state.draw_mesh(self, count, address, places, canvas)?;
+                state.draw_mesh(self, count, address, places, easel)?;
             }
             _ => return Err(SceneError::Command(code)),
         }
@@ -706,6 +733,9 @@ impl<M: Model> Machine<M> {
             }
             self.scene.pictures.clear();
             self.scene.ready = None;
+            if let Some(sharp) = &mut self.sharp {
+                sharp.show_pictures();
+            }
         }
     }
 
@@ -718,7 +748,15 @@ impl<M: Model> Machine<M> {
         // the pictures after it can use it as a texture. In the end what was there comes back.
         let mut canvas = core::mem::take(&mut self.scene.canvas);
         let mut pictures = Vec::new();
-        let result = self.run_list(address, &mut canvas, &mut pictures);
+        let mut sharp = self.sharp.take();
+        let mut easel = Easel { canvas: &mut canvas, sharp: sharp.as_deref_mut() };
+        let result = self.run_list(address, &mut easel, &mut pictures);
+        if let Some(sharp) = &mut sharp
+            && result.is_err()
+        {
+            sharp.drop_pictures();
+        }
+        self.sharp = sharp;
         for picture in pictures.iter_mut().rev() {
             picture.swap(&mut self.video);
         }

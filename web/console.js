@@ -1,5 +1,5 @@
-// The console: loads the WASM core and plays one cartridge, for either console or for Slime Station 1,
-// which also starts without one.
+// The console: loads the WASM core and plays one cartridge, for either console or for Slime Station 1.
+// That is a computer, which takes the cartridges of all three, and also starts without one.
 
 import { DISK_SIZE, PIECE } from "./disk.js";
 
@@ -14,20 +14,28 @@ export class Console {
 
   /**
    * `wasm` and `cartridge` are the files' bytes, and `save` is what `takeSave` gave last time, if
-   * anything. Without a cartridge this is Slime Station 1. Throws if the cartridge is not valid.
+   * anything. Throws if the cartridge is not valid.
    */
   static async start(wasm, cartridge, save) {
+    const console = await Console.#load(wasm, cartridge);
+    if (!console.#core.start()) throw new Error(console.#text(ERROR));
+    console.loadSave(save);
+    return console;
+  }
+
+  /** Slime Station 1, with a cartridge for any of the three in its reader, or `undefined`. */
+  static async computer(wasm, cartridge) {
+    const console = await Console.#load(wasm, cartridge ?? []);
+    console.#core.start_computer();
+    return console;
+  }
+
+  static async #load(wasm, cartridge) {
     const console = new Console();
     console.#core = (await WebAssembly.instantiate(wasm)).instance.exports;
-    if (cartridge) {
-      const bytes = new Uint8Array(cartridge);
-      const at = console.#core.cartridge_buffer(bytes.length);
-      new Uint8Array(console.#core.memory.buffer).set(bytes, at);
-      if (!console.#core.start()) throw new Error(console.#text(ERROR));
-    } else {
-      console.#core.start_computer();
-    }
-    console.loadSave(save);
+    const bytes = new Uint8Array(cartridge);
+    const at = console.#core.cartridge_buffer(bytes.length);
+    new Uint8Array(console.#core.memory.buffer).set(bytes, at);
     return console;
   }
 
@@ -38,6 +46,14 @@ export class Console {
     const at = this.#core.save_buffer();
     new Uint8Array(this.#core.memory.buffer).set(save, at);
     this.#core.load_save();
+  }
+
+  /** Put back the save RAM of the older console's cartridge in a computer, before the first frame. */
+  loadCartridgeSave(save) {
+    if (!save) return;
+    const at = this.#core.cartridge_save_buffer(save.length);
+    new Uint8Array(this.#core.memory.buffer).set(save, at);
+    this.#core.load_cartridge_save();
   }
 
   /** Put a disk in a computer, before the first frame: its pieces, as `piecesOf` in disk.js gives them. */
@@ -78,7 +94,7 @@ export class Console {
     return this.#core.screen_height();
   }
 
-  /** Whether the game uses the pad's sticks, L2 and R2. */
+  /** Whether what runs now uses the pad's sticks, L2 and R2. */
   get sticks() {
     return this.#core.uses_sticks() !== 0;
   }
@@ -91,7 +107,7 @@ export class Console {
     this.#core.set_pad(held, ...[...left, ...right].map((value) => Math.round(value * STICK_EDGE)));
   }
 
-  /** Whether this is a computer with a keyboard. */
+  /** Whether this is a computer that listens to its keyboard now. It does not while an older game runs. */
   get keyboard() {
     return this.#core.has_keyboard() !== 0;
   }
@@ -109,10 +125,25 @@ export class Console {
     if (!this.#core.run_frame()) throw new Error(this.#text(ERROR));
   }
 
+  /**
+   * Only enlarge the picture of an older game in a computer from now on, for a device that is too slow
+   * to draw it finer. Returns whether that is new.
+   */
+  drawEnlarged() {
+    return this.#core.draw_enlarged() !== 0;
+  }
+
   /** A copy of save RAM if the game has written to it since the last call, or `undefined`. */
   takeSave() {
     if (!this.#core.take_save()) return undefined;
     return new Uint8Array(this.#core.memory.buffer, this.#core.save_buffer(), this.#core.save_size()).slice();
+  }
+
+  /** The same for save RAM of the older console's cartridge in a computer. */
+  takeCartridgeSave() {
+    const size = this.#core.take_cartridge_save();
+    if (size === 0) return undefined;
+    return new Uint8Array(this.#core.memory.buffer, this.#core.cartridge_save_buffer(size), size).slice();
   }
 
   /** The last finished picture: red, green, blue and alpha for each pixel. Read it again after each frame. */
@@ -133,6 +164,24 @@ export class Console {
   #text(which) {
     const [start, size] = [this.#core.text_start(which), this.#core.text_size(which)];
     return new TextDecoder().decode(new Uint8Array(this.#core.memory.buffer, start, size));
+  }
+}
+
+/** Milliseconds of work in a frame that leave too little time for the rest of the page. */
+const TOO_MUCH = 14;
+/** Frames that the average is over. */
+const AVERAGED = 60;
+/** One long pause says nothing about the others, so no frame counts for more than this. */
+const MOST_WORK = 2 * TOO_MUCH;
+
+/** Finds out whether this device is too slow, from how long each frame takes to work out. */
+export class Effort {
+  #average = 0;
+
+  /** Whether frames take too long, after one that took this many milliseconds. */
+  add(time) {
+    this.#average += (Math.min(time, MOST_WORK) - this.#average) / AVERAGED;
+    return this.#average > TOO_MUCH;
   }
 }
 

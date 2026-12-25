@@ -7,10 +7,12 @@ use crate::memory::{TABLES, TABLES_END};
 use crate::model::{Model, Specs, Two};
 use crate::random::Random;
 use crate::scene::Scene;
+use crate::sharp::Sharp;
 use crate::sound::Sound;
 use crate::sprite::Sprites;
 use crate::stop::{Report, Stop};
 use crate::video::Video;
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
@@ -70,6 +72,8 @@ pub struct Machine<M: Model = Two> {
     pub(crate) sprites: Sprites,
     pub(crate) sound: Sound,
     pub(crate) scene: Scene,
+    /// A second picture with more pixels, if somebody wants one. Nothing else depends on it.
+    pub(crate) sharp: Option<Box<Sharp>>,
     pub(crate) ports: [Port; PORTS],
     /// Cycles that the current instruction takes on top of its own, for a copy.
     pub(crate) halt: u64,
@@ -118,6 +122,7 @@ impl<M: Model> Machine<M> {
             sprites: Sprites::default(),
             sound: Sound::new(),
             scene: Scene::default(),
+            sharp: None,
             ports: Default::default(),
             halt: 0,
             cycles: 0,

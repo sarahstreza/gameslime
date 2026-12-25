@@ -7,6 +7,7 @@ use crate::float;
 use crate::machine::Machine;
 use crate::memory::{PALETTES, SPRITES};
 use crate::model::Model;
+use crate::sharp::{Row, SCALE};
 use crate::stop::Stop;
 use crate::video::{
     ADD, BLEND, DIRECT, INDEXED, KIND, MIX, MOST_WIDTH, PALETTE_SIZE, TRANSFORM, VideoError, blend, look_up_color,
@@ -84,6 +85,10 @@ pub(crate) struct Sprites {
     list: Vec<Sprite>,
     /// The spans of the line being drawn, from the highest number down.
     spans: Vec<Span>,
+    /// The places in the list of those that may be on that line and were not left out, also from the
+    /// highest number down. Only for the smaller pixels of [`crate::sharp`], some of which a sprite can
+    /// cover on a line where it has none of the console's.
+    near: Vec<usize>,
     /// One bit for each sprite that was left out of a line of the picture being drawn.
     lost: [u64; SPRITE_COUNT / 64],
     /// How many were left out of the last finished picture.
@@ -153,22 +158,23 @@ impl Sprite {
         Ok(Some(sprite))
     }
 
-    /// The point of the image at the first column of a line, in 16.16 fixed point, and its step for
+    /// The point of the image at the first column of a row, in 16.16 fixed point, and its step for
     /// each column.
-    fn walk(&self, [du, ru, dv, rv]: [i64; 4], y: i64) -> [i64; 4] {
-        // Pixels are looked up at their middles, so count in halves.
-        let (h, k) = (1 - (2 * self.left + self.width), 2 * y + 1 - (2 * self.top + self.height));
-        let start = |size: i64, right: i64, down: i64| ((size << 16) + h * right + k * down) >> 1;
-        [start(self.width, du, ru), start(self.height, dv, rv), du, dv]
+    fn walk(&self, [du, ru, dv, rv]: [i64; 4], Row { y, half }: Row) -> [i64; 4] {
+        // Pixels are looked up at their middles, so count in halves of them.
+        let (h, k) = (2 * self.left + self.width, 2 * self.top + self.height);
+        let (h, k) = (1 - (h << half), 2 * y + 1 - (k << half));
+        let start = |size: i64, right: i64, down: i64| ((size << 16 << half) + h * right + k * down) >> (1 + half);
+        [start(self.width, du, ru), start(self.height, dv, rv), du >> half, dv >> half]
     }
 
-    /// The columns of a line where the sprite is, from those it may use.
-    fn columns(&self, y: i64, allowed: Range<usize>) -> Range<usize> {
+    /// The columns of a row where the sprite is, from those it may use.
+    fn columns(&self, row: Row, allowed: Range<usize>) -> Range<usize> {
         let allowed = allowed.start as i64..allowed.end as i64;
         let columns = match self.steps {
-            None => overlap(allowed, self.left..self.left + self.width),
+            None => overlap(allowed, self.left << row.half..(self.left + self.width) << row.half),
             Some(steps) => {
-                let [u, v, du, dv] = self.walk(steps, y);
+                let [u, v, du, dv] = self.walk(steps, row);
                 let across = where_inside(u, du, self.width << 16, allowed);
                 where_inside(v, dv, self.height << 16, across)
             }
@@ -176,8 +182,8 @@ impl Sprite {
         if columns.is_empty() { 0..0 } else { columns.start as usize..columns.end as usize }
     }
 
-    /// Look up the colors for some columns of a line, all of which are in the image. Clear ones are 0.
-    fn colors<M: Model>(&self, machine: &Machine<M>, y: i64, start: usize, out: &mut [u16]) {
+    /// Look up the colors for some columns of a row, all of which are in the image. Clear ones are 0.
+    fn colors<M: Model>(&self, machine: &Machine<M>, row: Row, start: usize, out: &mut [u16]) {
         let palette = &machine.tables[(PALETTES - SPRITES) as usize + usize::from(self.palette >> 8) * PALETTE_SIZE..];
         let palette = palette.first_chunk().expect("there are 16 palettes");
         let offset = self.palette as u8;
@@ -186,32 +192,45 @@ impl Sprite {
         let flip = |at: usize, size: usize, flag: u16| if self.mode & flag != 0 { size - 1 - at } else { at };
         if self.mode & KIND == INDEXED {
             let image = &image[..width * height];
-            self.look_up(y, start, out, |x, y| {
-                look_up_color(palette, image[flip(y, height, FLIP_Y) * width + flip(x, width, FLIP_X)], offset)
+            self.look_up(row, start, out, |u, v| {
+                let (x, y) = (flip(u >> 16, width, FLIP_X), flip(v >> 16, height, FLIP_Y));
+                look_up_color(palette, image[y * width + x], offset)
+            });
+            return;
+        }
+        let image = image[..width * height * 2].as_chunks::<2>().0;
+        if let Some(sharp) = machine.sharp.as_ref().filter(|_| row.is_sharp()) {
+            self.look_up(row, start, out, |u, v| {
+                let (x, y) = (flip(u >> 15, width * SCALE, FLIP_X), flip(v >> 15, height * SCALE, FLIP_Y));
+                let place = y / SCALE * width + x / SCALE;
+                sharp.pixel(self.pixels / 2 + place, [x % SCALE, y % SCALE], u16::from_le_bytes(image[place]))
             });
         } else {
-            let image = image[..width * height * 2].as_chunks::<2>().0;
-            self.look_up(y, start, out, |x, y| {
-                u16::from_le_bytes(image[flip(y, height, FLIP_Y) * width + flip(x, width, FLIP_X)])
+            self.look_up(row, start, out, |u, v| {
+                let (x, y) = (flip(u >> 16, width, FLIP_X), flip(v >> 16, height, FLIP_Y));
+                u16::from_le_bytes(image[y * width + x])
             });
         }
     }
 
+    /// `pixel` gets each point of the image in 16.16 fixed point.
     #[inline(always)]
-    fn look_up(&self, y: i64, start: usize, out: &mut [u16], pixel: impl Fn(usize, usize) -> u16) {
+    fn look_up(&self, row: Row, start: usize, out: &mut [u16], pixel: impl Fn(usize, usize) -> u16) {
         let x = start as i64;
         match self.steps {
             None => {
-                let (column, row) = ((x - self.left) as usize, (y - self.top) as usize);
+                let step = 0x1_0000 >> row.half;
+                let (left, top) = (self.left << row.half, self.top << row.half);
+                let (column, v) = ((x - left) as usize, (row.y - top) as usize * step);
                 for (column, out) in (column..).zip(out) {
-                    *out = pixel(column, row);
+                    *out = pixel(column * step, v);
                 }
             }
             Some(steps) => {
-                let [mut u, mut v, du, dv] = self.walk(steps, y);
+                let [mut u, mut v, du, dv] = self.walk(steps, row);
                 (u, v) = (u + x * du, v + x * dv);
                 for out in out {
-                    *out = pixel((u >> 16) as usize, (v >> 16) as usize);
+                    *out = pixel(u as usize, v as usize);
                     u += du;
                     v += dv;
                 }
@@ -225,7 +244,7 @@ fn overlap(a: Range<i64>, b: Range<i64>) -> Range<i64> {
 }
 
 /// The part of `range` where `start + x * step` is at least 0 and less than `limit`.
-fn where_inside(start: i64, step: i64, limit: i64, range: Range<i64>) -> Range<i64> {
+pub(crate) fn where_inside(start: i64, step: i64, limit: i64, range: Range<i64>) -> Range<i64> {
     let inside = match step {
         0 if (0..limit).contains(&start) => return range,
         0 => 0..0,
@@ -254,10 +273,11 @@ impl<M: Model> Machine<M> {
 
     /// Find what each sprite covers on a line, and leave out those past the limit.
     /// `cuts` gives the columns that each layer may use on this line.
-    pub(crate) fn place_sprites(&mut self, y: usize, cuts: [Range<usize>; 4]) -> Result<(), Stop> {
+    pub(crate) fn place_sprites(&mut self, y: usize, cuts: &[Range<usize>; 4]) -> Result<(), Stop> {
         self.read_sprites()?;
-        let Sprites { list, spans, lost, .. } = &mut self.sprites;
+        let Sprites { list, spans, near, lost, .. } = &mut self.sprites;
         spans.clear();
+        near.clear();
         let mut room = M::SPRITE_PIXELS;
         // The highest numbers are in front, so they come first.
         for (place, sprite) in list.iter().enumerate().rev() {
@@ -266,7 +286,10 @@ impl<M: Model> Machine<M> {
             }
             let layer = usize::from(sprite.mode >> LAYER_SHIFT & 3);
             let allowed = if sprite.mode & CUT != 0 { cuts[layer].clone() } else { 0..M::WIDTH };
-            let columns = sprite.columns(y as i64, allowed);
+            let columns = sprite.columns(Row::line(y), allowed);
+            if self.sharp.is_some() && columns.len() <= room {
+                near.push(place);
+            }
             if columns.is_empty() {
                 continue;
             }
@@ -290,8 +313,34 @@ impl<M: Model> Machine<M> {
                 continue;
             }
             let colors = &mut colors[span.columns.clone()];
-            sprite.colors(self, y as i64, span.columns.start, colors);
+            sprite.colors(self, Row::line(y), span.columns.start, colors);
             blend(&mut line[span.columns.clone()], colors, sprite.mode & BLEND, sprite.alpha);
+        }
+    }
+
+    /// Whether any sprite of the line has to be worked out for the smaller pixels. `any` says whether the
+    /// 3D unit has drawn something.
+    pub(crate) fn sprites_need_sharp(&self, any: bool) -> bool {
+        self.sprites.near.iter().any(|&place| {
+            let sprite = &self.sprites.list[place];
+            sprite.steps.is_some() || any && sprite.mode & KIND == DIRECT
+        })
+    }
+
+    /// Draw the sprites of one layer over a row of the smaller pixels of the line that was placed last.
+    /// `cut` is what the layer may use, in those pixels.
+    pub(crate) fn draw_sharp_sprites(&self, row: Row, layer: u16, cut: &Range<usize>, line: &mut [u16]) {
+        let mut colors = [0; MOST_WIDTH];
+        for &place in self.sprites.near.iter().rev() {
+            let sprite = &self.sprites.list[place];
+            if sprite.mode >> LAYER_SHIFT & 3 != layer {
+                continue;
+            }
+            let allowed = if sprite.mode & CUT != 0 { cut.clone() } else { 0..line.len() };
+            let columns = sprite.columns(row, allowed);
+            let colors = &mut colors[columns.clone()];
+            sprite.colors(self, row, columns.start, colors);
+            blend(&mut line[columns], colors, sprite.mode & BLEND, sprite.alpha);
         }
     }
 }
@@ -305,7 +354,7 @@ impl Sprites {
 
     /// Write what a save state needs, which is all but what follows from the sprite table.
     pub fn write(&self, to: &mut Writer) {
-        let Sprites { changed: _, list: _, spans: _, lost, lost_count } = self;
+        let Sprites { changed: _, list: _, spans: _, near: _, lost, lost_count } = self;
         to.value(lost);
         to.value(lost_count);
     }

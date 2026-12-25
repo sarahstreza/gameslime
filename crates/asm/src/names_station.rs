@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Names that the console does not have, or has with another value.
-const OWN: [(&str, i64); 51] = [
+const OWN: [(&str, i64); 53] = [
     ("VIDEO", Station::VIDEO.start as i64),
     ("SCREEN_WIDTH", Station::WIDTH as i64),
     ("SCREEN_HEIGHT", Station::HEIGHT as i64),
@@ -45,6 +45,8 @@ const OWN: [(&str, i64); 51] = [
     ("KEY_MODIFIERS", 0xFF_0856),
     ("KEY_NEXT", 0xFF_0858),
     ("KEYS_DOWN", 0xFF_0860),
+    ("HAND_OVER", 0xFF_0880),
+    ("HAND_OVER_ENLARGED", 0x100),
     ("KEY_NUMBER", 0xFF),
     ("KEY_REPEATED", 1 << 14),
     ("KEY_RELEASED", 1 << 15),

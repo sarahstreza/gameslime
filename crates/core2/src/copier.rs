@@ -9,8 +9,9 @@ use alloc::vec::Vec;
 
 const RECORD_SIZE: usize = 20;
 
-const SKIP_0: u16 = 1;
-const SKIP_CLEAR: u16 = 2;
+pub(crate) const COPY: u16 = 0;
+pub(crate) const SKIP_0: u16 = 1;
+pub(crate) const SKIP_CLEAR: u16 = 2;
 const FILL: u16 = 3;
 
 /// What is wrong with a copy.
@@ -34,11 +35,11 @@ pub enum CopyError {
 
 /// Rows of bytes.
 #[derive(Clone, Copy)]
-struct Area {
-    first: u32,
-    row: u32,
-    rows: u16,
-    stride: u16,
+pub(crate) struct Area {
+    pub first: u32,
+    pub row: u32,
+    pub rows: u16,
+    pub stride: u16,
 }
 
 impl Area {
@@ -48,7 +49,7 @@ impl Area {
     }
 
     /// The offset of each row from the first byte.
-    fn offsets(self) -> impl Iterator<Item = usize> {
+    pub fn offsets(self) -> impl Iterator<Item = usize> {
         (0..usize::from(self.rows)).map(move |row| row * usize::from(self.stride))
     }
 
@@ -112,6 +113,7 @@ impl<M: Model> Machine<M> {
             cost += row_cost * u64::from(rows);
         }
         self.halt = cost + row_cost * u64::from(rows);
+        self.copy_sharp(mode, &read, &from_area, &to_area);
         let target = self.bytes_mut(to).expect("checked above");
         for (index, offset) in to_area.offsets().enumerate() {
             let target = &mut target[offset..][..row];

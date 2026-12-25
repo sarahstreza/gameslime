@@ -493,11 +493,19 @@ impl Record {
 
 /// 60 random scenes of the 3D unit, with every kind of light, material and texture.
 pub fn scenes() -> u64 {
-    draw_scenes(|_| ())
+    draw_scenes(false, |_| ())
+}
+
+/// The same scenes with twice the pixels each way, shown by a layer that is turned.
+pub fn sharp() -> u64 {
+    let mut hash = Hash::new();
+    let same = draw_scenes(true, |m| hash.state(m.sharp_picture().expect("it is on")));
+    assert_eq!(same, scenes(), "a program must not notice");
+    hash.0
 }
 
 /// Do something right after each scene has started.
-fn draw_scenes(mut started: impl FnMut(&Machine)) -> u64 {
+fn draw_scenes(sharp: bool, mut started: impl FnMut(&Machine)) -> u64 {
     const SIDE: u16 = 160;
     const PICTURE: u32 = VIDEO + 0x10_0000;
     let (mut hash, mut data) = (Hash::new(), Data(19));
@@ -507,6 +515,18 @@ fn draw_scenes(mut started: impl FnMut(&Machine)) -> u64 {
         // Nine out of ten colors are solid, so that there is something to see.
         let solid = address % 2 == 1 && data.byte() < 230;
         m.poke(address, data.byte() | u8::from(solid) << 7);
+    }
+    if sharp {
+        m.set_sharp(true);
+        let side = u32::from(SIDE);
+        // The middle of the picture goes to the middle of the screen, a little larger.
+        let registers = [(4, PICTURE), (12, side | side << 16), (16, (side / 2) << 16), (20, (side / 2) << 16)];
+        for (offset, value) in registers.into_iter().chain([(24, 160 | 120 << 16), (28, 0x1234 | 300 << 16), (32, 350)])
+        {
+            with_p0(&mut m, [0x35, 0], 0xFF_0100 + offset, value).expect("the layer can hold it");
+        }
+        // Direct pixels, transformed.
+        with_p0(&mut m, [0x15, 0], 0xFF_0100, 11).expect("the layer can hold it");
     }
     let mut drawn = 0;
     for _ in 0..60 {
@@ -606,7 +626,7 @@ pub fn states() -> u64 {
         frame += 1;
     });
     let mut scene = 0;
-    draw_scenes(|m| {
+    draw_scenes(false, |m| {
         if scene % 8 == 0 {
             check(m);
         }

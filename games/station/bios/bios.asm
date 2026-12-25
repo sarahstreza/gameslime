@@ -17,6 +17,7 @@ FRAMES_FOR_SETUP = 120                  ; how long it waits for a key that opens
 
 SETTINGS_AHEAD = SETTINGS               ; seconds that the clock is ahead of the host's, 4 bytes
 SETTINGS_ORDER = SETTINGS + 4           ; the port to try first and those after it, from 1, or 0
+SETTINGS_OLDER = SETTINGS + 8           ; 1 to only enlarge the pictures of older consoles, a byte
 
         .include "../shared/keys.asm"
         .include "../shared/machine.asm"

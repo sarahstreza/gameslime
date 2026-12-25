@@ -144,7 +144,7 @@ fn the_names_of_slime_station_1_are_documented() {
         assert_eq!(names_station::value(name), Some(address), "{name}");
         shown.push(name.into());
     }
-    assert_eq!(shown.len(), 26 + 3 + 10);
+    assert_eq!(shown.len(), 27 + 3 + 10);
     // Rows of keys, whose numbers go up by one from the first.
     let mut keys = 0;
     for line in section(assembler, "### Keys", "## Running it").lines().filter(|line| line.contains("`KEY_")) {

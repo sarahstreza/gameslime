@@ -1,14 +1,15 @@
-; The setup: which port starts, and the date and time. Everything takes effect at once, and is kept in
-; the settings.
+; The setup: which port starts, the date and time, and how older games look. Everything takes effect at
+; once, and is kept in the settings.
 
         .var in_setup, 2
         .var selected, 2                ; the line that the keys change
         .var once, 2                    ; the port to start without changing the order
 
 LINE_DATE   = 4                         ; the lines before it are the order of the ports
-LINE_START  = 9
-LINE_LEAVE  = 10
-SETUP_LINES = 11
+LINE_OLDER  = 9
+LINE_START  = 10
+LINE_LEAVE  = 11
+SETUP_LINES = 12
 SETUP_COLUMN = 24
 
 ; Let a person change the settings until they leave. It may start a port instead, and never come back.
@@ -71,14 +72,20 @@ change_line:
         ldw  r0, [selected]
         cmp  r0, #LINE_DATE
         jltu change_order
-        cmp  r0, #LINE_START
+        cmp  r0, #LINE_OLDER
         jltu change_date
+        jeq  @older
+        cmp  r0, #LINE_START
         jne  @done
         ldw  r0, [once]
         add  r0, r1
         and  r0, #PORTS - 1
         stw  [once], r0
 @done:  ret
+@older: ldb  r0, [SETTINGS_OLDER]
+        xor  r0, #1
+        stb  [SETTINGS_OLDER], r0
+        ret
 
 ; Put the next or last port in a place of the order. The one that was there takes its place.
 ; In: r0 = place, r1 = 1 or -1.
@@ -201,12 +208,21 @@ draw_setup:
         cmp  r8, #LINE_START
         jeq  @once
         jgtu @drawn
+        cmp  r8, #LINE_OLDER
+        jeq  @older
         ext  p1, r8
         shlp p1, #1
         addp p1, #year - LINE_DATE * 2
         ldw  r0, [p1]
         ext  p0, r0
         call print_number
+        jmp  @drawn
+@older: movp p0, #@sharp
+        ldb  r0, [SETTINGS_OLDER]
+        test r0, r0
+        jeq  @how
+        movp p0, #@enlarged
+@how:   call print
         jmp  @drawn
 @order: ext  p1, r8
         addp p1, #order
@@ -228,7 +244,9 @@ draw_setup:
 @drawn: call new_row
         cmp  r8, #LINE_DATE - 1         ; a gap after each group
         jeq  @gap
-        cmp  r8, #LINE_START - 1
+        cmp  r8, #LINE_OLDER - 1
+        jeq  @gap
+        cmp  r8, #LINE_OLDER
         jne  @close
 @gap:   call new_row
 @close: add  r8, #1
@@ -242,7 +260,7 @@ draw_setup:
         ret
 
 @labels:
-        .long @first, @then, @then, @then, @year, @month, @day, @hour, @minute, @start, @leave
+        .long @first, @then, @then, @then, @year, @month, @day, @hour, @minute, @games, @start, @leave
 @title: .byte "\n  Setup\n\n", 0
 @colon: .byte ": ", 0
 @first: .byte "Start from", 0
@@ -253,6 +271,10 @@ draw_setup:
 @hour:  .byte "Hour", 0
 @minute:
         .byte "Minute", 0
+@games: .byte "Older games", 0
+@sharp: .byte "Drawn for this screen", 0
+@enlarged:
+        .byte "As on their console, enlarged", 0
 @start: .byte "Start now, once", 0
 @leave: .byte "Leave the setup", 0
 @help:  .byte "\n    Up and down choose a line. Left and right change it, and the computer keeps\n"

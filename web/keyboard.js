@@ -99,6 +99,8 @@ export class Keyboard {
     listen(buttons, "contextmenu", (event) => event.preventDefault());
     this.#rest();
     this.focus();
+    // The keyboard on the screen goes away.
+    signal.addEventListener("abort", () => field.blur(), { once: true });
   }
 
   /** Let the keyboard on the screen appear, if this is during a tap. */

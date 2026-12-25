@@ -241,8 +241,19 @@ fn runs_from_a_disk_and_keeps_what_is_written() {
     assert!(!slime(&folder, &["run"]).0);
     std::fs::write(folder.join("b.asm"), ".title \"B\"\n.id \"b\"\n.reset start\nstart: jmp start\n").unwrap();
     works(&["asm", "b.asm"]);
-    let (_, _, errors) = slime(&folder, &["run", "b.slime", "--disk", "a.disk"]);
-    assert!(errors.contains("only Slime Station 1 has a disk and a clock\n  fix: "), "{errors}");
+    // The computer also plays what is for an older console.
+    let source = ".console 2\n.title \"C\"\n.id \"c\"\n.reset start\nstart: ldw r0, [$C00000]\nadd r0, #'C'\n\
+                  stw [LOG], r0\nstw [$C00000], r0\n@loop: vsync\njmp @loop\n";
+    std::fs::write(folder.join("c.asm"), source).unwrap();
+    works(&["asm", "c.asm"]);
+    works(&["run", "b.slime", "--disk", "a.disk", "--frames", "250"]);
+    let run = ["run", "c.slime", "--station", "--frames", "250", "--png", "c.png", "--save-out", "c.save"];
+    assert_eq!(works(&run), "C\n");
+    let file = std::io::BufReader::new(std::fs::File::open(folder.join("c.png")).unwrap());
+    let reader = png::Decoder::new(file).read_info().unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (640, 480));
+    let save = std::fs::read(folder.join("c.save")).unwrap();
+    assert_eq!((save.len(), save[0]), (32_768, b'C'));
 }
 
 #[test]

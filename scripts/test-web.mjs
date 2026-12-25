@@ -13,7 +13,8 @@ const page = readFileSync(new URL("index.html", site), "utf8");
 /** The folder of the page's own build. */
 const build = new URL(page.match(/src="([^"]+\/)main\.js"/)[1], site);
 const module = (name) => import(new URL(name, build));
-const { Console, FrameClock } = await module("console.js");
+const { cartridgeTitle, checkCartridge } = await module("cartridges.js");
+const { Console, Effort, FrameClock } = await module("console.js");
 const { DISK_SIZE, PIECE, checkDisk, diskFile, piecesOf } = await module("disk.js");
 const { gameAt } = await module("directory.js");
 const { SampleQueue, TARGET } = await module("queue.js");
@@ -49,15 +50,16 @@ const SCREENS = { "": [128, 128], 2: [320, 240], station: [640, 480] };
 
 test("every game in the directory starts, and has what its entry shows", async () => {
   assert.ok(games.length >= 2);
-  for (const { name, title, about, controls, cartridge, picture, size } of games) {
+  for (const { name, title, about, controls, cartridge, computer, picture, size } of games) {
     assert.match(name, /^[a-z0-9-]+$/, "a name goes in the page's address as it is");
     // Only the computer starts without a cartridge.
-    if (cartridge) assert.ok(file(cartridge).includes(Buffer.from(`${title}\0`)), `${title} is the cartridge's own title`);
+    assert.equal(computer, picture.startsWith("station/"));
+    if (cartridge) assert.equal(cartridgeTitle(file(cartridge)), title);
     else assert.equal(name, "station");
     assert.ok(about && controls.every(([keys, action]) => keys && action));
     const png = file(picture);
     assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", ...size]);
-    const game = await Console.start(wasm, cartridge && file(cartridge));
+    const game = computer ? await Console.computer(wasm, cartridge && file(cartridge)) : await Console.start(wasm, file(cartridge));
     assert.deepEqual([game.width, game.height], size);
     assert.deepEqual(size, SCREENS[picture.match(/^(?:(.*)\/)?/)[1] ?? ""]);
     for (let frame = 0; frame < 60; frame++) game.runFrame();
@@ -454,7 +456,7 @@ test("Slime Squadron starts, and uses the stick", async () => {
 
 /** Slime Station 1 with its disk, after `frames` frames. */
 const startComputer = async (frames, cartridge) => {
-  const computer = await Console.start(wasm, cartridge);
+  const computer = await Console.computer(wasm, cartridge);
   computer.insertDisk(piecesOf(new Uint8Array(file("station/station.disk"))));
   computer.setClock(new Date(1995, 11, 25, 9, 30));
   for (let frame = 0; frame < frames; frame++) computer.runFrame();
@@ -515,10 +517,70 @@ test("a cartridge starts before the computer's disk, and the settings are kept",
   const [disk, cartridge] = await Promise.all([startComputer(260), startComputer(260, file("station/hello.slime"))]);
   assert.equal(cartridge.keyboard, true);
   assert.ok(!Buffer.from(disk.picture).equals(Buffer.from(cartridge.picture)));
-  const computer = await Console.start(wasm);
+  const computer = await Console.computer(wasm);
   assert.equal(computer.disk.length, 0);
   computer.loadSave(new Uint8Array(256).fill(1));
   assert.equal(computer.takeSave(), undefined);
+});
+
+test("the computer plays the games of the older consoles", async () => {
+  for (const [name, sticks] of [["hop", false], ["2/squadron", true]]) {
+    const computer = await startComputer(260, file(`${name}.slime`));
+    assert.deepEqual([computer.keyboard, computer.sticks], [false, sticks], name);
+    assert.deepEqual([computer.width, computer.height], [640, 480]);
+    const held = async (pad) => {
+      const computer = await startComputer(260, file(`${name}.slime`));
+      computer.setPad(pad);
+      for (let frame = 0; frame < 30; frame++) computer.runFrame();
+      return Buffer.from(computer.picture);
+    };
+    assert.ok(!(await held({ held: 0 })).equals(await held({ held: BUTTONS.start | BUTTONS.right })), name);
+  }
+});
+
+test("a cartridge in the computer keeps its own save, which its own console can read", async (t) => {
+  const cartridge = buildTest(t, "test-save.asm");
+  let save;
+  for (const expected of ["1", "2"]) {
+    const computer = await Console.computer(wasm, cartridge);
+    computer.loadCartridgeSave(save);
+    save = undefined;
+    for (let frame = 0; frame < 260; frame++) {
+      computer.runFrame();
+      save = computer.takeCartridgeSave() ?? save;
+    }
+    assert.equal(computer.log, expected);
+    assert.equal(computer.takeSave(), undefined, "the computer's settings are apart from it");
+  }
+  const game = await Console.start(wasm, cartridge, save);
+  game.runFrame();
+  assert.equal(game.log, "3");
+});
+
+test("a slow device only enlarges the picture", async () => {
+  const [finer, enlarged] = await Promise.all([0, 1].map(() => startComputer(260, file("2/chrome.slime"))));
+  assert.equal(enlarged.drawEnlarged(), true);
+  assert.equal(enlarged.drawEnlarged(), false);
+  for (const computer of [finer, enlarged]) for (let frame = 0; frame < 3; frame++) computer.runFrame();
+  assert.ok(!Buffer.from(finer.picture).equals(Buffer.from(enlarged.picture)));
+  assert.equal((await Console.start(wasm, hello)).drawEnlarged(), false);
+
+  const frames = (times) => {
+    const effort = new Effort();
+    return times.findIndex((time) => effort.add(time));
+  };
+  assert.equal(frames(Array(600).fill(12)), -1);
+  assert.equal(frames([...Array(100).fill(5), 2000, 3000, ...Array(100).fill(5)]), -1, "a pause is not a slow device");
+  const slow = frames(Array(600).fill(20));
+  assert.ok(slow > 60 && slow < 120, slow);
+});
+
+test("only a cartridge goes in the computer's reader", () => {
+  checkCartridge(hello);
+  checkCartridge(file("station/hello.slime"));
+  for (const bytes of [new Uint8Array(0), new TextEncoder().encode("a picture"), hello.subarray(0, 40), file("station/station.disk")]) {
+    assert.throws(() => checkCartridge(bytes), /not a cartridge/);
+  }
 });
 
 test("the keys have the numbers and the names that the assembler gives them", () => {

@@ -27,6 +27,7 @@ pub mod model;
 mod random;
 mod raster;
 pub mod scene;
+mod sharp;
 pub mod sound;
 mod sprite;
 mod state;

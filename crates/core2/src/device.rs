@@ -60,6 +60,8 @@ pub struct Device {
     speed: Speed,
     name: [u8; NAME_SIZE],
     data: Vec<u8>,
+    /// How many bytes it was given, before the 0 that fill the last block.
+    given: usize,
     /// Which pieces the machine has written to.
     changed: Vec<bool>,
 }
@@ -81,9 +83,10 @@ impl Device {
         let mut padded = [0; NAME_SIZE];
         assert!(name.len() < NAME_SIZE, "`{name}` is too long");
         padded[..name.len()].copy_from_slice(name.as_bytes());
+        let given = data.len();
         data.resize(data.len().next_multiple_of(BLOCK), 0);
         let changed = vec![false; data.len().div_ceil(PIECE)];
-        Device { kind, speed, name: padded, data, changed }
+        Device { kind, speed, name: padded, data, given, changed }
     }
 
     /// The first model's hard drive, with these bytes on it and 0 after them.
@@ -99,6 +102,11 @@ impl Device {
 
     pub fn data(&self) -> &[u8] {
         &self.data
+    }
+
+    /// The cartridge or disk as it was given, without what fills the last block.
+    pub fn given(&self) -> &[u8] {
+        &self.data[..self.given]
     }
 
     /// What the device holds, for the host to fill before the machine starts.
@@ -155,6 +163,8 @@ pub enum DeviceError {
     },
     Memory(u32),
     OnlyReads,
+    /// There is no cartridge in it.
+    NoCartridge,
 }
 
 impl fmt::Display for DeviceError {
@@ -170,6 +180,7 @@ impl fmt::Display for DeviceError {
                 write!(f, "its memory from ${address:06X} is odd or not all in work RAM or in video RAM")
             }
             DeviceError::OnlyReads => write!(f, "what is in it cannot be written"),
+            DeviceError::NoCartridge => write!(f, "it has no cartridge; its DEVICE_TYPE is not TYPE_CARTRIDGE"),
         }
     }
 }
@@ -274,6 +285,12 @@ pub(crate) fn store_long(m: &mut Machine<Station>, address: u32, value: u32) -> 
         port.address = value;
     }
     Some(Ok(()))
+}
+
+/// Whether there is a cartridge in a port, from 0.
+pub(crate) fn check_cartridge(m: &Machine<Station>, number: usize) -> Result<(), Stop> {
+    let is_cartridge = m.device(number).is_some_and(|device| device.kind == Type::Cartridge);
+    if is_cartridge { Ok(()) } else { Err(Stop::Device { port: number as u8 + 1, error: DeviceError::NoCartridge }) }
 }
 
 impl Machine<Station> {

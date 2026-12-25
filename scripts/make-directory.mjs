@@ -25,6 +25,6 @@ const games = list.map(({ game, title, disk, about, controls, pictureFrame }) =>
   // A PNG says its width and height near its start.
   const png = readFileSync(join(folder, picture));
   const size = [png.readUInt32BE(16), png.readUInt32BE(20)];
-  return { name: basename(game), title, about, controls, cartridge, picture, size };
+  return { name: basename(game), title, about, controls, cartridge, computer: disk !== undefined, picture, size };
 });
 writeFileSync(join(folder, "games.json"), JSON.stringify(games));

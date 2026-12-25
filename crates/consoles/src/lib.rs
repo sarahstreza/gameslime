@@ -4,6 +4,9 @@
 //! through `slime-libretro`. A new console, or a new kind of machine built on one of these, is a new
 //! variant of [`Console`]. Then the compiler points out what else it needs.
 
+mod computer;
+
+pub use computer::{Computer, station};
 pub use slime_core2::StateError;
 pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
 pub use slime_core2::keyboard::{Action, KEYS, KeyEvent, MODIFIERS};
@@ -13,12 +16,6 @@ use slime_core2::{Device, Machine, Model, Station, Two};
 pub const FRAME_RATE: u32 = 60;
 /// Samples of sound per second, of every console.
 pub const SAMPLE_RATE: u32 = slime_core2::sound::SAMPLE_RATE;
-
-/// The ROM of Slime Station 1, from `games/station/bios`.
-static BIOS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bios.slime"));
-/// Where its hard drive and its cartridges are.
-const DISK: usize = 0;
-const READER: usize = 1;
 
 // What they have in common has to stay so.
 const _: () = {
@@ -30,14 +27,7 @@ pub enum Console {
     One(Box<slime_core::Machine>),
     Two(Box<Machine>),
     /// Slime Station 1, which is no console, but plays its programs in the same way.
-    Station(Box<Machine<Station>>),
-}
-
-/// Slime Station 1 with its BIOS and nothing in its ports but a cartridge, if there is one.
-pub fn station(cartridge: Option<Vec<u8>>) -> Machine<Station> {
-    let mut machine = Machine::station(BIOS.to_vec()).expect("the BIOS is valid");
-    machine.plug(READER, cartridge.map(Device::cartridge));
-    machine
+    Station(Box<Computer>),
 }
 
 /// Do something that every console can do.
@@ -68,32 +58,33 @@ impl Console {
             return Ok(Console::Two(Box::new(Machine::new(cart))));
         }
         if slime_core2::cart::is_program(&rom) {
-            return Ok(Console::Station(Box::new(station(Some(rom)))));
+            return Ok(Console::computer(Some(rom)));
         }
         if slime_core2::cart::is_for::<Station>(&rom) {
             let machine = Machine::station(rom).map_err(|error| error.to_string())?;
-            return Ok(Console::Station(Box::new(machine)));
+            return Ok(Console::Station(Box::new(Computer::new(machine))));
         }
         let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
         Ok(Console::One(Box::new(slime_core::Machine::new(cart))))
     }
 
-    /// Switch on Slime Station 1 without a cartridge.
-    pub fn computer() -> Console {
-        Console::Station(Box::new(station(None)))
+    /// Switch on Slime Station 1, perhaps with a cartridge in its reader. That can be one of the older
+    /// consoles too, and the BIOS says if it cannot start.
+    pub fn computer(cartridge: Option<Vec<u8>>) -> Console {
+        Console::Station(Box::new(Computer::new(station(cartridge))))
     }
 
     /// Put a disk in the computer, before its first frame. What is missing at its end is 0.
     pub fn insert_disk(&mut self, data: Vec<u8>) {
-        if let Console::Station(machine) = self {
-            machine.plug(DISK, Some(Device::disk(data)));
+        if let Console::Station(computer) = self {
+            computer.insert_disk(data);
         }
     }
 
     /// Everything on the computer's disk, or nothing if it has none.
     pub fn disk(&self) -> &[u8] {
         match self {
-            Console::Station(machine) => machine.device(DISK).map_or(&[], Device::data),
+            Console::Station(computer) => computer.disk().map_or(&[], Device::data),
             _ => &[],
         }
     }
@@ -101,15 +92,15 @@ impl Console {
     /// Which 64 KB of the disk have changed, counted from 0: one at a time, until there are none.
     pub fn take_disk_change(&mut self) -> Option<usize> {
         match self {
-            Console::Station(machine) => machine.device_mut(DISK)?.take_change(),
+            Console::Station(computer) => computer.disk_mut()?.take_change(),
             _ => None,
         }
     }
 
     /// Say what time it is now: seconds since 1995 began, in the person's own time.
     pub fn set_clock(&mut self, seconds: u32) {
-        if let Console::Station(machine) = self {
-            machine.set_clock(seconds);
+        if let Console::Station(computer) = self {
+            computer.machine.set_clock(seconds);
         }
     }
 
@@ -130,7 +121,7 @@ impl Console {
         match self {
             Console::One(m) => reset!(m),
             Console::Two(m) => reset!(m),
-            Console::Station(m) => m.restart(),
+            Console::Station(computer) => computer.reset(),
         }
     }
 
@@ -148,20 +139,21 @@ impl Console {
         match self {
             Console::One(_) => false,
             Console::Two(machine) => machine.cart.sticks,
-            Console::Station(machine) => machine.cart.sticks,
+            Console::Station(computer) => computer.uses_sticks(),
         }
     }
 
-    /// Whether this is a computer with a keyboard.
+    /// Whether this is a computer whose keyboard does something. If not, its keys can be a pad, also while
+    /// the computer runs an older console.
     pub fn has_keyboard(&self) -> bool {
-        matches!(self, Console::Station(_))
+        matches!(self, Console::Station(computer) if !computer.is_older())
     }
 
     /// Say that something happened on the keyboard, if there is one. The program sees it from the next
     /// frame.
     pub fn add_key(&mut self, event: KeyEvent) {
-        if let Console::Station(machine) = self {
-            machine.add_key(event);
+        if let Console::Station(computer) = self {
+            computer.machine.add_key(event);
         }
     }
 
@@ -174,13 +166,23 @@ impl Console {
         match self {
             Console::One(machine) => machine.set_pad(port, pad.map(|pad| pad.held)),
             Console::Two(machine) => machine.set_pad(port, pad),
-            Console::Station(machine) => machine.set_pad(port, pad),
+            Console::Station(computer) => computer.set_pad(port, pad),
         }
     }
 
     /// Run one frame. If the machine stops, the error is its report.
     pub fn run_frame(&mut self) -> Result<(), String> {
-        on!(self, m => m.run_frames(1).map_err(|report| report.to_string()))
+        match self {
+            Console::One(m) => m.run_frames(1).map_err(|report| report.to_string()),
+            Console::Two(m) => m.run_frames(1).map_err(|report| report.to_string()),
+            Console::Station(computer) => computer.run_frame(),
+        }
+    }
+
+    /// For a host that is too slow to draw an older game finer in a computer: only enlarge its picture until
+    /// the computer is reset. Returns whether that is new. The game cannot tell.
+    pub fn draw_enlarged(&mut self) -> bool {
+        if let Console::Station(computer) = self { computer.draw_enlarged() } else { false }
     }
 
     /// The last finished picture: red, green, blue and 255 for each pixel, row by row.
@@ -198,8 +200,13 @@ impl Console {
         on!(self, m => m.log())
     }
 
+    /// Save RAM, or the settings of a computer.
     pub fn save(&self) -> &[u8] {
-        on!(self, m => m.save())
+        match self {
+            Console::One(m) => m.save(),
+            Console::Two(m) => m.save(),
+            Console::Station(computer) => computer.machine.save(),
+        }
     }
 
     /// Put earlier save RAM back, before the game starts.
@@ -207,12 +214,38 @@ impl Console {
     /// # Panics
     /// If its size is wrong.
     pub fn load_save(&mut self, save: &[u8]) {
-        on!(self, m => m.load_save(save));
+        match self {
+            Console::One(m) => m.load_save(save),
+            Console::Two(m) => m.load_save(save),
+            Console::Station(computer) => computer.machine.load_save(save),
+        }
     }
 
     /// Whether save RAM has changed since the last call.
     pub fn take_save_changed(&mut self) -> bool {
-        on!(self, m => m.take_save_changed())
+        match self {
+            Console::One(m) => m.take_save_changed(),
+            Console::Two(m) => m.take_save_changed(),
+            Console::Station(computer) => computer.machine.take_save_changed(),
+        }
+    }
+
+    /// Save RAM of an older cartridge in a computer, which is apart from the computer's own settings. It is
+    /// empty if there is none, or if it has not run and nothing was put back.
+    pub fn cartridge_save(&self) -> &[u8] {
+        if let Console::Station(computer) = self { computer.cartridge_save() } else { &[] }
+    }
+
+    /// Put that back, before the first frame. If its size is wrong, the cartridge starts without it.
+    pub fn load_cartridge_save(&mut self, save: Vec<u8>) {
+        if let Console::Station(computer) = self {
+            computer.load_cartridge_save(save);
+        }
+    }
+
+    /// Whether that has changed since the last call.
+    pub fn take_cartridge_save_changed(&mut self) -> bool {
+        if let Console::Station(computer) = self { computer.take_cartridge_save_changed() } else { false }
     }
 
     /// Bytes in a save state. It is always the same for a console, and 0 if it has none.
@@ -257,9 +290,9 @@ impl Console {
             (Console::Two(m), Memory::Work) => (Some(slime_core2::memory::RAM), m.ram_mut()),
             (Console::Two(m), Memory::Video) => (Some(slime_core2::memory::VIDEO), m.video_mut()),
             (Console::Two(m), Memory::Save) => (Some(slime_core2::memory::SAVE), m.save_mut()),
-            (Console::Station(m), Memory::Work) => (Some(Station::RAM.start), m.ram_mut()),
-            (Console::Station(m), Memory::Video) => (Some(Station::VIDEO.start), m.video_mut()),
-            (Console::Station(m), Memory::Save) => (None, m.save_mut()),
+            (Console::Station(c), Memory::Work) => (Some(Station::RAM.start), c.machine.ram_mut()),
+            (Console::Station(c), Memory::Video) => (Some(Station::VIDEO.start), c.machine.video_mut()),
+            (Console::Station(c), Memory::Save) => (None, c.machine.save_mut()),
         }
     }
 }
