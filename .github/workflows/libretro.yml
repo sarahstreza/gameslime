@@ -103,7 +103,8 @@ jobs:
           for core in target/cores/libretro-*; do
             (cd "$core" && zip -q -r "$files/$(basename "$core").zip" .)
           done
-          (cd target/site/*/ && zip -q "$files/cartridges.zip" *.slime 2/*.slime)
+          scripts/collect-cartridges.sh
+          (cd target/cartridges && zip -q -r "$files/cartridges.zip" gameslime gameslime2)
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
