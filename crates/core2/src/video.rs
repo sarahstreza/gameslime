@@ -6,9 +6,12 @@ use crate::float;
 use crate::machine::Machine;
 use crate::memory::{BACKDROP, LAYERS, PALETTES, SPRITES};
 use crate::model::{Model, Two};
+use crate::sharp::{Row, SCALE};
 use crate::sprite::SpriteError;
+use crate::sprite::where_inside;
 use crate::stop::Stop;
 use alloc::vec::Vec;
+use core::ops::Range;
 use slime_state::{Reader, StateError, Writer, check};
 
 /// Pixels across the screen of Game Slime 2.
@@ -32,7 +35,7 @@ const TILE: usize = 8;
 const LARGEST: u16 = 4096;
 
 /// The top bit of a color that is not clear.
-const SOLID: u16 = 0x8000;
+pub(crate) const SOLID: u16 = 0x8000;
 /// Bytes in one palette.
 pub(crate) const PALETTE_SIZE: usize = 512;
 
@@ -196,16 +199,20 @@ struct Walk {
 }
 
 impl Walk {
-    /// Look up the pixel at each point. Outside the layer, pixels are clear or the layer repeats.
+    /// Whether this is a row of smaller pixels that shows the layer just enlarged, from the left half of a
+    /// pixel on and without its edges.
+    fn is_enlarged(&self, count: usize, width: usize, height: usize) -> bool {
+        let size = (width as i64) << 16;
+        (self.du, self.dv, self.u >> 15 & 1) == (0x1_0000 / SCALE as i64, 0, 0)
+            && count.is_multiple_of(SCALE)
+            && where_inside(self.u, self.du, size, 0..count as i64) == (0..count as i64)
+            && (0..(height as i64) << 16).contains(&self.v)
+    }
+
+    /// Look up the pixel at each point, which `pixel` gets in 16.16 fixed point. Outside the layer, pixels
+    /// are clear or the layer repeats.
     #[inline(always)]
-    fn look_up(
-        self,
-        out: &mut [u16],
-        width: usize,
-        height: usize,
-        wrap: bool,
-        mut pixel: impl FnMut(usize, usize) -> u16,
-    ) {
+    fn look_up(self, out: &mut [u16], width: usize, height: usize, wrap: bool, mut pixel: impl FnMut(i64, i64) -> u16) {
         let Walk { mut u, mut v, mut du, mut dv } = self;
         let (width, height) = ((width as i64) << 16, (height as i64) << 16);
         if wrap {
@@ -213,16 +220,23 @@ impl Walk {
             (u, du) = (u.rem_euclid(width), du.rem_euclid(width));
             (v, dv) = (v.rem_euclid(height), dv.rem_euclid(height));
             for out in out {
-                *out = pixel((u >> 16) as usize, (v >> 16) as usize);
+                *out = pixel(u, v);
                 u += du;
                 v += dv;
                 u -= if u >= width { width } else { 0 };
                 v -= if v >= height { height } else { 0 };
             }
         } else {
-            for out in out {
-                let inside = (0..width).contains(&u) && (0..height).contains(&v);
-                *out = if inside { pixel((u >> 16) as usize, (v >> 16) as usize) } else { 0 };
+            let columns = where_inside(v, dv, height, where_inside(u, du, width, 0..out.len() as i64));
+            if columns.is_empty() {
+                return out.fill(0);
+            }
+            let (first, end) = (columns.start as usize, columns.end as usize);
+            out[..first].fill(0);
+            out[end..].fill(0);
+            (u, v) = (u + first as i64 * du, v + first as i64 * dv);
+            for out in &mut out[first..end] {
+                *out = pixel(u, v);
                 u += du;
                 v += dv;
             }
@@ -271,8 +285,15 @@ impl Layer<'_> {
         u32::from(self.word(offset)) | u32::from(self.word(offset + 2)) << 16
     }
 
+    /// Whether it can have something else for each of the smaller pixels. `any` says whether the 3D unit
+    /// has drawn something.
+    fn needs_sharp(&self, any: bool) -> bool {
+        let mode = self.word(0);
+        mode & KIND != 0 && (mode & (TRANSFORM | LINES) != 0 || any && mode & KIND == DIRECT)
+    }
+
     /// The columns of the screen that the layer may use on a line.
-    fn columns<M: Model>(&self, y: usize) -> core::ops::Range<usize> {
+    fn columns<M: Model>(&self, y: usize) -> Range<usize> {
         let cut = |offset| usize::from(self.word(offset));
         if (cut(44)..M::HEIGHT - cut(48)).contains(&y) { cut(42)..M::WIDTH - cut(46) } else { 0..0 }
     }
@@ -291,40 +312,71 @@ impl Layer<'_> {
         bytes.ok_or(Stop::Video(VideoError::Range { layer: self.number, what, address, size: size as u32 }))
     }
 
-    /// Where the pixels of a line are, from the column `x` on. `None` if the layer is scaled to nothing.
-    fn walk<M: Model>(&self, machine: &Machine<M>, y: usize, x: usize) -> Result<Option<Walk>, Stop> {
-        let x = x as i64;
+    /// The record of a line in the layer's line table.
+    fn line_record<M: Model>(&self, machine: &Machine<M>, line: i64) -> Result<[i64; 4], Stop> {
+        let address = self.long(36).wrapping_add((line * 16) as u32);
+        let record = machine.bytes(address).and_then(|bytes| bytes.first_chunk::<16>());
+        let Some(record) = record.filter(|_| address.is_multiple_of(2)) else {
+            return Err(Stop::Video(VideoError::LineTable { layer: self.number, address }));
+        };
+        Ok([0, 1, 2, 3].map(|field| i64::from(i32::from_le_bytes(record.as_chunks::<4>().0[field]))))
+    }
+
+    /// The same for one of the two rows of smaller pixels in a line. They are a quarter of the way to the
+    /// records before and after it, if the three go on evenly. A table can also have a cut in it, such as a
+    /// horizon, and there both rows are as the line is.
+    fn sharp_record<M: Model>(&self, machine: &Machine<M>, row: Row) -> Result<[i64; 4], Stop> {
+        let line = row.y >> 1;
+        let now = self.line_record(machine, line)?;
+        let near =
+            |line| if (0..M::HEIGHT as i64).contains(&line) { self.line_record(machine, line).ok() } else { None };
+        let (Some(before), Some(after)) = (near(line - 1), near(line + 1)) else { return Ok(now) };
+        let steps: [_; 4] = core::array::from_fn(|i| (now[i] - before[i], after[i] - now[i]));
+        let even = steps.iter().all(|&(a, b)| {
+            let small = |step: i64| step.abs() <= 0x1_0000;
+            small(a) && small(b) || a.signum() == b.signum() && a.abs() <= b.abs() * 4 && b.abs() <= a.abs() * 4
+        });
+        if !even {
+            return Ok(now);
+        }
+        let quarter = |(a, b): (i64, i64)| if row.y & 1 == 0 { -a >> 2 } else { b >> 2 };
+        Ok(core::array::from_fn(|i| now[i] + quarter(steps[i])))
+    }
+
+    /// Where the pixels of a row are, from the column `x` on. `None` if the layer is scaled to nothing.
+    fn walk<M: Model>(&self, machine: &Machine<M>, row: Row, x: usize) -> Result<Option<Walk>, Stop> {
+        let (x, half) = (x as i64, row.half);
         let mode = self.word(0);
         if mode & LINES != 0 {
-            let address = self.long(36) + y as u32 * 16;
-            let record = machine.bytes(address).and_then(|bytes| bytes.first_chunk::<16>());
-            let Some(record) = record.filter(|_| address.is_multiple_of(2)) else {
-                return Err(Stop::Video(VideoError::LineTable { layer: self.number, address }));
-            };
-            let [u, v, du, dv] =
-                [0, 1, 2, 3].map(|field| i64::from(i32::from_le_bytes(record.as_chunks::<4>().0[field])));
+            if row.is_sharp() {
+                // The middle of the first small pixel is a quarter to the left of the line's first pixel.
+                let [u, v, du, dv] = self.sharp_record(machine, row)?;
+                let place = |start: i64, step: i64| start + (((2 * x - 1) * step) >> 2);
+                return Ok(Some(Walk { u: place(u, du), v: place(v, dv), du: du >> 1, dv: dv >> 1 }));
+            }
+            let [u, v, du, dv] = self.line_record(machine, row.y)?;
             return Ok(Some(Walk { u: u + x * du, v: v + x * dv, du, dv }));
         }
         let transform = || steps(float::sin_cos(self.word(28)), self.signed(30), self.signed(32), self.signed(34));
         let steps = if mode & TRANSFORM != 0 { transform() } else { Some([0x1_0000, 0, 0, 0x1_0000]) };
         let Some([du, ru, dv, rv]) = steps else { return Ok(None) };
-        // Pixels are looked up at their middles, so count in halves.
-        let (h, k) = (2 * (x - self.signed(24)) + 1, 2 * (y as i64 - self.signed(26)) + 1);
+        // Pixels are looked up at their middles, so count in halves of them.
+        let (h, k) = (2 * (x - (self.signed(24) << half)) + 1, 2 * (row.y - (self.signed(26) << half)) + 1);
         let position = |offset| i64::from(self.long(offset) as i32);
         Ok(Some(Walk {
-            u: position(16) + ((h * du + k * ru) >> 1),
-            v: position(20) + ((h * dv + k * rv) >> 1),
-            du,
-            dv,
+            u: position(16) + ((h * du + k * ru) >> (1 + half)),
+            v: position(20) + ((h * dv + k * rv) >> (1 + half)),
+            du: du >> half,
+            dv: dv >> half,
         }))
     }
 
-    /// Look up the layer's colors for some columns of a line. Clear ones become 0.
+    /// Look up the layer's colors for some columns of a row. Clear ones become 0.
     fn colors<M: Model>(
         &self,
         machine: &Machine<M>,
-        y: usize,
-        columns: core::ops::Range<usize>,
+        row: Row,
+        columns: Range<usize>,
         out: &mut [u16],
     ) -> Result<(), Stop> {
         let (mode, video) = (self.word(0), &machine.video[..]);
@@ -346,12 +398,13 @@ impl Layer<'_> {
             // Only the tiles that are shown have to be in video RAM.
             let images =
                 self.long(4).checked_sub(M::VIDEO.start).and_then(|start| video.get(start as usize..)).unwrap_or(&[]);
-            let Some(walk) = self.walk(machine, y, columns.start)? else { return Ok(()) };
+            let Some(walk) = self.walk(machine, row, columns.start)? else { return Ok(()) };
             let clear = &[0; TILE * TILE];
             let mut error = None;
             // Neighboring pixels are usually in the same tile.
             let (mut last, mut entry, mut image) = (usize::MAX, 0, clear);
-            walk.look_up(out, width * TILE, height * TILE, wrap, |x, y| {
+            walk.look_up(out, width * TILE, height * TILE, wrap, |u, v| {
+                let (x, y) = ((u >> 16) as usize, (v >> 16) as usize);
                 let place = y / TILE * width + x / TILE;
                 if place != last {
                     last = place;
@@ -374,17 +427,34 @@ impl Layer<'_> {
         }
         if mode & KIND == INDEXED {
             let pixels = self.range(machine, "pixels", 4, width * height)?;
-            let Some(walk) = self.walk(machine, y, columns.start)? else { return Ok(()) };
+            let Some(walk) = self.walk(machine, row, columns.start)? else { return Ok(()) };
             let palette = &palettes[palette];
-            walk.look_up(out, width, height, wrap, |x, y| look_up_color(palette, pixels[y * width + x], offset));
+            walk.look_up(out, width, height, wrap, |u, v| {
+                look_up_color(palette, pixels[(v >> 16) as usize * width + (u >> 16) as usize], offset)
+            });
         } else {
             let pixels = self.range(machine, "pixels", 4, width * height * 2)?.as_chunks::<2>().0;
             let address = self.long(4);
             if !address.is_multiple_of(2) {
                 return Err(Stop::Video(VideoError::Odd { layer: self.number, address }));
             }
-            let Some(walk) = self.walk(machine, y, columns.start)? else { return Ok(()) };
-            walk.look_up(out, width, height, wrap, |x, y| u16::from_le_bytes(pixels[y * width + x]));
+            let Some(walk) = self.walk(machine, row, columns.start)? else { return Ok(()) };
+            let place = |u: i64, v: i64| (v >> 16) as usize * width + (u >> 16) as usize;
+            if let Some(sharp) = machine.sharp.as_ref().filter(|_| row.is_sharp()) {
+                let first = (address - M::VIDEO.start) as usize / 2;
+                if walk.is_enlarged(out.len(), width, height) {
+                    let start = place(walk.u, walk.v);
+                    let words = start..start + out.len() / SCALE;
+                    sharp.row(first + start, (walk.v >> 15 & 1) as usize, &pixels[words], out);
+                    return Ok(());
+                }
+                walk.look_up(out, width, height, wrap, |u, v| {
+                    let part = [u, v].map(|at| (at >> 15 & 1) as usize);
+                    sharp.pixel(first + place(u, v), part, u16::from_le_bytes(pixels[place(u, v)]))
+                });
+            } else {
+                walk.look_up(out, width, height, wrap, |u, v| u16::from_le_bytes(pixels[place(u, v)]));
+            }
         }
         Ok(())
     }
@@ -415,6 +485,17 @@ pub(crate) fn blend(line: &mut [u16], colors: &[u16], mode: u16, alpha: u16) {
     }
 }
 
+/// Write a line of colors as red, green, blue and 255.
+pub(crate) fn paint_line(target: &mut [u8], line: &[u16]) {
+    for (target, &color) in target.as_chunks_mut::<4>().0.iter_mut().zip(line) {
+        let channel = |shift: u32| {
+            let value = (color >> shift & 0x1F) as u8;
+            value << 3 | value >> 2
+        };
+        *target = [channel(0), channel(5), channel(10), 255];
+    }
+}
+
 impl<M: Model> Machine<M> {
     /// The last picture that was finished: red, green, blue and 255 for each pixel, row by row.
     pub fn picture(&self) -> &[u8] {
@@ -424,34 +505,80 @@ impl<M: Model> Machine<M> {
     /// Draw a visible line from the state at this moment.
     pub(crate) fn draw_line(&mut self, y: usize) -> Result<(), Stop> {
         let cuts = [0, 1, 2, 3].map(|number| self.video_unit.layer(number).columns::<M>(y));
-        self.place_sprites(y, cuts.clone())?;
+        self.place_sprites(y, &cuts)?;
         let mut line = [self.video_unit.backdrop; MOST_WIDTH];
         let line = &mut line[..M::WIDTH];
-        for (number, columns) in (0..).zip(cuts) {
+        for (number, columns) in (0..).zip(cuts.clone()) {
             let layer = self.video_unit.layer(number);
             let mode = layer.word(0);
             if mode & KIND != 0 && !columns.is_empty() {
                 let mut colors = [0; MOST_WIDTH];
                 let colors = &mut colors[columns.clone()];
-                layer.colors(self, y, columns.clone(), colors)?;
+                layer.colors(self, Row::line(y), columns.clone(), colors)?;
                 blend(&mut line[columns], colors, mode, layer.word(40));
             }
             self.draw_sprites(y, number.into(), line);
         }
-        let target = self.video_unit.drawing[y * M::WIDTH * 4..][..M::WIDTH * 4].as_chunks_mut::<4>().0;
-        for (target, &mut color) in target.iter_mut().zip(line) {
-            let channel = |shift: u32| {
-                let value = (color >> shift & 0x1F) as u8;
-                value << 3 | value >> 2
-            };
-            *target = [channel(0), channel(5), channel(10), 255];
+        paint_line(&mut self.video_unit.drawing[y * M::WIDTH * 4..][..M::WIDTH * 4], line);
+        if self.sharp.is_some() {
+            self.draw_sharp_line(y, &cuts);
         }
         Ok(())
+    }
+
+    /// Whether any layer has to be worked out for the smaller pixels. `any` says whether the 3D unit has
+    /// drawn something.
+    pub(crate) fn layers_need_sharp(&self, any: bool) -> bool {
+        (0..4).any(|number| self.video_unit.layer(number).needs_sharp(any))
+    }
+
+    /// Draw both rows of the smaller pixels of the line `y`, which could be drawn. `cuts` are the columns
+    /// that each layer may use, in the console's pixels.
+    pub(crate) fn draw_sharp_rows(&self, y: usize, any: bool, cuts: &[Range<usize>; 4], lines: [&mut [u16]; SCALE]) {
+        let rows = [0, 1].map(|part| Row { y: (y * SCALE + part) as i64, half: 1 });
+        let mut rows: [_; SCALE] = core::array::from_fn(|part| (rows[part], &mut [][..]));
+        for ((_, line), all) in rows.iter_mut().zip(lines) {
+            all.fill(self.video_unit.backdrop);
+            *line = all;
+        }
+        for (number, cut) in (0..).zip(cuts) {
+            let layer = self.video_unit.layer(number);
+            let (mode, alpha) = (layer.word(0), layer.word(40));
+            let columns = cut.start * SCALE..cut.end * SCALE;
+            if mode & KIND != 0 && !cut.is_empty() {
+                let mut colors = [0; MOST_WIDTH];
+                let colors = &mut colors[columns.clone()];
+                if layer.needs_sharp(any) {
+                    for (row, line) in &mut rows {
+                        colors.fill(0);
+                        // What only these pixels would show, such as a bad tile, is no fault of the game's.
+                        let _ = layer.colors(self, *row, columns.clone(), colors);
+                        blend(&mut line[columns.clone()], colors, mode, alpha);
+                    }
+                } else {
+                    let mut single = [0; MOST_WIDTH];
+                    let single = &mut single[cut.clone()];
+                    let _ = layer.colors(self, Row::line(y), cut.clone(), single);
+                    for (two, color) in colors.as_chunks_mut::<SCALE>().0.iter_mut().zip(single) {
+                        *two = [*color; SCALE];
+                    }
+                    for (_, line) in &mut rows {
+                        blend(&mut line[columns.clone()], colors, mode, alpha);
+                    }
+                }
+            }
+            for (row, line) in &mut rows {
+                self.draw_sharp_sprites(*row, number.into(), &columns, line);
+            }
+        }
     }
 
     /// Every visible line is drawn, so show the picture and start on the next.
     pub(crate) fn finish_picture(&mut self) {
         core::mem::swap(&mut self.video_unit.drawing, &mut self.video_unit.finished);
         self.sprites.finish_picture();
+        if let Some(sharp) = &mut self.sharp {
+            sharp.finish_picture();
+        }
     }
 }

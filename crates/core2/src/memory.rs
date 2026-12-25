@@ -92,7 +92,11 @@ impl<M: Model> Machine<M> {
             return self.ram.get_mut(at(M::RAM.start)..)?.first_chunk_mut();
         }
         if M::VIDEO.contains(&address) {
-            return self.video.get_mut(at(M::VIDEO.start)..)?.first_chunk_mut();
+            let bytes = self.video.get_mut(at(M::VIDEO.start)..)?.first_chunk_mut()?;
+            if let Some(sharp) = &mut self.sharp {
+                sharp.forget(at(M::VIDEO.start)..at(M::VIDEO.start) + COUNT);
+            }
+            return Some(bytes);
         }
         match address {
             SAVE..SAVE_END => {
