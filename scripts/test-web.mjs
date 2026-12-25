@@ -68,7 +68,7 @@ const pixels = (png) => {
   return parts;
 };
 
-for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]]) test(`the art of ${name} is what its script draws`, (t) => {
+for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"], ["miri", "2/miri"]]) test(`the art of ${name} is what its script draws`, (t) => {
   const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
   t.after(() => rmSync(drawn, { recursive: true }));
   execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
