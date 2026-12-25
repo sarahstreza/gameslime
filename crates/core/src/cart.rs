@@ -20,6 +20,8 @@ pub struct Cart {
     pub stack_limit: u16,
     /// In ID order. The first has ID 1.
     assets: Vec<Asset>,
+    /// Tells save states of this cartridge from those of others.
+    pub(crate) checksum: u64,
 }
 
 /// One entry of the asset directory.
@@ -104,7 +106,8 @@ impl Cart {
             return Err(CartError::ControlLayout);
         }
         let assets = read_directory(&rom)?;
-        Ok(Cart { rom, reset, vblank, line, stack_limit, assets })
+        let checksum = slime_state::checksum(&rom);
+        Ok(Cart { rom, reset, vblank, line, stack_limit, assets, checksum })
     }
 
     pub fn has_bank(&self, bank: u8) -> bool {

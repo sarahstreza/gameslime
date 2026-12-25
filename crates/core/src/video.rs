@@ -51,14 +51,21 @@ pub(crate) struct Video {
     /// $FC00-$FC3F.
     pub layers: [u8; LAYERS * LAYER_SIZE],
     /// The picture being drawn, and the last one that was finished.
-    drawing: Vec<u8>,
-    finished: Vec<u8>,
+    pub drawing: Vec<u8>,
+    pub finished: Vec<u8>,
 }
 
 impl Video {
     pub fn new() -> Video {
         let black = [0, 0, 0, 255].repeat(PICTURE_SIZE / 4);
         Video { layers: [0; LAYERS * LAYER_SIZE], drawing: black.clone(), finished: black }
+    }
+}
+
+impl Video {
+    /// Whether the registers hold values that a game can give them, or those from reset.
+    pub fn accepts(layers: &[u8; LAYERS * LAYER_SIZE]) -> bool {
+        layers.chunks_exact(LAYER_SIZE).all(|layer| layer[0] <= 2 && layer[8] <= 128 && layer[9] <= 128)
     }
 }
 

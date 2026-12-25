@@ -20,12 +20,14 @@ mod memory;
 mod palette;
 mod random;
 pub mod sound;
+mod state;
 pub mod stop;
 pub mod tables;
 pub mod video;
 
 pub use cart::{Cart, CartError};
 pub use machine::Machine;
-pub use memory::SAVE_SIZE;
+pub use memory::{RAM_START, SAVE_SIZE};
 pub use palette::reset_color;
+pub use slime_state::StateError;
 pub use stop::{Report, Stop};

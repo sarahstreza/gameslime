@@ -14,6 +14,7 @@ The name is "Game Slime" in prose and on screen. `gameslime` is only the reposit
 ## Rules
 
 - `crates/core` and `crates/core2` are deterministic: integer math only, and no clock, files, threads or browser. The exceptions are `float.rs`, which says why it is safe, `geometry.rs` and `raster.rs` in `crates/core2/src`.
+- Save states hold the same bytes on every platform, because people take them from one to another. A change to what a console writes raises the version in its `state.rs`.
 - Anything the spec does not define stops the machine with a report. An instruction that stops it changes nothing.
 - Every opcode has a test, with expected results written by hand.
 - Every `asm` example in `docs/` must assemble; a test checks them all.
@@ -37,6 +38,7 @@ scripts/build-web.sh && node --test scripts/test-web.mjs   # the web page
 |---|---|
 | `crates/core` | The console |
 | `crates/core2` | Game Slime 2 |
+| `crates/state` | How both consoles write save states |
 | `crates/asm` | The assembler |
 | `crates/cli` | The `slime` command: `slime asm` builds a cartridge, `slime run` plays it without a browser |
 | `crates/web` | Both consoles as a WASM module, called only by `web/console.js`. The cartridge decides which one runs |

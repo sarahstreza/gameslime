@@ -145,10 +145,16 @@ dependencies = [
 [[package]]
 name = "slime-core"
 version = "0.1.0"
+dependencies = [
+ "slime-state",
+]
 
 [[package]]
 name = "slime-core2"
 version = "0.1.0"
+dependencies = [
+ "slime-state",
+]
 
 [[package]]
 name = "slime-docgen"
@@ -164,7 +170,12 @@ version = "0.1.0"
 dependencies = [
  "slime-core",
  "slime-core2",
+ "slime-state",
 ]
+
+[[package]]
+name = "slime-state"
+version = "0.1.0"
 
 [[package]]
 name = "slime-web"

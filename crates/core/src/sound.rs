@@ -5,6 +5,7 @@ use crate::stop::Stop;
 use crate::tables::{FINE_STEP, NOTE_STEP, SINE};
 use alloc::vec;
 use alloc::vec::Vec;
+use slime_state::{Reader, StateError, Value, Writer, check};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const SAMPLES_PER_FRAME: usize = 800;
@@ -361,6 +362,97 @@ impl Sound {
         self.output.push([output(0), output(1)]);
         self.taken += 1;
         Ok(())
+    }
+}
+
+/// For save states.
+impl Sound {
+    pub fn write(&self, to: &mut Writer) {
+        // The number of samples follows from the time. Those that wait for a tool are not part of the console.
+        let Sound { synths, pcms, master, taken: _, output: _ } = self;
+        for Synth { registers, phase, noise, stage, time, length } in synths {
+            to.value(registers);
+            to.value(phase);
+            to.value(noise);
+            let (code, level) = match *stage {
+                Stage::Silent => (0u8, 0),
+                Stage::Attack => (1, 0),
+                Stage::Decay => (2, 0),
+                Stage::Sustain => (3, 0),
+                Stage::Release(from) => (4, from),
+            };
+            to.value(&[code, level]);
+            to.value(time);
+            to.value(length);
+        }
+        for Pcm { registers, playing } in pcms {
+            to.value(registers);
+            to.value(&playing.is_some());
+            let nothing = Playing { start: 0, length: 0, loop_point: 0, rate: 0, position: 0, counter: 0 };
+            let Playing { start, length, loop_point, rate, position, counter } = playing.unwrap_or(nothing);
+            to.value(&[start, length, loop_point, rate, position]);
+            to.value(&counter);
+        }
+        to.value(master);
+    }
+
+    /// `cycles` is the time since reset.
+    pub fn read(from: &mut Reader, cycles: u64) -> Result<Sound, StateError> {
+        let mut sound = Sound::new();
+        for synth in &mut sound.synths {
+            *synth = Synth::read(from)?;
+        }
+        for pcm in &mut sound.pcms {
+            *pcm = Pcm::read(from)?;
+        }
+        sound.master = from.value()?;
+        // The next sample is the first one after this cycle.
+        sound.taken = (5 * (cycles + 1)).div_ceil(1024);
+        sound.output.clear();
+        Ok(sound)
+    }
+}
+
+impl Synth {
+    fn read(from: &mut Reader) -> Result<Synth, StateError> {
+        let registers: [u8; synth::LEVEL] = from.value()?;
+        let good = registers[synth::GATE] <= 1 && registers[synth::WAVE] <= 5 && registers[synth::NOTE] <= 127;
+        check(good, "a synth channel's registers")?;
+        let (phase, noise) = (from.value()?, from.value()?);
+        let stage = match from.value::<[u8; 2]>()? {
+            [0, 0] => Stage::Silent,
+            [1, 0] => Stage::Attack,
+            [2, 0] => Stage::Decay,
+            [3, 0] => Stage::Sustain,
+            [4, level] => Stage::Release(level),
+            _ => return Err(StateError::Damaged("a synth channel's envelope")),
+        };
+        let (time, length) = (from.value()?, from.value()?);
+        let longest = u32::from(u8::MAX) * SAMPLES_PER_FRAME as u32;
+        // The other stages have no end.
+        let good = matches!(stage, Stage::Silent | Stage::Sustain) || (time < length && length <= longest);
+        check(good, "a synth channel's envelope")?;
+        Ok(Synth { registers, phase, noise, stage, time, length })
+    }
+}
+
+impl Pcm {
+    fn read(from: &mut Reader) -> Result<Pcm, StateError> {
+        let registers: [u8; pcm::POSITION] = from.value()?;
+        check(registers[pcm::PLAY] <= 1, "a PCM channel's registers")?;
+        let is_playing = bool::read(from)?;
+        let [start, length, loop_point, rate, position]: [u16; 5] = from.value()?;
+        let counter = from.value()?;
+        if !is_playing {
+            return Ok(Pcm { registers, playing: None });
+        }
+        let good = usize::from(start) + usize::from(length) <= AUDIO_SIZE
+            && (loop_point == NO_LOOP || loop_point < length)
+            && (1..=SAMPLE_RATE).contains(&rate.into())
+            && position < length
+            && counter < SAMPLE_RATE;
+        check(good, "what a PCM channel plays")?;
+        Ok(Pcm { registers, playing: Some(Playing { start, length, loop_point, rate, position, counter }) })
     }
 }
 

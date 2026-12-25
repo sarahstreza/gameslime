@@ -10,6 +10,7 @@ use crate::tables::{FINE_STEP, OCTAVE_STEP, QUARTER_SINE, STRENGTH};
 use alloc::vec;
 use alloc::vec::Vec;
 use core::array;
+use slime_state::{Reader, StateError, Value, Writer, check};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const SAMPLES_PER_FRAME: usize = 800;
@@ -646,6 +647,25 @@ impl Register {
         let (channel, word) = place(SYNTHS)?;
         (channel < SYNTH_COUNT && word <= synth::PLAYING).then_some(Register::Synth(channel, word))
     }
+
+    /// Whether a register that can be written can hold a value.
+    fn accepts(self, value: u16) -> bool {
+        let limit = match self {
+            Register::Synth(_, synth::GATE) | Register::Player(_, player::PLAY) => 1,
+            Register::Synth(_, synth::TIMBRE) => return (-255..=255).contains(&(value as i16)),
+            Register::Synth(_, synth::PITCH) => 0x7FFF,
+            Register::Synth(_, synth::LEFT..=synth::ECHO) => FULL,
+            Register::Player(_, player::LEFT..=player::ECHO) => FULL,
+            Register::Player(_, player::FORMAT) => WORDS | STEREO,
+            Register::Player(_, player::RATE) => SAMPLE_RATE as u16,
+            Register::Mixer(mixer::DELAY) => LONGEST_DELAY,
+            // With 256, the echo would never end.
+            Register::Mixer(mixer::FEEDBACK | mixer::DAMP) => FULL - 1,
+            Register::Mixer(_) => FULL,
+            _ => 0xFFFF,
+        };
+        value <= limit
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -712,6 +732,172 @@ impl Sound {
     }
 }
 
+/// For save states.
+impl Sound {
+    pub fn write(&self, to: &mut Writer) {
+        // The sound that waits for a tool is not part of the console.
+        let Sound { synths, players, mixer, echo, output: _ } = self;
+        synths.iter().for_each(|synth| synth.write(to));
+        players.iter().for_each(|player| player.write(to));
+        to.value(mixer);
+        let Echo { line, at, damped } = echo;
+        to.value(&(*at as u32));
+        // These are 16-bit samples, or between two of them.
+        to.value(&damped.map(|value| value as i16));
+        to.space(line.len() * 4, |space| {
+            for (bytes, sample) in space.as_chunks_mut::<2>().0.iter_mut().zip(line.iter().flatten()) {
+                *bytes = sample.to_le_bytes();
+            }
+        });
+    }
+
+    /// `rom_size` is that of the cartridge.
+    pub fn read(from: &mut Reader, rom_size: usize) -> Result<Sound, StateError> {
+        let mut sound = Sound::new();
+        for (channel, synth) in sound.synths.iter_mut().enumerate() {
+            *synth = Synth::read(from, channel)?;
+        }
+        for (channel, player) in sound.players.iter_mut().enumerate() {
+            *player = Player::read(from, channel, rom_size)?;
+        }
+        sound.mixer = read_registers(from, Register::Mixer)?;
+        let at: u32 = from.value()?;
+        sound.echo.at = at as usize;
+        check(sound.echo.at < sound.echo.line.len(), "the echo")?;
+        sound.echo.damped = from.value::<[i16; 2]>()?.map(i32::from);
+        let line = from.bytes(sound.echo.line.len() * 4)?;
+        for (sample, bytes) in sound.echo.line.iter_mut().flatten().zip(line.as_chunks().0) {
+            *sample = i16::from_le_bytes(*bytes);
+        }
+        Ok(sound)
+    }
+}
+
+/// Registers from a save state. `register` gives the one for each word.
+fn read_registers<const COUNT: usize>(
+    from: &mut Reader,
+    register: impl Fn(usize) -> Register,
+) -> Result<[u16; COUNT], StateError> {
+    let registers: [u16; COUNT] = from.value()?;
+    let good = registers.iter().enumerate().all(|(word, value)| register(word).accepts(*value));
+    check(good, "the sound registers")?;
+    Ok(registers)
+}
+
+impl Synth {
+    fn write(&self, to: &mut Writer) {
+        // The voices follow from the rest.
+        let Synth { registers, connection, feedback, custom, operators, voices: _, before } = self;
+        to.value(registers);
+        to.value(&[*connection, *feedback]);
+        to.value(custom);
+        operators.iter().for_each(|operator| operator.write(to));
+        to.value(&before.map(|value| value as i16));
+    }
+
+    fn read(from: &mut Reader, channel: usize) -> Result<Synth, StateError> {
+        let registers = read_registers(from, |word| Register::Synth(channel, word))?;
+        let [connection, feedback]: [u16; 2] = from.value()?;
+        check(connection <= 7 && feedback <= 7, "an instrument")?;
+        let mut synth = Synth { registers, connection, feedback, custom: from.value()?, ..Synth::default() };
+        for operator in &mut synth.operators {
+            *operator = Operator::read(from)?;
+        }
+        synth.before = from.value::<[i16; 2]>()?.map(i32::from);
+        synth.tune();
+        Ok(synth)
+    }
+}
+
+impl Operator {
+    fn write(&self, to: &mut Writer) {
+        let Operator { settings, phase, noise, stage, time, length, rise, fall } = self;
+        let Settings { wave, pulse, multiple, detune, level, attack, decay, sustain, fade, release } = *settings;
+        to.value(&[wave, pulse, multiple, detune as u16, level, attack, decay, sustain, fade, release]);
+        to.value(phase);
+        to.value(noise);
+        let (code, start) = match *stage {
+            Stage::Silent => (0u16, 0),
+            Stage::Attack => (1, 0),
+            Stage::Decay => (2, 0),
+            Stage::Fade => (3, 0),
+            Stage::Hold => (4, 0),
+            Stage::Release(start) => (5, start),
+        };
+        to.value(&code);
+        to.value(&[start, *time, *length, *rise, *fall]);
+    }
+
+    fn read(from: &mut Reader) -> Result<Operator, StateError> {
+        let [wave, pulse, multiple, detune, level, attack, decay, sustain, fade, release]: [u16; 10] = from.value()?;
+        let good = wave <= 5 && pulse <= 256 && multiple <= MOST_MULTIPLE && level <= 255 && sustain <= 255;
+        check(good, "an instrument")?;
+        let detune = detune as i16;
+        let settings = Settings { wave, pulse, multiple, detune, level, attack, decay, sustain, fade, release };
+        let (phase, noise) = (from.value()?, from.value()?);
+        let code: u16 = from.value()?;
+        let [start, time, length, rise, fall]: [u32; 5] = from.value()?;
+        let stage = match code {
+            0 => Stage::Silent,
+            1 => Stage::Attack,
+            2 => Stage::Decay,
+            3 => Stage::Fade,
+            4 => Stage::Hold,
+            5 => Stage::Release(start),
+            _ => return Err(StateError::Damaged("an envelope")),
+        };
+        let has_end = !matches!(stage, Stage::Silent | Stage::Hold);
+        let good = start <= SILENT
+            && rise <= RISEN
+            && fall <= SILENT
+            && (!has_end || time < length && length <= u32::from(u16::MAX) * PER_MILLISECOND);
+        check(good, "an envelope")?;
+        Ok(Operator { settings, phase, noise, stage, time, length, rise, fall })
+    }
+}
+
+impl Player {
+    fn write(&self, to: &mut Writer) {
+        let Player { registers, playing } = self;
+        to.value(registers);
+        to.value(&playing.is_some());
+        let nothing =
+            Playing { format: 0, start: 0, length: 0, loop_point: 0, position: 0, counter: 0, stopping: None };
+        let Playing { format, start, length, loop_point, position, counter, stopping } = playing.unwrap_or(nothing);
+        to.value(&format);
+        to.value(&[start, length, loop_point, position, counter]);
+        to.value(&stopping.is_some());
+        let (time, most) = stopping.unwrap_or((0, 0));
+        to.value(&[time, most]);
+    }
+
+    fn read(from: &mut Reader, channel: usize, rom_size: usize) -> Result<Player, StateError> {
+        let registers = read_registers(from, |word| Register::Player(channel, word))?;
+        let is_playing = bool::read(from)?;
+        let format: u16 = from.value()?;
+        let [start, length, loop_point, position, counter]: [u32; 5] = from.value()?;
+        let is_stopping = bool::read(from)?;
+        let [time, most]: [u32; 2] = from.value()?;
+        if !is_playing {
+            return Ok(Player { registers, playing: None });
+        }
+        let region_end = if start < RAM { rom_size as u64 } else { RAM_END.into() };
+        let good = format <= WORDS | STEREO
+            && length > 0
+            && u64::from(start) + (u64::from(length) << (format & WORDS) << (format >> 1)) <= region_end
+            && (loop_point == NO_LOOP || loop_point < length)
+            && position < length
+            && counter < SAMPLE_RATE
+            && (!is_stopping || time < most);
+        check(good, "what a sample channel plays")?;
+        let stopping = is_stopping.then_some((time, most));
+        Ok(Player {
+            registers,
+            playing: Some(Playing { format, start, length, loop_point, position, counter, stopping }),
+        })
+    }
+}
+
 impl Machine {
     /// Make the sound that is due at the start of a line.
     pub(crate) fn make_sound(&mut self, line: u16) {
@@ -722,38 +908,22 @@ impl Machine {
     /// Whether a register of the sound unit can take a value now.
     pub(crate) fn check_sound(&self, address: u32, value: u16) -> Result<(), Stop> {
         let memory = Source { rom: &self.cart.rom, ram: &self.ram };
-        let limit = match Register::at(address) {
+        let register = match Register::at(address) {
             Some(Register::Synth(_, synth::PLAYING..) | Register::Player(_, player::POSITION..)) | None => {
                 return Err(Stop::ReadOnly(address));
             }
-            Some(Register::Synth(channel, synth::GATE)) => {
-                if value == 1 {
-                    self.sound.synths[channel].start(channel as u8, memory)?;
-                }
-                1
-            }
-            Some(Register::Player(channel, player::PLAY)) => {
-                if value == 1 {
-                    self.sound.players[channel].start(channel as u8, memory)?;
-                }
-                1
-            }
-            Some(Register::Synth(_, synth::TIMBRE)) => {
-                let fine = (-255..=255).contains(&(value as i16));
-                return if fine { Ok(()) } else { Err(Stop::BadValue { address, value }) };
-            }
-            Some(Register::Synth(_, synth::PITCH)) => 0x7FFF,
-            Some(Register::Synth(_, synth::LEFT..=synth::ECHO)) => FULL,
-            Some(Register::Player(_, player::LEFT..=player::ECHO)) => FULL,
-            Some(Register::Player(_, player::FORMAT)) => WORDS | STEREO,
-            Some(Register::Player(_, player::RATE)) => SAMPLE_RATE as u16,
-            Some(Register::Mixer(mixer::DELAY)) => LONGEST_DELAY,
-            // With 256, the echo would never end.
-            Some(Register::Mixer(mixer::FEEDBACK | mixer::DAMP)) => FULL - 1,
-            Some(Register::Mixer(_)) => FULL,
-            Some(_) => 0xFFFF,
+            Some(register) => register,
         };
-        if value <= limit { Ok(()) } else { Err(Stop::BadValue { address, value }) }
+        match register {
+            Register::Synth(channel, synth::GATE) if value == 1 => {
+                self.sound.synths[channel].start(channel as u8, memory).map(|_| ())
+            }
+            Register::Player(channel, player::PLAY) if value == 1 => {
+                self.sound.players[channel].start(channel as u8, memory).map(|_| ())
+            }
+            _ if register.accepts(value) => Ok(()),
+            _ => Err(Stop::BadValue { address, value }),
+        }
     }
 
     /// Write to a register of the sound unit after `check_sound` has allowed it.

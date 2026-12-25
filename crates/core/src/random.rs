@@ -8,6 +8,15 @@ impl Random {
         Random(u32::from(seed) * 0x1_0001)
     }
 
+    /// The place in the sequence, for save states.
+    pub fn place(self) -> u32 {
+        self.0
+    }
+
+    pub fn at(place: u32) -> Random {
+        Random(place)
+    }
+
     pub fn next(&mut self) -> u8 {
         self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.0 >> 24) as u8

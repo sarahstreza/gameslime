@@ -20,6 +20,7 @@ pub const CASES: &[Case] = &[
     ("pictures", pictures),
     ("pads", pads),
     ("sounds", sounds),
+    ("save states", states),
     ("Game Slime 2: every opcode", console2::every_opcode),
     ("Game Slime 2: random walk", console2::random_walk),
     ("Game Slime 2: floating point", console2::floating_point),
@@ -30,6 +31,7 @@ pub const CASES: &[Case] = &[
     ("Game Slime 2: pads", console2::pads),
     ("Game Slime 2: sounds", console2::sounds),
     ("Game Slime 2: scenes", console2::scenes),
+    ("Game Slime 2: save states", console2::states),
 ];
 
 /// The number of cases, for the WASM host.
@@ -69,6 +71,11 @@ impl Hash {
     /// The memories that only the copier reaches.
     fn private_memories(&mut self, m: &Machine) {
         self.bytes([m.video(), m.audio(), m.save()].concat());
+    }
+
+    /// All of a save state. There are millions of bytes, so it takes them in larger pieces.
+    fn state(&mut self, state: &[u8]) {
+        self.bytes(slime_state::checksum(state).to_le_bytes());
     }
 
     fn result(&mut self, result: Result<(), Report>) {
@@ -366,6 +373,13 @@ fn pads() -> u64 {
 
 /// 120 frames of random sounds on every channel, all playable.
 fn sounds() -> u64 {
+    let mut hash = Hash::new();
+    play_sounds(|m| hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes)));
+    hash.0
+}
+
+/// Do something after each frame of the sounds.
+fn play_sounds(mut after: impl FnMut(&mut Machine)) {
     /// Run one `st` ($15) or `stw` ($25), then go back to doing nothing.
     fn store(m: &mut Machine, code: u8, address: u16, value: [u8; 2]) {
         let [low, high] = address.to_le_bytes();
@@ -377,7 +391,7 @@ fn sounds() -> u64 {
         m.step().expect("everything can be played");
         m.cpu.pc = START as u16;
     }
-    let (mut hash, mut data) = (Hash::new(), Data(6));
+    let mut data = Data(6);
     let mut m = boot(&[0xA0, START as u8, 0], &[], &[]); // jmp to itself
     // Copy $4000 random bytes to the start of audio RAM.
     for address in 0x8000..0xC000 {
@@ -409,8 +423,24 @@ fn sounds() -> u64 {
         }
         store(&mut m, 0x15, channel, [u8::from(data.byte() > 60), 0]);
         m.run_frames(1).expect("everything can be played");
-        hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes));
+        after(&mut m);
     }
+}
+
+/// Save states while sounds play, each loaded and saved again.
+fn states() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(7));
+    let mut frame = 0;
+    play_sounds(|m| {
+        m.set_pad(frame % 4, Some(u16::from_le_bytes([data.byte(), data.byte()])));
+        frame += 1;
+        let mut state = vec![0; m.state_size()];
+        m.save_state(&mut state).expect("it has not stopped");
+        let mut other = m.switched_on();
+        other.load_state(&state).expect("it is a good state");
+        other.save_state(&mut state).expect("it has not stopped");
+        hash.state(&state);
+    });
     hash.0
 }
 
@@ -423,5 +453,14 @@ mod tests {
         for (name, case) in CASES {
             assert_eq!(case(), case(), "{name}");
         }
+    }
+
+    /// People keep save states, and take them from one device to another. If one of these numbers
+    /// changes because of what a console writes, raise the version in its `state.rs`. If instead
+    /// the console itself now does something else, only the number here changes.
+    #[test]
+    fn save_states_look_as_they_did() {
+        assert_eq!(states(), 0x91F8_8298_9A96_1D4B);
+        assert_eq!(console2::states(), 0xD2FA_B64E_5311_9C4B);
     }
 }
