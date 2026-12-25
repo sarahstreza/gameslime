@@ -6,9 +6,14 @@ missions:
         .long brine_lake
         .long candy_belt
         .long milk_run
-        .long 0                       ; the end
+        .long salt_cellar
+        .long 0
+; What comes after the last one: a part of a mission, but it flies by itself.
+ending: .long ending_flight
 
         .include "levels/salt_flats.asm"
         .include "levels/brine_lake.asm"
         .include "levels/candy_belt.asm"
         .include "levels/milk_run.asm"
+        .include "levels/salt_cellar.asm"
+        .include "levels/ending.asm"

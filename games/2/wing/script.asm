@@ -87,6 +87,7 @@ LEVEL_BACK   = LEVEL_TERRAIN + 4      ; a mesh around everything: mountains or s
 LAND_NONE   = 0                       ; space, with dust that shows how fast the ship is
 LAND_FLAT   = 1                       ; ground or water, and mountains around it
 LAND_TUNNEL = 2
+LAND_TRENCH = 3                       ; walls on both sides, and the sky above
 
         .var level, 4                 ; the address of the mission's record
         .var script, 4                ; the next command
@@ -309,6 +310,7 @@ WHO_GRINDER = 3
 WHO_DRAIN   = 4
 WHO_SALTINE = 5
 WHO_BARON   = 6
+WHO_SODIUM  = 7
 
 RADIO_ROW   = 24
 RADIO_FIRST = TEXT + (RADIO_ROW * 64 + 8) * 4
@@ -343,7 +345,7 @@ radio:  stw  [radio_who], r2
         call print
         popp p4
         jmp  show_face
-@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text, saltine_text, baron_text
+@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text, saltine_text, baron_text, sodium_text
 mama_text:    .byte "MAMA", 0
 pip_text:     .byte "PIP", 0
 dollop_text:  .byte "DOLLOP", 0
@@ -351,6 +353,7 @@ grinder_text: .byte "GRINDER", 0
 drain_text:   .byte "DRAIN", 0
 saltine_text: .byte "SALTINE", 0
 baron_text:   .byte "BARON", 0
+sodium_text:  .byte "SODIUM", 0
 
 ; Clear it. Changes p0.
 hush_radio:

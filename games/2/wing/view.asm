@@ -12,7 +12,7 @@ SUN_AT    = SKY_AT + count(flats_sky) * 2
 LOGO_AT   = SUN_AT + count(sun_art) * 2
 FACES_AT  = LOGO_AT + count(logo_art) * 2
 FACE_SIZE = count(mama_face_0) * 2
-SHIELD_AT = FACES_AT + 14 * FACE_SIZE
+SHIELD_AT = FACES_AT + 16 * FACE_SIZE
 STRIP_SIZE = count(shield_strip) * 2
 HULL_AT   = SHIELD_AT + STRIP_SIZE
 LOW_AT    = HULL_AT + STRIP_SIZE
@@ -70,6 +70,8 @@ load_art:
         copy_asset saltine_face_1, FACES_AT + 11 * FACE_SIZE
         copy_asset baron_face_0, FACES_AT + 12 * FACE_SIZE
         copy_asset baron_face_1, FACES_AT + 13 * FACE_SIZE
+        copy_asset sodium_face_0, FACES_AT + 14 * FACE_SIZE
+        copy_asset sodium_face_1, FACES_AT + 15 * FACE_SIZE
         copy_asset shield_strip, SHIELD_AT
         copy_asset hull_strip, HULL_AT
         copy_asset low_strip, LOW_AT
@@ -268,7 +270,7 @@ SUN_SIZE = 190.0
         .var list, MOST_COMMANDS * COMMAND_SIZE
         .var list_end, 4
         .var ground_place, PLACE_SIZE
-TUNNEL_PIECES = 7
+TUNNEL_PIECES = 6
         .var tunnel_places, TUNNEL_PIECES * PLACE_SIZE
         .var peaks_place, PLACE_SIZE
         .var sky_spot, PLACE_SIZE
@@ -356,6 +358,8 @@ make_picture:
         ldw  r0, [p5 + LEVEL_LAND]
         test r0, r0
         jeq  @space
+        cmp  r0, #LAND_TRENCH
+        jeq  @trench
         add_command SCENE_MESH, 1, #ground_mesh, #ground_place
 @no_ground:
         call draw_land
@@ -375,19 +379,26 @@ make_picture:
         movp p0, p5
         addp p0, #LEVEL_FOG
         add_command SCENE_FOG, 1, p0, #0
-        ; Pieces of the tunnel from just behind the camera on.
+        call @pieces
+        add_command SCENE_MESH, TUNNEL_PIECES, #tunnel_mesh, #tunnel_places
+        jmp  @no_ground
+@trench:
+        call @pieces
+        add_command SCENE_MESH, TUNNEL_PIECES, #trench_mesh, #tunnel_places
+        jmp  @no_ground
+
+@pieces: ; Places for pieces of a tunnel or trench, from the one with the camera on.
         movp p7, #tunnel_places
         ldp  p0, [camera + CAMERA_Z]
+        subf p0, #CELL / 2
         call whole_cells
-        subf p0, #CELL
         mov  r8, #TUNNEL_PIECES
 @piece: stp  [p7 + PLACE_Z], p0
         addf p0, #CELL
         addp p7, #PLACE_SIZE
         sub  r8, #1
         jne  @piece
-        add_command SCENE_MESH, TUNNEL_PIECES, #tunnel_mesh, #tunnel_places
-        jmp  @no_ground
+        ret
 
 ; In: p0 = a coordinate. Out: p0 = that of the nearest cell of the ground. Changes p1.
 CELL = 64.0

@@ -585,6 +585,194 @@ chase_high:
         held E4
         .byte 0, 0
 
+; ---- The last battle: Em F Em D C D Em B, and higher up C D Em G Am B Em B
+
+cellar_song:
+        .word 6, 7
+        .long cellar_drums, drum_kit
+        voice brass_lead, 122, 92, 110, 14, cellar_lead
+        voice soft_lead, 48, 84, 80, 10, cellar_second
+        voice slap_bass, 122, 120, 0, 0, cellar_bass
+        voice chip_pluck, 46, 88, 100, 0, cellar_ripple
+        voice strings, 72, 42, 90, 0, cellar_low
+        voice strings, 56, 56, 90, 0, cellar_middle
+        voice strings, 42, 72, 90, 0, cellar_high
+
+cellar_drums:
+        .long half, half, half, fill
+cellar_drums_2:
+        .long beat_crash, beat, beat, beat, beat, beat, beat_open, fill
+        .long beat_crash, beat, beat, beat_open, beat, beat, beat, fill
+        .long beat_crash, beat, beat_crash, beat, beat, beat, beat_open, roll
+        .long 0, cellar_drums_2
+cellar_lead:     .long bar_rest, bar_rest, bar_rest, bar_rest
+cellar_lead_2:   .long siege, siege, surge, 0, cellar_lead_2
+cellar_second:   .long bar_rest, bar_rest, bar_rest, bar_rest
+cellar_second_2: .long ride_rest, siege_second, surge_second, 0, cellar_second_2
+cellar_bass:     .long siege_bass_in
+cellar_bass_2:   .long siege_bass, siege_bass, surge_bass, 0, cellar_bass_2
+cellar_ripple:   .long siege_ripple_in
+cellar_ripple_2: .long siege_ripple, siege_ripple, surge_ripple, 0, cellar_ripple_2
+cellar_low:      .long bar_rest, bar_rest, bar_rest, bar_rest
+cellar_low_2:    .long siege_low, siege_low, surge_low, 0, cellar_low_2
+cellar_middle:   .long bar_rest, bar_rest, bar_rest, bar_rest
+cellar_middle_2: .long siege_middle, siege_middle, surge_middle, 0, cellar_middle_2
+cellar_high:     .long bar_rest, bar_rest, bar_rest, bar_rest
+cellar_high_2:   .long siege_high, siege_high, surge_high, 0, cellar_high_2
+
+siege:
+        .byte E5, 4, E5, 2, G5, 2, FS5, 4, E5, 4
+        .byte F5, 4, F5, 2, A5, 2, G5, 4, F5, 4
+        .byte E5, 4, B5, 4, G5, 8
+        .byte A5, 4, FS5, 4, D5, 8
+        .byte C5, 4, E5, 4, G5, 6, E5, 2
+        .byte D5, 4, FS5, 4, A5, 6, FS5, 2
+        .byte B5, 12, G5, 4
+        .byte FS5, 8, DS5, 4, B4, 4
+        .byte 0, 0
+siege_second:
+        .byte B4, 4, B4, 2, E5, 2, D5, 4, B4, 4
+        .byte C5, 4, C5, 2, F5, 2, E5, 4, C5, 4
+        .byte B4, 4, E5, 4, B4, 8
+        .byte FS5, 4, D5, 4, A4, 8
+        .byte G4, 4, C5, 4, E5, 6, C5, 2
+        .byte A4, 4, D5, 4, FS5, 6, D5, 2
+        .byte G5, 12, E5, 4
+        .byte DS5, 8, B4, 4, FS4, 4
+        .byte 0, 0
+surge:
+        .byte E6, 8, C6, 4, G5, 4
+        .byte D6, 8, A5, 4, FS5, 4
+        .byte B5, 8, E6, 8
+        .byte D6, 12, B5, 4
+        .byte C6, 8, B5, 4, A5, 4
+        .byte B5, 8, DS6, 8
+        .byte E6, 16
+        .byte DS6, 4, B5, 4, FS5, 4, DS5, 4
+        .byte 0, 0
+surge_second:
+        .byte G5, 8, G5, 4, E5, 4
+        .byte FS5, 8, FS5, 4, D5, 4
+        .byte G5, 8, B5, 8
+        .byte B5, 12, G5, 4
+        .byte E5, 8, E5, 4, E5, 4
+        .byte FS5, 8, B5, 8
+        .byte B5, 16
+        .byte FS5, 4, FS5, 4, DS5, 4, B4, 4
+        .byte 0, 0
+siege_bass_in:
+        gallop E2
+        gallop E2
+        gallop E2
+        gallop E2
+        .byte 0, 0
+siege_bass:
+        gallop E2
+        gallop F2
+        gallop E2
+        gallop D2
+        gallop C2
+        gallop D2
+        gallop E2
+        gallop B1
+        .byte 0, 0
+surge_bass:
+        gallop C2
+        gallop D2
+        gallop E2
+        gallop G2
+        gallop A1
+        gallop B1
+        gallop E2
+        gallop B1
+        .byte 0, 0
+siege_ripple_in:
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        ripple E4, G4, B4, E5
+        .byte 0, 0
+siege_ripple:
+        ripple E4, G4, B4, E5
+        ripple F4, A4, C5, F5
+        ripple E4, G4, B4, E5
+        ripple D4, FS4, A4, D5
+        ripple E4, G4, C5, E5
+        ripple D4, FS4, A4, D5
+        ripple E4, G4, B4, E5
+        ripple DS4, FS4, B4, DS5
+        .byte 0, 0
+surge_ripple:
+        ripple E4, G4, C5, E5
+        ripple D4, FS4, A4, D5
+        ripple E4, G4, B4, E5
+        ripple D4, G4, B4, D5
+        ripple E4, A4, C5, E5
+        ripple DS4, FS4, B4, DS5
+        ripple E4, G4, B4, E5
+        ripple DS4, FS4, B4, DS5
+        .byte 0, 0
+siege_low:
+        held B3
+        held A3
+        held B3
+        held A3
+        held C4
+        held A3
+        held B3
+        held B3
+        .byte 0, 0
+surge_low:
+        held C4
+        held A3
+        held B3
+        held B3
+        held C4
+        held B3
+        held B3
+        held B3
+        .byte 0, 0
+siege_middle:
+        held E4
+        held C4
+        held E4
+        held D4
+        held E4
+        held D4
+        held E4
+        held DS4
+        .byte 0, 0
+surge_middle:
+        held E4
+        held D4
+        held E4
+        held D4
+        held E4
+        held DS4
+        held E4
+        held DS4
+        .byte 0, 0
+siege_high:
+        held G4
+        held F4
+        held G4
+        held FS4
+        held G4
+        held FS4
+        held G4
+        held FS4
+        .byte 0, 0
+surge_high:
+        held G4
+        held FS4
+        held G4
+        held G4
+        held A4
+        held FS4
+        held G4
+        held FS4
+        .byte 0, 0
+
 ; ---- Before a mission: a clock that ticks
 
 brief_song:

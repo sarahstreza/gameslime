@@ -56,6 +56,7 @@ launch: movp p3, #ship
         stw  [camera + CAMERA_ANGLE_Y], r0
         stw  [dodge_time], r0
         stw  [barrel_time], r0
+        stw  [mouth_open], r0
         stw  [boosting], r0
         stw  [shake], r0
         movf p0, #CRUISE
