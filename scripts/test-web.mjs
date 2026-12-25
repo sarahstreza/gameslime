@@ -81,11 +81,13 @@ for (const [name, folder] of [["galaxy", "galaxy"], ["squadron", "2/squadron"]])
   for (const name of names.filter((name) => name.endsWith(".png"))) assert.deepEqual(pixels(read(kept, "art", name)), pixels(read(drawn, "art", name)), name);
 });
 
-test("the models and textures of chrome are what their script makes", (t) => {
-  const made = mkdtempSync(join(tmpdir(), "chrome-"));
-  t.after(() => rmSync(made, { recursive: true }));
-  execFileSync(process.execPath, [fileURLToPath(new URL("draw-chrome.mjs", import.meta.url)), made]);
-  const kept = fileURLToPath(new URL("../games/2/chrome", import.meta.url));
+for (const [name, art] of [["chrome", ""], ["wing", "art"]]) test(`the models and textures of ${name} are what their script makes`, (t) => {
+  const drawn = mkdtempSync(join(tmpdir(), `${name}-`));
+  t.after(() => rmSync(drawn, { recursive: true }));
+  execFileSync(process.execPath, [fileURLToPath(new URL(`draw-${name}.mjs`, import.meta.url)), drawn]);
+  const home = fileURLToPath(new URL(`../games/2/${name}`, import.meta.url));
+  const [kept, made] = [home, drawn].map((folder) => join(folder, art));
+  if (art) assert.equal(readFileSync(join(home, "art.asm")).toString(), readFileSync(join(drawn, "art.asm")).toString());
   assert.deepEqual(readdirSync(kept).sort(), readdirSync(made).sort());
   for (const name of readdirSync(made)) {
     const [a, b] = [kept, made].map((folder) => readFileSync(join(folder, name)));

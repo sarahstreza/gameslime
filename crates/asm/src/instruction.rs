@@ -223,7 +223,9 @@ fn mismatch<T>(console: Console, name: &str, parts: &[&[Token]], operands: &[Ope
 pub fn unknown<T>(console: Console, word: &str, macros: impl Iterator<Item = impl AsRef<str>>) -> Result<T> {
     let macros: Vec<_> = macros.collect();
     let known = console.shapes().iter().map(|shape| shape.name).chain(macros.iter().map(AsRef::as_ref));
+    let later = macros.iter().any(|name| name.as_ref() == word);
     let fix = reserved::translation(console, word)
+        .or_else(|| later.then(|| format!("move the macro `{word}` above the line that uses it")))
         .or_else(|| closest(word, known).map(|name| format!("did you mean `{name}`?")))
         .unwrap_or_else(|| "use an instruction, or define a macro before using it".into());
     problem(format!("there is no instruction or macro `{word}`"), fix)

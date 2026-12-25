@@ -4,9 +4,13 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Model, ball } from "./models.mjs";
 import { encodePng } from "./png.mjs";
 
 const folder = process.argv[2] ?? fileURLToPath(new URL("../games/2/chrome", import.meta.url));
+
+const model = () => new Model("draw-chrome.mjs");
+const save = (made, name) => made.save(join(folder, `${name}.obj`));
 
 const TURN = Math.PI * 2;
 const { sin, cos, hypot, sqrt, abs, max, min, floor } = Math;
@@ -34,88 +38,9 @@ const sky = (height) => ramp(SKY, abs(height));
 
 // ---- Models
 
-/** Collects the lines of an OBJ file. Points have z into the distance here, as on the console. */
-class Model {
-  lines = ["# Written by scripts/draw-chrome.mjs. Do not edit by hand."];
-  counts = { v: 0, vt: 0, vn: 0 };
-  known = new Map();
-
-  add(kind, numbers) {
-    // Four digits are finer than the console keeps, and the same on every computer.
-    const text = `${kind} ${numbers.map((x) => +x.toFixed(4) + 0).join(" ")}`;
-    // Positions belong to the part that they stand under, so they are not shared.
-    if (kind !== "v" && this.known.has(text)) return this.known.get(text);
-    this.lines.push(text);
-    this.known.set(text, ++this.counts[kind]);
-    return this.counts[kind];
-  }
-
-  part(name) {
-    this.lines.push(`o ${name}`);
-  }
-
-  material(name) {
-    this.lines.push(`usemtl ${name}`);
-  }
-
-  /** A corner for `face`. */
-  corner([x, y, z], { place, normal: n, color } = {}) {
-    const v = this.add("v", [x, y, -z, ...(color ? color.map((c) => c / 255) : [])]);
-    const t = place ? this.add("vt", [place[0], 1 - place[1]]) : "";
-    const size = n && hypot(...n);
-    return `${v}/${t}/${n ? this.add("vn", [n[0] / size, n[1] / size, -n[2] / size]) : ""}`;
-  }
-
-  /** Corners go clockwise, seen from the front. */
-  face(...corners) {
-    this.lines.push(`f ${[corners[0], ...corners.slice(1).reverse()].join(" ")}`);
-  }
-
-  /**
-   * Faces between rows of corners. A row goes around to the right, seen from outside, and the next row
-   * is below it. `closed` ones have their first corner again at the end.
-   */
-  skin(rows) {
-    for (let i = 1; i < rows.length; i++) {
-      for (let j = 1; j < max(rows[i].length, rows[i - 1].length); j++) {
-        const [above, below] = [rows[i - 1], rows[i]];
-        const corners = [above[j - 1] ?? above[0], above[j] ?? above[0], below[j] ?? below[0], below[j - 1] ?? below[0]];
-        this.face(...corners.filter((corner, at) => corners.indexOf(corner) === at));
-      }
-    }
-  }
-
-  /** A round shape: `profile` gives [radius, height, normal out, normal up] from top to bottom. */
-  lathe(profile, sides, { at = [0, 0, 0], stretch = [1, 1, 1], place, color } = {}) {
-    this.skin(profile.map(([radius, height, out, up], row) => {
-      const corner = (side) => {
-        const angle = (side / sides) * TURN;
-        const point = [cos(angle) * radius, height, sin(angle) * radius];
-        const normal = [cos(angle) * out, up, sin(angle) * out];
-        return this.corner(point.map((x, i) => x * stretch[i] + at[i]), {
-          normal: normal.map((x, i) => x / stretch[i]), color, place: place?.(side / sides, height, row),
-        });
-      };
-      // The tip is one corner.
-      return radius === 0 ? [corner(0)] : Array.from({ length: sides + 1 }, (_, side) => corner(place ? side : side % sides));
-    }));
-  }
-
-  save(name) {
-    writeFileSync(join(folder, `${name}.obj`), `${this.lines.join("\n")}\n`);
-  }
-}
-
-/** The profile of a ball. */
-const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => {
-  const angle = (row / rows) * (TURN / 2);
-  const [out, up] = [row === 0 || row === rows ? 0 : sin(angle), cos(angle)];
-  return [out * radius, up * radius, out, up];
-});
-
 {
   // A slime: a drop that has settled, with two eyes.
-  const slime = new Model();
+  const slime = model();
   const ROWS = 10;
   const point = (t) => {
     const angle = t * 0.62 * (TURN / 2);
@@ -136,12 +61,12 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
   for (const side of [-0.4, 0.4]) {
     slime.lathe(ball(6), 8, { at: [sin(side) * wide, EYE, -cos(side) * wide], stretch: [0.17, 0.28, 0.13] });
   }
-  slime.save("slime");
+  save(slime, "slime");
 }
 
 {
   // A snake of 16 parts. Each part has a ring at its joint, and the skin goes from ring to ring.
-  const snake = new Model();
+  const snake = model();
   const [PARTS, SIDES, GAP] = [16, 8, 0.52];
   snake.material("GOLD");
   const radius = (part) => 0.33 * (part === 0 ? 0.9 : 1 - ((part - 1) / (PARTS - 1)) ** 2);
@@ -168,12 +93,12 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
   }
   snake.skin(rings);
   snake.lines.splice(1, 0, `# Its joints are ${GAP} apart.`);
-  snake.save("snake");
+  save(snake, "snake");
 }
 
 {
   // A column with a foot and a head. The texture goes around it twice.
-  const column = new Model();
+  const column = model();
   column.material("STONE");
   const flat = (radius, height, up) => [radius, height, 0, up];
   const wall = (radius, height) => [radius, height, 1, 0];
@@ -183,24 +108,24 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
     [wall(0.56, 3.95), wall(0.58, 2.1), wall(0.6, 0.35)],
     [flat(0.6, 0.35, 1), flat(0.85, 0.35, 1)], [wall(0.85, 0.35), wall(0.85, 0)],
   ]) column.lathe(rows, 8, { place });
-  column.save("column");
+  save(column, "column");
 }
 
 {
   // The floor has small squares where the lamps are, because light is worked out at corners.
-  const floor = new Model();
+  const floor = model();
   const half = [0, 1.5, 3, 4.5, 6, 9, 13.5, 21];
   const lines = [...half.slice(1).map((x) => -x).reverse(), ...half];
   floor.material("MARBLE");
   const rows = [...lines].reverse().map((z) => lines.map((x) => floor.corner([x, 0, z], { normal: [0, 1, 0], place: [x / 3, -z / 3] })));
   floor.skin(rows);
-  floor.save("floor");
+  save(floor, "floor");
 }
 
 {
   // The inside of a ball with the colors of the sky. Below the horizon it is a mirror image, for the
   // floor to reflect. It starts farther down, because the floor ends a little below the horizon.
-  const dome = new Model();
+  const dome = model();
   dome.material("SKY");
   const heights = [1, 0.65, 0.4, 0.2, 0.07, 0, -0.14, -0.27, -0.45, -0.7, -1];
   dome.skin(heights.map((height) => {
@@ -210,21 +135,21 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
     const row = Array.from({ length: 12 }, (_, side) => corner(side));
     return [...row, row[0]];
   }));
-  dome.save("sky");
+  save(dome, "sky");
 }
 
 {
   // A flat square in front of the camera.
-  const flat = new Model();
+  const flat = model();
   flat.material("ABOVE");
   const corner = (x, y) => flat.corner([x, y, 0], { normal: [0, 0, -1], place: [(x + 1) / 2, (1 - y) / 2] });
   flat.face(corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1));
-  flat.save("flat");
+  save(flat, "flat");
 }
 
 {
   // Three lamps, and the glow around each. Part 0 has nothing, because the others hang on it.
-  const [lamps, glows] = [new Model(), new Model()];
+  const [lamps, glows] = [model(), model()];
   lamps.part("JOINT0");
   glows.part("JOINT0");
   lamps.corner([0, 0, 0]);
@@ -238,8 +163,8 @@ const ball = (rows, radius = 1) => Array.from({ length: rows + 1 }, (_, row) => 
     const corner = (x, y) => glows.corner([x * 0.95, y * 0.95, 0], { normal: [0, 0, -1], place: [(x + 1) / 2, (1 - y) / 2] });
     glows.face(corner(-1, 1), corner(1, 1), corner(1, -1), corner(-1, -1));
   }
-  lamps.save("lamps");
-  glows.save("glows");
+  save(lamps, "lamps");
+  save(glows, "glows");
 }
 
 // ---- Textures

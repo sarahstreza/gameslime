@@ -7,7 +7,22 @@ cargo run --release -p slime-cli -- asm games/2/islands.asm
 cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png islands.png
 ```
 
-[`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+[`wing.asm`](https://sarahstreza.github.io/gameslime/#wing), [`squadron.asm`](https://sarahstreza.github.io/gameslime/#squadron), [`chrome.asm`](https://sarahstreza.github.io/gameslime/#chrome) and [`islands.asm`](https://sarahstreza.github.io/gameslime/#islands) also run on the page. The others are older than the console's picture and draw with text in the debug log, which the second command prints. The pictures below are what they print; a test checks them. Each needs a font whose characters all have the same width.
+
+## `wing.asm`
+
+*Slime Wing*, a space shooter in 3D. The slime in the jam jar flies low over salt flats, between pillars and through arches, with a wingmate on each side and a pepper mill of chrome at the end. This is the first of five missions, and each is a file of its own. [`wing/DESIGN.md`](wing/DESIGN.md) explains the rules and how to write a mission.
+
+| Button | Does |
+|---|---|
+| Left stick or cross | Fly |
+| A | Fire |
+| B | Shoot a missile at the red sight |
+| L, R | Roll, which throws shots back |
+| R2, L2 | Afterburner and brake |
+| X | See from the cockpit |
+| Y, on the title | Choose whether up climbs or dives |
+| START, SELECT | Pause, and music on or off |
 
 ## `squadron.asm`
 

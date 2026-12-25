@@ -1,0 +1,10 @@
+# Written by scripts/draw-wing.mjs. Do not edit by hand.
+usemtl PAINT_SHADOW
+v 0 0 -2.5
+v 2.9 0 0.9
+v 2.9 0 1.7
+v 0.8 0 1.8
+v -0.8 0 1.8
+v -2.9 0 1.7
+v -2.9 0 0.9
+f 1// 7// 6// 5// 4// 3// 2//
