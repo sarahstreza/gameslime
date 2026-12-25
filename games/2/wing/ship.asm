@@ -16,6 +16,8 @@
         .var cockpit, 2               ; 1 to see from the pilot's seat
         .var target, 4                ; the thing that the sight is on, or 0
         .var flame_place, PLACE_SIZE
+        .var turning, 2               ; how fast it turns in an open mission, times 16
+        .var coming_back, 2           ; 1 while it turns by itself, because it left the map
 
 CRUISE      = 1.3
 FASTEST     = 2.7
@@ -48,6 +50,9 @@ launch: movp p3, #ship
         stp  [target], p0
         mov  r0, #0
         stw  [ship_angles + 4], r0
+        stw  [turning], r0
+        stw  [coming_back], r0
+        stw  [camera + CAMERA_ANGLE_Y], r0
         stw  [dodge_time], r0
         stw  [boosting], r0
         stw  [shake], r0
@@ -174,13 +179,22 @@ fly_ship:
 @shielded:
         ldw  r0, [safe_time]
         test r0, r0
-        jeq  steer
+        jeq  @vulnerable
         sub  r0, #1
         stw  [safe_time], r0
+@vulnerable:
+        ldw  r0, [open]
+        test r0, r0
+        jeq  steer
+        call stay_on_map
 
-; Turn and move the ship along the rail.
+; Turn and move the ship.
 ; In: r8 and r9 = how far to go right and up, from -256 to 256.
-steer:  movp p7, #ship_angles
+steer:  ldw  r0, [open]
+        test r0, r0
+        jne  steer_free
+        ; Along a rail.
+        movp p7, #ship_angles
         ; Point up or down, right or left, and lean into the turn.
         mov  r0, r9
         shl  r0, #4
@@ -194,22 +208,7 @@ steer:  movp p7, #ship_angles
         shl  r0, #5
         call ease_angle
 
-        ldp  p0, [ship_angles]
-        stp  [ship + PLACE_ANGLE_X], p0
-        ; The dodge turns it once around.
-        ldw  r0, [dodge_time]
-        ext  p1, r0
-        shlp p1, #16
-        mov  r5, #DODGE_TIME
-        div  p1, p1, r5
-        neg  r2
-        ldw  r1, [dodge_way]
-        cmp  r1, #0
-        jges @right
-        neg  r2
-@right: ldw  r0, [ship_angles + 4]
-        add  r0, r2
-        stw  [ship + PLACE_ANGLE_Z], r0
+        call roll_ship
 
         ; Where it points is where it goes, but it goes ahead at its own pace.
         ldp  p5, [level]
@@ -265,6 +264,160 @@ steer:  movp p7, #ship_angles
         stp  [ship + PLACE_Z], p0
         ret
 
+; The ship points where its angles say, and a dodge turns it once around.
+roll_ship:
+        ldp  p0, [ship_angles]
+        stp  [ship + PLACE_ANGLE_X], p0
+        ldw  r0, [dodge_time]
+        ext  p1, r0
+        shlp p1, #16
+        mov  r5, #DODGE_TIME
+        div  p1, p1, r5
+        neg  r2
+        ldw  r1, [dodge_way]
+        cmp  r1, #0
+        jges @right
+        neg  r2
+@right: ldw  r0, [ship_angles + 4]
+        add  r0, r2
+        stw  [ship + PLACE_ANGLE_Z], r0
+        ret
+
+; ---- Flying in an open mission ----
+
+; The stick turns the ship for as long as it is held to a side, and points it up or down. Without it,
+; the ship is level again. In: r8 and r9 as for `steer`.
+steer_free:
+        movp p7, #ship_angles
+        ; Up to 40 degrees up or down.
+        mov  r1, #28
+        mul  p0, r9, r1
+        call ease_angle
+        ; Up to 1.2 degrees in a frame, and half as much again with the brakes on.
+        mov  r1, #14
+        ldw  r2, [PORT1_HELD]
+        test r2, #PAD_L2
+        jeq  @fast
+        mov  r1, #21
+@fast:  mul  p0, r8, r1
+        ldw  r1, [turning]
+        sub  r0, r1
+        sar  r0, #3
+        add  r0, r1
+        stw  [turning], r0
+        sar  r0, #4
+        ldw  r1, [ship_angles + 2]
+        add  r1, r0
+        stw  [ship_angles + 2], r1
+        movp p7, #ship_angles + 4
+        mov  r0, r8
+        shl  r0, #5
+        call ease_angle
+        call roll_ship
+
+        movp p3, #ship_angles
+        call find_ahead
+        ldp  p3, [pace]
+        mulf p0, p3
+        mulf p1, p3
+        mulf p2, p3
+        ; A dodge pushes it to the side.
+        ldw  r6, [dodge_time]
+        test r6, r6
+        jeq  @no_push
+        movf p5, #0.7
+        ldw  r6, [dodge_way]
+        cmp  r6, #0
+        jges @push
+        negf p5
+@push:  ldw  r6, [ship_angles + 2]
+        cos  p4, r6
+        mulf p4, p5
+        addf p0, p4
+        ldw  r6, [ship_angles + 2]
+        sin  p4, r6
+        mulf p4, p5
+        subf p2, p4
+@no_push:
+        stp  [ship + THING_SPEED_X], p0
+        stp  [ship + THING_SPEED_Y], p1
+        stp  [ship + THING_SPEED_Z], p2
+        ldp  p3, [ship + PLACE_X]
+        addf p0, p3
+        stp  [ship + PLACE_X], p0
+        ldp  p3, [ship + PLACE_Z]
+        addf p2, p3
+        stp  [ship + PLACE_Z], p2
+        ldp  p3, [ship + PLACE_Y]
+        addf p1, p3
+        ldp  p5, [level]
+        ldp  p3, [p5 + LEVEL_HIGH]
+        cmpf p1, p3
+        jles @not_high
+        movp p1, p3
+@not_high:
+        stp  [ship + PLACE_Y], p1
+        ; It glides over the ground, however steep that is.
+        ldp  p0, [ship + PLACE_X]
+        call ground_height
+        ldp  p5, [level]
+        ldp  p3, [p5 + LEVEL_LOW]
+        addf p0, p3
+        ldp  p1, [ship + PLACE_Y]
+        cmpf p1, p0
+        jges @not_low
+        stp  [ship + PLACE_Y], p0
+@not_low:
+        ret
+
+; Outside of the map the ship turns back by itself, until it is well inside again.
+; In and out: r8 = how far to the right the stick is.
+stay_on_map:
+        ldp  p0, [ship + PLACE_X]
+        ldp  p2, [ship + PLACE_Z]
+        movp p1, p0
+        mulf p1, p1
+        movp p3, p2
+        mulf p3, p3
+        addf p1, p3
+        sqrt p1, p1
+        ldp  p5, [level]
+        ldp  p3, [p5 + LEVEL_WIDE]
+        ldw  r10, [coming_back]
+        test r10, r10
+        jne  @back
+        cmpf p1, p3
+        jles @done
+        mov  r10, #1
+        stw  [coming_back], r10
+        movp p0, #@text
+        mov  r2, #WHO_MAMA
+        call radio
+        ret
+@back:  mulf p3, #0.85
+        cmpf p1, p3
+        jles @inside
+        negf p0
+        negf p2
+        atan2 r0, p0, p2
+        ldw  r1, [ship_angles + 2]
+        sub  r0, r1
+        sar  r0, #4
+        mov  r8, r0
+        cmp  r8, #256
+        jles @not_right
+        mov  r8, #256
+@not_right:
+        cmp  r8, #-256
+        jges @done
+        mov  r8, #-256
+@done:  ret
+@inside:
+        mov  r10, #0
+        stw  [coming_back], r10
+        ret
+@text:  .byte "THERE IS NOTHING OUT THERE,", 10, "DEAR. TURN BACK.", 0
+
 ; Bring an angle an eighth of the way to another. In: p7 = its address, r0 = where it goes.
 ease_angle:
         ldw  r1, [p7]
@@ -286,6 +439,8 @@ BEHIND = 17.0
         addf p0, p1
         stp  [\place], p0
         .endm
+
+        .var camera_flat, 6           ; the camera's angles without its roll
 
 follow_ship:
         ldw  r0, [cockpit]
@@ -310,6 +465,9 @@ follow_ship:
         stw  [camera + CAMERA_ANGLE_Z], r0
         jmp  @shake
 @behind:
+        ldw  r0, [open]
+        test r0, r0
+        jne  @free
         ldp  p0, [ship + PLACE_X]
         mulf p0, #0.8
         follow camera + CAMERA_X, 0.16
@@ -335,6 +493,50 @@ follow_ship:
         ldw  r0, [ship_angles + 4]
         sar  r0, #3
         stw  [camera + CAMERA_ANGLE_Z], r0
+        jmp  @shake
+@free:  ; In an open mission the camera turns after the ship.
+        ldw  r0, [ship_angles]
+        sar  r0, #1
+        sub  r0, #$0380
+        movp p7, #camera + CAMERA_ANGLE_X
+        call ease_angle
+        ldw  r0, [ship_angles + 2]
+        movp p7, #camera + CAMERA_ANGLE_Y
+        call ease_angle
+        ldw  r0, [ship_angles + 4]
+        sar  r0, #2
+        stw  [camera + CAMERA_ANGLE_Z], r0
+        copy_bytes camera + CAMERA_ANGLE_X, camera_flat, 4
+        mov  r0, #0
+        stw  [camera_flat + 4], r0
+        movp p3, #camera_flat
+        call find_ahead
+        ldp  p3, [pace]
+        subf p3, #CRUISE
+        mulf p3, #2.2
+        addf p3, #BEHIND
+        mulf p0, p3
+        mulf p1, p3
+        mulf p2, p3
+        ldp  p3, [ship + PLACE_X]
+        subf p3, p0
+        stp  [camera + CAMERA_X], p3
+        ldp  p3, [ship + PLACE_Z]
+        subf p3, p2
+        stp  [camera + CAMERA_Z], p3
+        ldp  p3, [ship + PLACE_Y]
+        subf p3, p1
+        addf p3, #2.6
+        stp  [camera + CAMERA_Y], p3
+        ; Never in the ground.
+        ldp  p0, [camera + CAMERA_X]
+        ldp  p2, [camera + CAMERA_Z]
+        call ground_height
+        addf p0, #3
+        ldp  p3, [camera + CAMERA_Y]
+        cmpf p3, p0
+        jges @shake
+        stp  [camera + CAMERA_Y], p0
 @shake: ldw  r0, [shake]
         test r0, r0
         jeq  @done
@@ -420,13 +622,16 @@ draw_ship_glass:
         ; A shadow, if there is ground.
         ldp  p5, [level]
         ldw  r0, [p5 + LEVEL_LAND]
-        test r0, r0
-        jeq  @no_shadow
+        cmp  r0, #LAND_FLAT
+        jne  @no_shadow
         copy_bytes ship, shadow_place, PLACE_SIZE
         movp p0, #0
         stw  [shadow_place + PLACE_ANGLE_X], r0
         stw  [shadow_place + PLACE_ANGLE_Z], r0
-        movf p0, #0.08
+        ldp  p0, [ship + PLACE_X]
+        ldp  p2, [ship + PLACE_Z]
+        call ground_height
+        addf p0, #0.3
         stp  [shadow_place + PLACE_Y], p0
         movp p0, #ship_shadow_mesh
         movp p1, #shadow_place
@@ -439,13 +644,53 @@ draw_ship_glass:
 
 ; ---- Aiming and shooting ----
 
+; Give a thing a speed where the ship points. Changes p0.
+        .macro keep_way thing, speed
+        ldp  p0, [ahead]
+        mulf p0, #\speed
+        stp  [\thing + THING_SPEED_X], p0
+        ldp  p0, [ahead + 4]
+        mulf p0, #\speed
+        stp  [\thing + THING_SPEED_Y], p0
+        ldp  p0, [ahead + 8]
+        mulf p0, #\speed
+        stp  [\thing + THING_SPEED_Z], p0
+        .endm
+
 bolt_kind:   kind bolts_mesh, move_shot, 0, BOLT_POWER, 0, 0, 0, 0.0, 0.0, 0.0
 rocket_kind: kind missile_mesh, move_rocket, 0, ROCKET_POWER, 0, 0, 0, 0.0, 0.0, 0.0
 
         .var ahead, 12                ; which way the ship points
         .var best_angle, 4
 
-; Find the target that is closest to where the ship points.
+; Add how far a target flies in p3 frames, which its last frame tells. Changes p0 and p1.
+        .macro meet place, aim, before
+        ldp  p0, [p7 + \place]
+        ldp  p1, [\before]
+        subf p0, p1
+        mulf p0, p3
+        ldp  p1, [\aim]
+        addf p0, p1
+        stp  [\aim], p0
+        .endm
+; Take off how far the ship itself flies in that time.
+        .macro without speed, aim
+        ldp  p0, [ship + \speed]
+        mulf p0, p3
+        ldp  p1, [\aim]
+        subf p1, p0
+        stp  [\aim], p1
+        .endm
+
+LOCK_ANGLE  = 0.016                   ; the lock's cone, 7 degrees to each side, as the tangent squared
+LOCK_SLIDE  = 5                       ; frames that the sight needs to get to a target
+        .var lock, 4                  ; the target that bolts fly at, or 0
+        .var lock_time, 2             ; frames since then, up to 60
+        .var lock_quiet, 2            ; frames until the sound may come again
+        .var lock_place, 12           ; where it was in the last frame
+        .var aim, 12                  ; which way bolts have to fly to meet it
+
+; Find the target that is closest to where the ship points, and lock the guns on it if it is close.
 find_target:
         movp p3, #ship_angles
         call find_ahead
@@ -489,7 +734,12 @@ find_target:
         mulf p1, p1
         subf p0, p1
         divf p0, p1
-        ldp  p1, [best_angle]
+        ; It is harder to lose a lock than to get it.
+        ldp  p1, [lock]
+        cmpp p1, p7
+        jne  @other
+        mulf p0, #0.4
+@other: ldp  p1, [best_angle]
         cmpf p0, p1
         jges @behind
         stp  [best_angle], p0
@@ -499,6 +749,92 @@ find_target:
 @no:    addp p7, #THING_SIZE
         sub  r9, #1
         jne  @next
+
+        ldw  r0, [lock_quiet]
+        test r0, r0
+        jeq  @sound
+        sub  r0, #1
+        stw  [lock_quiet], r0
+@sound: ldp  p7, [target]
+        cmpp p7, #0
+        jeq  @no_lock
+        ldp  p0, [best_angle]
+        cmpf p0, #LOCK_ANGLE
+        jges @no_lock
+        ; The way to it, and to where it will be when a bolt gets there.
+        ldp  p0, [p7 + PLACE_X]
+        ldp  p2, [p7 + PLACE_Z]
+        call ground_height
+        addf p0, #2                   ; not at the feet of what stands on the ground
+        ldp  p1, [p7 + PLACE_Y]
+        cmpf p1, p0
+        jges @flies
+        movp p1, p0
+@flies: ldp  p3, [ship + PLACE_Y]
+        subf p1, p3
+        ldp  p0, [p7 + PLACE_X]
+        ldp  p3, [ship + PLACE_X]
+        subf p0, p3
+        ldp  p2, [p7 + PLACE_Z]
+        ldp  p3, [ship + PLACE_Z]
+        subf p2, p3
+        stp  [aim], p0
+        stp  [aim + 4], p1
+        stp  [aim + 8], p2
+        ldp  p5, [lock]
+        cmpp p5, p7
+        jne  @new
+        ldw  r0, [lock_time]
+        cmp  r0, #60
+        jgeu @meet
+        add  r0, #1
+        stw  [lock_time], r0
+@meet:  ldp  p0, [aim]
+        call to_length
+        divf p3, #BOLT_SPEED          ; how many frames that takes
+        meet PLACE_X, aim, lock_place
+        meet PLACE_Y, aim + 4, lock_place + 4
+        meet PLACE_Z, aim + 8, lock_place + 8
+        ; Bolts have the ship's speed too.
+        ldw  r0, [open]
+        test r0, r0
+        jne  @free
+        ldp  p0, [pace]
+        mulf p0, p3
+        ldp  p1, [aim + 8]
+        subf p1, p0
+        stp  [aim + 8], p1
+        jmp  @aimed
+@free:  without THING_SPEED_X, aim
+        without THING_SPEED_Y, aim + 4
+        without THING_SPEED_Z, aim + 8
+        jmp  @aimed
+@new:   stp  [lock], p7
+        mov  r0, #0
+        stw  [lock_time], r0
+        ldw  r0, [lock_quiet]
+        test r0, r0
+        jne  @aimed
+        mov  r0, #24
+        stw  [lock_quiet], r0
+        effect sound_lock
+@aimed: ldp  p0, [p7 + PLACE_X]
+        stp  [lock_place], p0
+        ldp  p0, [p7 + PLACE_Y]
+        stp  [lock_place + 4], p0
+        ldp  p0, [p7 + PLACE_Z]
+        stp  [lock_place + 8], p0
+        ldp  p0, [aim]
+        ldp  p1, [aim + 4]
+        ldp  p2, [aim + 8]
+        call to_length
+        stp  [aim], p0
+        stp  [aim + 4], p1
+        stp  [aim + 8], p2
+        ret
+@no_lock:
+        movp p0, #0
+        stp  [lock], p0
         ret
 
 fire_guns:
@@ -539,7 +875,7 @@ fire_guns:
         effect sound_rocket
 @done:  ret
 
-; A shot leaves the ship. It flies the way the ship points, or right at a target that is close to that.
+; A shot leaves the ship. It flies the way the ship points, or at the target that the guns are locked on.
 ; In: p6 = the shot, p7 = the ship.
 start_shot:
         start_at_other
@@ -547,22 +883,12 @@ start_shot:
         stp  [p6 + PLACE_ANGLE_X], p0
         ldw  r0, [ship_angles + 4]
         stw  [p6 + PLACE_ANGLE_Z], r0
-        ldp  p5, [target]
+        ldp  p5, [lock]
         cmpp p5, #0
         jeq  @ahead
-        ldp  p0, [best_angle]
-        cmpf p0, #0.0025              ; within 3 degrees
-        jgts @ahead
-        ldp  p0, [p5 + PLACE_X]
-        ldp  p3, [p7 + PLACE_X]
-        subf p0, p3
-        ldp  p1, [p5 + PLACE_Y]
-        ldp  p3, [p7 + PLACE_Y]
-        subf p1, p3
-        ldp  p2, [p5 + PLACE_Z]
-        ldp  p3, [p7 + PLACE_Z]
-        subf p2, p3
-        call to_length
+        ldp  p0, [aim]
+        ldp  p1, [aim + 4]
+        ldp  p2, [aim + 8]
         jmp  @go
 @ahead: ldp  p0, [ahead]
         ldp  p1, [ahead + 4]
@@ -570,12 +896,23 @@ start_shot:
 @go:    mulf p0, #BOLT_SPEED
         mulf p1, #BOLT_SPEED
         mulf p2, #BOLT_SPEED
+        ; The ship's own speed comes on top.
+        ldw  r6, [open]
+        test r6, r6
+        jne  @free
         ldp  p3, [pace]
         addf p2, p3
-        stp  [p6 + THING_SPEED_X], p0
+@keep:  stp  [p6 + THING_SPEED_X], p0
         stp  [p6 + THING_SPEED_Y], p1
         stp  [p6 + THING_SPEED_Z], p2
         ret
+@free:  ldp  p3, [ship + THING_SPEED_X]
+        addf p0, p3
+        ldp  p3, [ship + THING_SPEED_Y]
+        addf p1, p3
+        ldp  p3, [ship + THING_SPEED_Z]
+        addf p2, p3
+        jmp  @keep
 
 ; Make a direction 1 long. In and out: p0, p1, p2. Out: p3 = how long it was. Changes p4.
 to_length:
@@ -599,8 +936,7 @@ move_shot:
         cmp  r2, #42
         jgeu remove
         ; Bolts do not go through the ground.
-        ldp  p0, [p7 + PLACE_Y]
-        cmpf p0, #0
+        call in_ground
         jlts remove
         jmp  move_on
 

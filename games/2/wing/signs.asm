@@ -6,19 +6,25 @@
 SIGN_PANEL   = 0                      ; behind the radio
 SIGN_FAR     = 1
 SIGN_NEAR    = 2
-SIGN_LOCK    = 3
+SIGN_MARK    = 3                      ; what a missile would follow
 SIGN_BARS    = 4                      ; three pairs: a frame and what fills it
 SIGN_BOSS    = 10
 SIGN_ROCKETS = 12
 MOST_ROCKETS = 6
 SIGN_FACE    = SIGN_ROCKETS + MOST_ROCKETS
 SIGN_ICONS   = SIGN_FACE + 1
-SIGN_LOGO    = SIGN_ICONS + 3
+SIGN_WAY     = SIGN_ICONS + 3         ; where the next goal is
+SIGN_RADAR   = SIGN_WAY + 1
+SIGN_DOTS    = SIGN_RADAR + 1
+MOST_DOTS    = 14
+SIGN_LOGO    = SIGN_DOTS + MOST_DOTS
 SIGN_FLASH   = SIGN_LOGO + 1
 SIGNS        = SIGN_FLASH + 1
 
 BAR_LONG = 96
 ON_TOP   = MODE_DIRECT | SPRITE_LAYER3
+RADAR_X  = 263
+RADAR_Y  = 36
 
         .macro sign x, y, image, width, height, mode=0, scale=256, alpha=0, tall=256
         .word \x, \y
@@ -31,7 +37,7 @@ sign_list:
         sign 180, 207, NIGHT_AT, 8, 8, 0, 33 * 256, 130, 6 * 256
         sign 0, 0, FAR_AT, 14, 14
         sign 0, 0, NEAR_AT, 26, 26
-        sign 0, 0, LOCK_AT, 30, 30
+        sign 0, 0, MARK_AT, 18, 18
         sign 20, 8, FRAME_AT, 100, 9
         sign 22, 10, SHIELD_AT, BAR_LONG, 5
         sign 20, 20, FRAME_AT, 100, 9
@@ -50,6 +56,22 @@ sign_list:
         sign 7, 8, SIGNS_AT, 10, 10
         sign 7, 20, SIGNS_AT + SIGN_AREA, 10, 10
         sign 7, 32, SIGNS_AT + 2 * SIGN_AREA, 10, 10
+        sign 0, 0, WAY_AT, 15, 15
+        sign RADAR_X, RADAR_Y, RADAR_AT, 49, 49
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
+        sign 0, 0, DOTS_AT, 3, 3
         sign 40, 34, LOGO_AT, 240, 96
         sign 156, 116, DOT_AT, 8, 8, 0, 40 * 256, 0, 30 * 256
 
@@ -67,7 +89,7 @@ hide_signs:
 hide_sights:
         show_sign SIGN_FAR, 0
         show_sign SIGN_NEAR, 0
-        show_sign SIGN_LOCK, 0
+        show_sign SIGN_MARK, 0
         ret
 
 show_instruments:
@@ -159,6 +181,7 @@ update_instruments:
         stw  [signs + SIGN_FLASH * SPRITE_SIZE + SPRITE_ALPHA], r0
         mov  r1, #MODE_DIRECT | MODE_TRANSFORM | BLEND_ADD | SPRITE_LAYER1
 @calm:  stw  [signs + SIGN_FLASH * SPRITE_SIZE + SPRITE_MODE], r1
+        call update_radar
         ldp  p0, [score]
         movp p1, #TEXT + (1 * 64 + 32) * 4
         jmp  print_score
@@ -180,34 +203,87 @@ place_at:
         stw  [p7 + SPRITE_MODE], r8
         ret
 
+; Hold a sign back on its way. In: from = where it comes from, r3 = frames until it is there, negative.
+; Changes r2 to r5.
+        .macro slide place, from
+        ldw  r2, [p7 + \place]
+        push r3
+        sub  r2, \from
+        muls p2, r2, r3
+        mov  r3, #LOCK_SLIDE
+        divs p2, p2, r3
+        pop  r3
+        ldw  r5, [p7 + \place]
+        add  r4, r5
+        stw  [p7 + \place], r4
+        .endm
+
 ; Signs that belong to things in the picture.
 place_signs:
-        ; The two sights show where the bolts go, and a third one what missiles will follow.
+        ; The two sights show where the bolts go. The near one jumps to what the guns are locked on, and a
+        ; third one marks what a missile would follow.
         ldp  p0, [stage]
         cmpp p0, #play
         jne  @done
+        call place_way
         movf p3, #45
         movp p7, #signs + SIGN_NEAR * SPRITE_SIZE
         mov  r9, #13
         call @sight
+        call @snap
         movf p3, #130
         movp p7, #signs + SIGN_FAR * SPRITE_SIZE
         mov  r9, #7
         call @sight
-        movp p7, #signs + SIGN_LOCK * SPRITE_SIZE
+        movp p7, #signs + SIGN_MARK * SPRITE_SIZE
         ldp  p5, [target]
         cmpp p5, #0
         jeq  @no_target
+        ldp  p0, [lock]
+        cmpp p0, #0
+        jne  @no_target
         ldp  p0, [p5 + PLACE_X]
         ldp  p1, [p5 + PLACE_Y]
         ldp  p2, [p5 + PLACE_Z]
         mov  r8, #ON_TOP
-        mov  r9, #15
+        mov  r9, #9
         jmp  place_at
 @no_target:
         mov  r0, #0
         stw  [p7 + SPRITE_MODE], r0
 @done:  ret
+
+; Move the near sight to the lock. In: p7 = its sign, which shows where the ship points.
+@snap:  movp p0, #NEAR_AT
+        mov  r2, #26
+        ldp  p5, [lock]
+        cmpp p5, #0
+        jeq  @open
+        ldw  r0, [p7 + SPRITE_X]
+        push r0
+        ldw  r0, [p7 + SPRITE_Y]
+        push r0
+        ldp  p0, [p5 + PLACE_X]
+        ldp  p1, [p5 + PLACE_Y]
+        ldp  p2, [p5 + PLACE_Z]
+        mov  r8, #ON_TOP
+        mov  r9, #15
+        call place_at
+        pop  r1
+        pop  r0
+        ; It takes some frames to get there.
+        ldw  r3, [lock_time]
+        sub  r3, #LOCK_SLIDE
+        jges @there
+        slide SPRITE_X, r0
+        slide SPRITE_Y, r1
+@there: movp p0, #LOCK_AT
+        mov  r2, #30
+@open:  stp  [p7 + SPRITE_IMAGE], p0
+        stw  [p7 + SPRITE_WIDTH], r2
+        stw  [p7 + SPRITE_HEIGHT], r2
+        ret
+
 @sight: ; In: p3 = how far ahead.
         ldp  p0, [ahead]
         mulf p0, p3

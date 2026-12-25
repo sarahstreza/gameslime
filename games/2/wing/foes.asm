@@ -35,7 +35,10 @@ GRAIN_SPEED = 2.4                     ; how much closer they come in a frame
 
 ; Shoot at the ship, so that the grain arrives where the ship is now if it only goes ahead.
 ; In: p7 = the foe. Changes all but p7.
-shoot:  ldp  p5, [p7 + PLACE_Z]
+shoot:  ldw  r0, [open]
+        test r0, r0
+        jne  shoot_free
+        ldp  p5, [p7 + PLACE_Z]
         ldp  p0, [ship + PLACE_Z]
         subf p5, p0
         cmpf p5, #38
@@ -98,9 +101,11 @@ move_grain:
         ldw  r0, [p7 + PLACE_ANGLE_Y]
         add  r0, #$0A00
         stw  [p7 + PLACE_ANGLE_Y], r0
-        ldp  p0, [p7 + PLACE_Y]
-        cmpf p0, #0
+        call in_ground
         jlts remove
+        ldw  r0, [p7 + THING_AGE]
+        cmp  r0, #130
+        jgeu remove
         near_ship PLACE_Z, 2.4, @done
         near_ship PLACE_X, 1.7, @done
         near_ship PLACE_Y, 1.1, @done
@@ -120,8 +125,7 @@ move_grain:
         call new_shot
         jeq  remove
         start_at_other
-        movf p0, #7
-        stp  [p6 + THING_SPEED_Z], p0
+        keep_way p6, 7.5
         effect sound_tick
         jmp  remove
 @done:  ret
@@ -279,11 +283,46 @@ move_arch:
 
 ; ---- Prizes
 
+PULL = 2.0
+        ; Move a prize along one coordinate of the way to the ship.
+        .macro pull way, place
+        mulf \way, #PULL
+        ldp  p4, [p7 + \place]
+        addf \way, p4
+        stp  [p7 + \place], \way
+        .endm
+
 move_prize:
         ldw  r0, [p7 + PLACE_ANGLE_Z]
         add  r0, #$0180
         stw  [p7 + PLACE_ANGLE_Z], r0
-        jmp  stay
+        ldw  r0, [open]
+        test r0, r0
+        jeq  stay
+        ; In open missions prizes turn to the ship, and come closer when it is near.
+        ldw  r0, [camera + CAMERA_ANGLE_Y]
+        stw  [p7 + PLACE_ANGLE_Y], r0
+        near_ship PLACE_X, 55.0, @done
+        near_ship PLACE_Z, 55.0, @done
+        ldp  p0, [ship + PLACE_X]
+        ldp  p3, [p7 + PLACE_X]
+        subf p0, p3
+        ldp  p1, [ship + PLACE_Y]
+        ldp  p3, [p7 + PLACE_Y]
+        subf p1, p3
+        ldp  p2, [ship + PLACE_Z]
+        ldp  p3, [p7 + PLACE_Z]
+        subf p2, p3
+        call to_length
+        pull p0, PLACE_X
+        pull p1, PLACE_Y
+        pull p2, PLACE_Z
+        cmpf p3, #5
+        jgts @done
+        ldp  p5, [p7 + THING_KIND]
+        ldp  p0, [p5 + KIND_TOUCH]
+        jmp  p0
+@done:  ret
 
 ; Rings fill the shield and the afterburner.
 touch_ring:
