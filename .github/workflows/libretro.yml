@@ -80,3 +80,40 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: states-from-x86, path: states }
       - run: cargo test --locked -p slime-libretro
+
+  # Every push to the default branch becomes a release: each core, and every game's cartridge.
+  # The number is how many commits lead to it, so a later release has a higher one.
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    needs: [linux-and-android, windows, states-from-x86]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        # The number needs the whole history.
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v8
+        with: { pattern: "libretro-*", path: target/cores }
+      - run: scripts/build-web.sh
+      - name: Pack the files
+        run: |
+          mkdir target/release-files
+          files=$PWD/target/release-files
+          for core in target/cores/libretro-*; do
+            (cd "$core" && zip -q -r "$files/$(basename "$core").zip" .)
+          done
+          (cd target/site/*/ && zip -q "$files/cartridges.zip" *.slime 2/*.slime)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$(git rev-list --count HEAD)
+          tag=build-$number
+          # Running this again for the same commit replaces the files.
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" target/release-files/* --clobber
+          else
+            gh release create "$tag" target/release-files/* --target "$GITHUB_SHA" \
+              --title "Build $number" --generate-notes
+          fi

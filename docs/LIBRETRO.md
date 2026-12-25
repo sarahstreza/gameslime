@@ -4,16 +4,18 @@
 
 ## Get it
 
-Every push builds the core. Open the newest run of [Libretro core](https://github.com/sarahstreza/gameslime/actions/workflows/libretro.yml) and download the artifact for your device. GitHub asks you to sign in, and keeps artifacts for 90 days.
+Every push to `main` publishes a release. Open the [latest release](https://github.com/sarahstreza/gameslime/releases/latest) and download the zip for your device. It holds the core and its info file.
 
-| Artifact | For |
+| Zip | For |
 |---|---|
 | `libretro-windows-x86_64` | Windows |
 | `libretro-linux-x86_64`, `libretro-linux-aarch64`, `libretro-linux-armv7` | Linux with glibc 2.17 or newer. The last is for 32-bit ARM with hardware floating point |
 | `libretro-android-arm64` | Nearly every Android phone, with the 64-bit RetroArch |
 | `libretro-android-armv7`, `libretro-android-x86_64` | Other Android devices |
 
-The games are in the `cartridges` artifact of the newest [Pages](https://github.com/sarahstreza/gameslime/actions/workflows/pages.yml) run. Those in its folder `2` are for Game Slime 2.
+The games are in `cartridges.zip` of the same release. Those in its folder `2` are for Game Slime 2.
+
+For the core of another branch, open its run of [Libretro core](https://github.com/sarahstreza/gameslime/actions/workflows/libretro.yml) and download the artifact of the same name. GitHub asks you to sign in, and keeps artifacts for 90 days.
 
 To build it yourself, run `scripts/build-libretro.sh` with the platforms you want. The script says what each needs. For macOS this is the only way: on a Mac, `scripts/build-libretro.sh macos` makes one library for both Apple and Intel CPUs.
 
