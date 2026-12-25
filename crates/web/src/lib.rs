@@ -5,43 +5,8 @@
 //! It reads text from `text_start` and `text_size`, and the picture and the sound from
 //! `picture_start` and `samples_start`.
 
-use slime_core2::input::Pad;
+use slime_consoles::{Console as Machine, Pad, STICK_EDGE};
 use std::cell::RefCell;
-
-enum Machine {
-    One(Box<slime_core::Machine>),
-    Two(Box<slime_core2::Machine>),
-}
-
-/// Do something that both machines can do.
-macro_rules! on {
-    ($machine:expr, $m:ident => $do:expr) => {
-        match $machine {
-            Machine::One($m) => $do,
-            Machine::Two($m) => $do,
-        }
-    };
-}
-
-impl Machine {
-    /// The cartridge's own console, or why it cannot start.
-    fn start(rom: Vec<u8>) -> Result<Machine, String> {
-        if slime_core2::cart::is_for_this_console(&rom) {
-            let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
-            return Ok(Machine::Two(Box::new(slime_core2::Machine::new(cart))));
-        }
-        let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
-        Ok(Machine::One(Box::new(slime_core::Machine::new(cart))))
-    }
-
-    /// Pixels across and down the screen.
-    fn screen(&self) -> [usize; 2] {
-        match self {
-            Machine::One(_) => [slime_core::video::SCREEN; 2],
-            Machine::Two(_) => [slime_core2::video::WIDTH, slime_core2::video::HEIGHT],
-        }
-    }
-}
 
 #[derive(Default)]
 struct Console {
@@ -99,14 +64,14 @@ pub extern "C" fn screen_height() -> usize {
 /// Bytes of save RAM, or 0 before a cartridge starts.
 #[unsafe(no_mangle)]
 pub extern "C" fn save_size() -> usize {
-    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| on!(machine, m => m.save().len())))
+    CONSOLE.with_borrow(|console| console.machine.as_ref().map_or(0, |machine| machine.save().len()))
 }
 
 /// Where save RAM crosses over: `save_size` bytes, valid until the next call.
 #[unsafe(no_mangle)]
 pub extern "C" fn save_buffer() -> *mut u8 {
     CONSOLE.with_borrow_mut(|console| {
-        let size = console.machine.as_ref().map_or(0, |machine| on!(machine, m => m.save().len()));
+        let size = console.machine.as_ref().map_or(0, |machine| machine.save().len());
         console.save.resize(size, 0);
         console.save.as_mut_ptr()
     })
@@ -117,7 +82,7 @@ pub extern "C" fn save_buffer() -> *mut u8 {
 pub extern "C" fn load_save() {
     CONSOLE.with_borrow_mut(|console| {
         if let Some(machine) = &mut console.machine {
-            on!(machine, m => m.load_save(&console.save));
+            machine.load_save(&console.save);
         }
     });
 }
@@ -128,10 +93,10 @@ pub extern "C" fn load_save() {
 pub extern "C" fn take_save() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
-        let changed = on!(machine, m => m.take_save_changed());
+        let changed = machine.take_save_changed();
         if changed {
             console.save.clear();
-            console.save.extend(on!(machine, m => m.save()));
+            console.save.extend(machine.save());
         }
         changed
     })
@@ -140,21 +105,20 @@ pub extern "C" fn take_save() -> bool {
 /// Whether the game uses the pad's sticks, L2 and R2.
 #[unsafe(no_mangle)]
 pub extern "C" fn uses_sticks() -> bool {
-    CONSOLE.with_borrow(|console| matches!(&console.machine, Some(Machine::Two(machine)) if machine.cart.sticks))
+    CONSOLE.with_borrow(|console| console.machine.as_ref().is_some_and(Machine::uses_sticks))
 }
 
 /// Say what is held on the pad in port 1, and where its sticks are: right and down, from -256 to
 /// 256. The game sees it from the next frame, except for what its console or cartridge does not use.
 #[unsafe(no_mangle)]
 pub extern "C" fn set_pad(held: u32, left_x: i32, left_y: i32, right_x: i32, right_y: i32) {
-    let stick = |x: i32, y: i32| [x, y].map(|value| value.clamp(-256, 256) as i16);
-    CONSOLE.with_borrow_mut(|console| match &mut console.machine {
-        Some(Machine::One(machine)) => machine.set_pad(0, Some(held as u16)),
-        Some(Machine::Two(machine)) => {
+    let edge = i32::from(STICK_EDGE);
+    let stick = |x: i32, y: i32| [x, y].map(|value| value.clamp(-edge, edge) as i16);
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
             let pad = Pad { held: held as u16, left: stick(left_x, left_y), right: stick(right_x, right_y) };
             machine.set_pad(0, Some(pad));
         }
-        None => {}
     });
 }
 
@@ -163,8 +127,8 @@ pub extern "C" fn set_pad(held: u32, left_x: i32, left_y: i32, right_x: i32, rig
 pub extern "C" fn run_frame() -> bool {
     CONSOLE.with_borrow_mut(|console| {
         let Some(machine) = &mut console.machine else { return false };
-        let result = on!(machine, m => m.run_frames(1).map_err(|report| report.to_string()));
-        console.samples = on!(machine, m => m.take_samples());
+        let result = machine.run_frame();
+        console.samples = machine.take_samples();
         match result {
             Ok(()) => true,
             Err(report) => {
@@ -179,9 +143,8 @@ pub extern "C" fn run_frame() -> bool {
 /// It is valid until the next call that runs the console. Null before a cartridge starts.
 #[unsafe(no_mangle)]
 pub extern "C" fn picture_start() -> *const u8 {
-    CONSOLE.with_borrow(|console| {
-        console.machine.as_ref().map_or(std::ptr::null(), |machine| on!(machine, m => m.picture().as_ptr()))
-    })
+    CONSOLE
+        .with_borrow(|console| console.machine.as_ref().map_or(std::ptr::null(), |machine| machine.picture().as_ptr()))
 }
 
 /// Where the last frame's sound starts: left and right 16-bit samples, 48,000 per second.
@@ -200,7 +163,7 @@ pub extern "C" fn samples_size() -> usize {
 /// The debug log (`which` is 0) or the error (1).
 fn text<T>(which: u32, read: impl FnOnce(&[u8]) -> T) -> T {
     CONSOLE.with_borrow(|console| match (which, &console.machine) {
-        (0, Some(machine)) => read(on!(machine, m => m.log())),
+        (0, Some(machine)) => read(machine.log()),
         (0, None) => read(&[]),
         _ => read(console.error.as_bytes()),
     })

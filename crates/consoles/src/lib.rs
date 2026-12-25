@@ -1,0 +1,164 @@
+//! Both consoles behind one interface. The cartridge decides which one runs.
+//!
+//! What plays games uses this: the web page, through `slime-web`, and programs such as RetroArch,
+//! through `slime-libretro`. A new console, or a new kind of machine built on one of these, is a new
+//! variant of [`Console`]. Then the compiler points out what else it needs.
+
+pub use slime_core2::StateError;
+pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
+
+/// Frames per second, of every console.
+pub const FRAME_RATE: u32 = 60;
+/// Samples of sound per second, of every console.
+pub const SAMPLE_RATE: u32 = slime_core2::sound::SAMPLE_RATE;
+
+// What they have in common has to stay so.
+const _: () = {
+    assert!(slime_core::sound::SAMPLE_RATE == SAMPLE_RATE);
+    assert!(slime_core::input::PORTS == PORTS);
+};
+
+pub enum Console {
+    One(Box<slime_core::Machine>),
+    Two(Box<slime_core2::Machine>),
+}
+
+/// Do something that every console can do.
+macro_rules! on {
+    ($console:expr, $m:ident => $do:expr) => {
+        match $console {
+            Console::One($m) => $do,
+            Console::Two($m) => $do,
+        }
+    };
+}
+
+/// A kind of memory that tools may look at and change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Memory {
+    Work,
+    Video,
+    Save,
+}
+
+impl Console {
+    /// Start a cartridge on its own console, or say why it cannot start.
+    pub fn start(rom: Vec<u8>) -> Result<Console, String> {
+        if slime_core2::cart::is_for_this_console(&rom) {
+            let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
+            return Ok(Console::Two(Box::new(slime_core2::Machine::new(cart))));
+        }
+        let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
+        Ok(Console::One(Box::new(slime_core::Machine::new(cart))))
+    }
+
+    /// Go back to the moment when the console was switched on, but keep save RAM. Memory stays in
+    /// the same place, so what [`Console::memory`] gave is still where it was.
+    pub fn reset(&mut self) {
+        on!(self, m => {
+            let save = m.save().to_vec();
+            let mut state = vec![0; m.state_size()];
+            m.switched_on().save_state(&mut state).expect("a new machine has not stopped");
+            m.load_state(&state).expect("it has the same cartridge");
+            m.load_save(&save);
+        });
+    }
+
+    /// Pixels across and down the screen.
+    pub fn screen(&self) -> [usize; 2] {
+        match self {
+            Console::One(_) => [slime_core::video::SCREEN; 2],
+            Console::Two(_) => [slime_core2::video::WIDTH, slime_core2::video::HEIGHT],
+        }
+    }
+
+    /// Whether the game uses the pads' sticks, L2 and R2.
+    pub fn uses_sticks(&self) -> bool {
+        match self {
+            Console::One(_) => false,
+            Console::Two(machine) => machine.cart.sticks,
+        }
+    }
+
+    /// Plug a pad into a port (0-3), or with `None`, unplug it. The game sees it from the next
+    /// frame, except for what its console or cartridge does not use.
+    ///
+    /// # Panics
+    /// If there is no such port.
+    pub fn set_pad(&mut self, port: usize, pad: Option<Pad>) {
+        match self {
+            Console::One(machine) => machine.set_pad(port, pad.map(|pad| pad.held)),
+            Console::Two(machine) => machine.set_pad(port, pad),
+        }
+    }
+
+    /// Run one frame. If the machine stops, the error is its report.
+    pub fn run_frame(&mut self) -> Result<(), String> {
+        on!(self, m => m.run_frames(1).map_err(|report| report.to_string()))
+    }
+
+    /// The last finished picture: red, green, blue and 255 for each pixel, row by row.
+    pub fn picture(&self) -> &[u8] {
+        on!(self, m => m.picture())
+    }
+
+    /// Take the sound made since the last call: left and right for each sample.
+    pub fn take_samples(&mut self) -> Vec<[i16; 2]> {
+        on!(self, m => m.take_samples())
+    }
+
+    /// Everything that the game has written to the debug log.
+    pub fn log(&self) -> &[u8] {
+        on!(self, m => m.log())
+    }
+
+    pub fn save(&self) -> &[u8] {
+        on!(self, m => m.save())
+    }
+
+    /// Put earlier save RAM back, before the game starts.
+    ///
+    /// # Panics
+    /// If its size is wrong.
+    pub fn load_save(&mut self, save: &[u8]) {
+        on!(self, m => m.load_save(save));
+    }
+
+    /// Whether save RAM has changed since the last call.
+    pub fn take_save_changed(&mut self) -> bool {
+        on!(self, m => m.take_save_changed())
+    }
+
+    /// Bytes in a save state. It is always the same for a console.
+    pub fn state_size(&self) -> usize {
+        on!(self, m => m.state_size())
+    }
+
+    /// Write a save state, which loads on every platform. A console that has stopped has none.
+    ///
+    /// # Panics
+    /// If `to` has less than [`Console::state_size`] bytes.
+    pub fn save_state(&self, to: &mut [u8]) -> Result<(), StateError> {
+        on!(self, m => m.save_state(to))
+    }
+
+    /// Go on from a save state, also if the console has stopped. If there is an error, nothing has
+    /// changed.
+    pub fn load_state(&mut self, state: &[u8]) -> Result<(), StateError> {
+        on!(self, m => m.load_state(state))
+    }
+
+    /// Memory to look at or change, and the address of its first byte if the CPU can reach it. It
+    /// stays where it is until the console is dropped.
+    pub fn memory(&mut self, kind: Memory) -> (Option<u32>, &mut [u8]) {
+        match (self, kind) {
+            (Console::One(m), Memory::Work) => (Some(slime_core::RAM_START.into()), m.ram_mut()),
+            // Only the copier reaches these.
+            (Console::One(m), Memory::Video) => (None, m.video_mut()),
+            (Console::One(m), Memory::Save) => (None, m.save_mut()),
+            (Console::Two(m), Memory::Work) => (Some(slime_core2::memory::RAM), m.ram_mut()),
+            (Console::Two(m), Memory::Video) => (Some(slime_core2::memory::VIDEO), m.video_mut()),
+            (Console::Two(m), Memory::Save) => (Some(slime_core2::memory::SAVE), m.save_mut()),
+        }
+    }
+}

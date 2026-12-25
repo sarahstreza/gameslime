@@ -1,0 +1,23 @@
+[package]
+name = "slime-libretro"
+description = "Both consoles as a libretro core, for RetroArch and other programs that load them"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+# Without the second, Cargo would not build the library for the tests that load it.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+slime-consoles = { path = "../consoles" }
+
+[dev-dependencies]
+libloading = "0.8"
+slime-asm = { path = "../asm" }
+slime-state = { path = "../state" }
+
+# Not the workspace lints: a C interface needs unsafe code. Only `lib.rs` and `frontend.rs` have any.
+[lints.clippy]
+all = { level = "warn", priority = -1 }

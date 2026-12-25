@@ -62,14 +62,14 @@ pub struct Machine {
     /// Cycles since reset. The line and frame are worked out from it.
     pub(crate) cycles: u64,
     /// The cycle on which the next sound sample is taken.
-    next_sample: u64,
+    pub(crate) next_sample: u64,
     pub(crate) int_enable: u8,
     pub(crate) line_target: u8,
     /// Interrupts that are due but have not run.
     pub(crate) pending: u8,
     pub(crate) random: Random,
     pub(crate) log: Vec<u8>,
-    stopped: Option<Report>,
+    pub(crate) stopped: Option<Report>,
 }
 
 impl Machine {

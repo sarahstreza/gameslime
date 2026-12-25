@@ -12,6 +12,7 @@ use crate::stop::Stop;
 use crate::video::{BLEND, DIRECT, INDEXED, KIND, PALETTE_SIZE};
 use alloc::vec::Vec;
 use core::ops::{Range, RangeInclusive};
+use slime_state::{Reader, StateError, Writer, check};
 
 // Commands, each a record of 12 bytes.
 const COMMAND_SIZE: usize = 12;
@@ -152,6 +153,82 @@ pub(crate) struct Scene {
 impl Scene {
     pub fn is_busy(&self) -> bool {
         self.ready.is_some()
+    }
+
+    /// Write into a save state when the list is finished.
+    pub fn write(&self, to: &mut Writer) {
+        let Scene { pictures: _, ready, time, canvas: _ } = self;
+        to.value(&ready.is_some());
+        to.value(&ready.unwrap_or(0));
+        to.value(time);
+    }
+
+    /// `cycles` is the time since reset. The pictures are still missing.
+    pub fn read(from: &mut Reader, cycles: u64) -> core::result::Result<Scene, StateError> {
+        let is_busy: bool = from.value()?;
+        let ready: u64 = from.value()?;
+        check(ready <= cycles + MOST_CYCLES, "the 3D unit")?;
+        Ok(Scene { ready: is_busy.then_some(ready), time: from.value()?, ..Scene::default() })
+    }
+
+    /// Write the pictures that wait into a save state, as what they will change in video RAM: one
+    /// bit for each of its words, and then the words. However many pictures there are, the size is
+    /// the same. Where one covers another, only the last counts, as it will in video RAM.
+    pub fn write_pictures(&self, to: &mut Writer, video_size: usize) {
+        let rows = || {
+            self.pictures.iter().flat_map(|picture| {
+                let rows = picture.colors.chunks_exact(picture.width).enumerate();
+                rows.map(|(row, colors)| (picture.start + row * picture.stride, colors))
+            })
+        };
+        to.space(video_size / 16, |bits| {
+            bits.fill(0);
+            for (start, colors) in rows() {
+                (start / 2..start / 2 + colors.len()).for_each(|word| bits[word / 8] |= 1 << (word % 8));
+            }
+        });
+        to.space(video_size, |words| {
+            words.fill(0);
+            for (start, colors) in rows() {
+                for (word, color) in words[start..].as_chunks_mut().0.iter_mut().zip(colors) {
+                    *word = color.to_le_bytes();
+                }
+            }
+        });
+    }
+
+    /// Take the pictures back out: one for each run of words that change.
+    pub fn read_pictures(&mut self, bits: &[u8], words: &[u8]) {
+        self.pictures.clear();
+        if !self.is_busy() {
+            return;
+        }
+        let mut add = |run: Range<usize>| {
+            let colors: Vec<u16> =
+                words[run.start * 2..run.end * 2].as_chunks().0.iter().map(|word| u16::from_le_bytes(*word)).collect();
+            self.pictures.push(Stored { start: run.start * 2, stride: run.len() * 2, width: run.len(), colors });
+        };
+        let mut start = None;
+        for (index, bits) in bits.iter().enumerate() {
+            // Nearly all bytes go on as the last one ended.
+            if *bits == if start.is_some() { 0xFF } else { 0 } {
+                continue;
+            }
+            for bit in 0..8 {
+                let word = index * 8 + bit;
+                match start {
+                    None if bits >> bit & 1 != 0 => start = Some(word),
+                    Some(from) if bits >> bit & 1 == 0 => {
+                        add(from..word);
+                        start = None;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(from) = start {
+            add(from..words.len() / 2);
+        }
     }
 }
 

@@ -410,8 +410,15 @@ pub fn pads() -> u64 {
 
 /// 200 frames of random notes and samples on every channel, all playable, with the echo.
 pub fn sounds() -> u64 {
+    let mut hash = Hash::new();
+    play_sounds(|m| hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes)));
+    hash.0
+}
+
+/// Do something after each frame of the sounds.
+fn play_sounds(mut after: impl FnMut(&mut Machine)) {
     const RECORD: u32 = RAM + 0x2000;
-    let (mut hash, mut data) = (Hash::new(), Data(18));
+    let mut data = Data(18);
     // `vsync`, then `jmp` back to it.
     let mut m = boot(&[0x06, 0, 0xC0, 0, START as u8, 0, 0, 0], &[], &[]);
     for address in RAM..RAM + 0x1000 {
@@ -456,9 +463,8 @@ pub fn sounds() -> u64 {
         set(&mut m, at, 1);
         m.cpu.pc = START;
         m.run_frames(1).expect("nothing here can stop it");
-        hash.bytes(m.take_samples().into_iter().flatten().flat_map(i16::to_le_bytes));
+        after(&mut m);
     }
-    hash.0
 }
 
 /// Bytes of a record with fields of different sizes.
@@ -487,6 +493,11 @@ impl Record {
 
 /// 60 random scenes of the 3D unit, with every kind of light, material and texture.
 pub fn scenes() -> u64 {
+    draw_scenes(|_| ())
+}
+
+/// Do something right after each scene has started.
+fn draw_scenes(mut started: impl FnMut(&Machine)) -> u64 {
     const SIDE: u16 = 160;
     const PICTURE: u32 = VIDEO + 0x10_0000;
     let (mut hash, mut data) = (Hash::new(), Data(19));
@@ -565,10 +576,41 @@ pub fn scenes() -> u64 {
         hash.bytes(m.cpu.r[0].to_le_bytes());
         drawn += u32::from(m.cpu.r[0] > 20);
         m.cpu.pc = START;
+        started(&m);
         m.run_frames(9).expect("nothing here can stop it");
         let size = u32::from(SIDE) * u32::from(SIDE) * 2;
         hash.bytes((PICTURE..PICTURE + size).filter_map(|address| m.peek(address)));
     }
     assert!(drawn > 40, "most scenes should show a lot, but only {drawn} do");
+    hash.0
+}
+
+/// Save states while sounds play and while scenes wait to be shown, each loaded and saved again.
+pub fn states() -> u64 {
+    let (mut hash, mut data) = (Hash::new(), Data(20));
+    let mut frame = 0;
+    let mut check = |m: &Machine| {
+        let mut state = vec![0; m.state_size()];
+        m.save_state(&mut state).expect("it has not stopped");
+        let mut other = m.switched_on();
+        other.load_state(&state).expect("it is a good state");
+        other.save_state(&mut state).expect("it has not stopped");
+        hash.state(&state);
+    };
+    play_sounds(|m| {
+        let held = data.word();
+        m.set_pad(frame % 4, Some(Pad { held, ..Pad::default() }));
+        if frame % 8 == 0 {
+            check(m);
+        }
+        frame += 1;
+    });
+    let mut scene = 0;
+    draw_scenes(|m| {
+        if scene % 8 == 0 {
+            check(m);
+        }
+        scene += 1;
+    });
     hash.0
 }

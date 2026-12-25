@@ -31,6 +31,8 @@ pub struct Cart {
     pub stack_limit: u32,
     /// Whether the game uses the pads' sticks, L2 and R2.
     pub sticks: bool,
+    /// Tells save states of this cartridge from those of others.
+    pub(crate) checksum: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,7 +96,8 @@ impl Cart {
             return Err(CartError::Reserved(at));
         }
         let sticks = rom[FEATURES] & STICKS != 0;
-        Ok(Cart { rom, reset, vblank, line, stack_limit, sticks })
+        let checksum = slime_state::checksum(&rom);
+        Ok(Cart { rom, reset, vblank, line, stack_limit, sticks, checksum })
     }
 }
 

@@ -1,0 +1,82 @@
+name: Libretro core
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# Each artifact has the core for one platform. Before it is uploaded, the tests load that very file.
+# The Android ones cannot run here. There is none for macOS: its runners are often not to be had, and
+# everything would wait for them. `scripts/build-libretro.sh macos` builds it on a Mac.
+jobs:
+  linux-and-android:
+    runs-on: ubuntu-latest
+    env:
+      # Where the tests put save states, for the other platforms to go on from.
+      SLIME_STATES: ${{ github.workspace }}/target/states
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install cargo-zigbuild==0.20.1 ziglang==0.14.1
+      - run: >
+          scripts/build-libretro.sh linux-x86_64 linux-aarch64 linux-armv7
+          android-arm64 android-armv7 android-x86_64
+      - run: cargo test --locked -p slime-libretro
+        env:
+          SLIME_LIBRARY: ${{ github.workspace }}/target/libretro/linux-x86_64/slime_libretro.so
+      - name: Test on an emulated 32-bit ARM, with the states from x86
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-user libc6-armhf-cross libgcc-s1-armhf-cross
+          cargo-zigbuild test --locked -p slime-libretro --test library --target armv7-unknown-linux-gnueabihf
+        env:
+          SLIME_LIBRARY: ${{ github.workspace }}/target/libretro/linux-armv7/slime_libretro.so
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER: qemu-arm -L /usr/arm-linux-gnueabihf
+      - uses: actions/upload-artifact@v7
+        with: { name: states-from-x86, path: target/states, if-no-files-found: error, retention-days: 1 }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-linux-x86_64, path: target/libretro/linux-x86_64, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-linux-aarch64, path: target/libretro/linux-aarch64, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-linux-armv7, path: target/libretro/linux-armv7, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-android-arm64, path: target/libretro/android-arm64, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-android-armv7, path: target/libretro/android-armv7, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-android-x86_64, path: target/libretro/android-x86_64, if-no-files-found: error }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/build-libretro.sh windows-x86_64
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with: { name: libretro-windows-x86_64, path: target/libretro/windows-x86_64, if-no-files-found: error }
+
+  # Save states from the x86 job have to go on in the same way everywhere, above all on ARM.
+  states-from-x86:
+    needs: [linux-and-android, windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04-arm, platform: linux-aarch64, library: slime_libretro.so }
+          - { runner: windows-latest, platform: windows-x86_64, library: slime_libretro.dll }
+    runs-on: ${{ matrix.runner }}
+    env:
+      SLIME_LIBRARY: ${{ github.workspace }}/core/${{ matrix.library }}
+      SLIME_STATES: ${{ github.workspace }}/states
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: "libretro-${{ matrix.platform }}", path: core }
+      - uses: actions/download-artifact@v8
+        with: { name: states-from-x86, path: states }
+      - run: cargo test --locked -p slime-libretro

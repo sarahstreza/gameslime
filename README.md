@@ -29,6 +29,10 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page. So do the first missions of [Slime Wing](https://sarahstreza.github.io/gameslime/#wing), a space shooter in 3D, a [flight over islands](https://sarahstreza.github.io/gameslime/#islands) and a [chrome slime](https://sarahstreza.github.io/gameslime/#chrome) in 3D. There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
 
+## In RetroArch
+
+Both consoles are also a [libretro](https://www.libretro.com) core, `slime_libretro`, for RetroArch and other programs that load such cores. It runs on x86 and ARM, with save states that go from one to the other. [How to install and use it](docs/LIBRETRO.md).
+
 ## Make a game
 
 You need [Rust](https://rustup.rs). [`games/hop.asm`](games/hop.asm) is a small game to start from. [`games/breakout.asm`](games/breakout.asm) and [`games/slimefall.asm`](games/slimefall.asm) are complete ones. [`games/deepslime.asm`](games/deepslime.asm), [`games/galaxy.asm`](games/galaxy.asm) and [`games/survivors.asm`](games/survivors.asm) are larger ones, split into files.

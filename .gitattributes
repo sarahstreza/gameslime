@@ -1,0 +1,2 @@
+# Windows would get other line ends, and with them other cartridges.
+* text=auto eol=lf

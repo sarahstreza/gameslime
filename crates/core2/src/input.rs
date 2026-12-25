@@ -10,7 +10,7 @@ pub(crate) const PORT1: u32 = 0xFF_0200;
 /// Bytes from the registers of one port to those of the next.
 const PORT_STRIDE: u32 = 0x20;
 /// Words of registers that each port has.
-const PORT_WORDS: usize = 8;
+pub(crate) const PORT_WORDS: usize = 8;
 /// `TYPE` of a pad.
 const PAD: u16 = 1;
 
@@ -38,7 +38,7 @@ pub(crate) struct Port {
     /// The pad now, or `None` if nothing is plugged in.
     next: Option<Pad>,
     /// What the game sees.
-    registers: [u16; PORT_WORDS],
+    pub registers: [u16; PORT_WORDS],
 }
 
 impl Port {

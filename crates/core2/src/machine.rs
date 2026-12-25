@@ -68,7 +68,7 @@ pub struct Machine {
     pub(crate) pending: u16,
     pub(crate) random: Random,
     pub(crate) log: Vec<u8>,
-    stopped: Option<Report>,
+    pub(crate) stopped: Option<Report>,
 }
 
 impl Machine {

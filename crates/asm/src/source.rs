@@ -58,6 +58,8 @@ struct Expander<'a> {
 }
 
 pub fn expand(path: &str, read: Read) -> Source {
+    // Windows takes both kinds of slash, and the paths of included files are made with this one.
+    let path = &if cfg!(windows) { path.replace('\\', "/") } else { path.into() };
     let (console, console_line) = find_console(path, read);
     let mut expander = Expander {
         read,

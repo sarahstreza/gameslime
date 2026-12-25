@@ -12,6 +12,7 @@ use crate::video::{
 };
 use alloc::vec::Vec;
 use core::ops::Range;
+use slime_state::{Reader, StateError, Writer};
 
 pub const SPRITE_COUNT: usize = 512;
 /// Bytes in one record.
@@ -296,5 +297,17 @@ impl Sprites {
     pub fn finish_picture(&mut self) {
         self.lost_count = self.lost.iter().map(|bits| bits.count_ones() as u16).sum();
         self.lost = Default::default();
+    }
+
+    /// Write what a save state needs, which is all but what follows from the sprite table.
+    pub fn write(&self, to: &mut Writer) {
+        let Sprites { changed: _, list: _, spans: _, lost, lost_count } = self;
+        to.value(lost);
+        to.value(lost_count);
+    }
+
+    pub fn read(from: &mut Reader) -> Result<Sprites, StateError> {
+        // The table is read again before the next line.
+        Ok(Sprites { changed: true, lost: from.value()?, lost_count: from.value()?, ..Sprites::default() })
     }
 }

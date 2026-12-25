@@ -9,6 +9,7 @@ use crate::memory::{BACKDROP, LAYERS, PALETTES, SPRITES, VIDEO};
 use crate::sprite::SpriteError;
 use crate::stop::Stop;
 use alloc::vec::Vec;
+use slime_state::{Reader, StateError, Writer, check};
 
 /// Pixels across the screen.
 pub const WIDTH: usize = 320;
@@ -92,14 +93,17 @@ pub enum VideoError {
     },
 }
 
+/// The registers of all layers.
+type Layers = [[u16; LAYER_WORDS]; LAYER_COUNT];
+
 /// The registers and the picture.
 #[derive(Clone, Debug)]
 pub(crate) struct Video {
     pub backdrop: u16,
-    layers: [[u16; LAYER_WORDS]; LAYER_COUNT],
+    pub layers: Layers,
     /// The picture being drawn, and the last one that was finished.
-    drawing: Vec<u8>,
-    finished: Vec<u8>,
+    pub drawing: Vec<u8>,
+    pub finished: Vec<u8>,
 }
 
 /// The layer that a register belongs to, and which of its words it is.
@@ -154,6 +158,26 @@ impl Video {
             Some((layer, word)) => self.layers[layer][word] = value,
             None => self.backdrop = value,
         }
+    }
+
+    /// Write the registers into a save state.
+    pub fn write(&self, to: &mut Writer) {
+        let Video { backdrop, layers, drawing: _, finished: _ } = self;
+        to.value(backdrop);
+        to.value(layers);
+    }
+
+    /// The registers from a save state: the backdrop and the layers.
+    pub fn read(from: &mut Reader) -> Result<(u16, Layers), StateError> {
+        let backdrop = from.value()?;
+        let layers: Layers = from.value()?;
+        for (layer, words) in (0..).zip(&layers) {
+            for (word, &value) in (0..).zip(words) {
+                let address = LAYERS + layer * LAYER_STRIDE + word * 2;
+                check(Video::accepts(address, value) == Some(true), "the layers")?;
+            }
+        }
+        Ok((backdrop, layers))
     }
 }
 
