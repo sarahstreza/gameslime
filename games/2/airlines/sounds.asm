@@ -1,6 +1,6 @@
 ; The sounds of the flight, and the music of the title.
 ; Channel 8 is for effects, 9 for the horn that warns of a stall, 10 for the wind and 11 for the engine.
-; The radio of later stages gets a sample channel.
+; The radio has sample channels 2 and 3, see speech.asm.
 
         .include "../shared/sound.asm"
         .include "../shared/instruments.asm"

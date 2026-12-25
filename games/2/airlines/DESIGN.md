@@ -16,15 +16,14 @@ Each stage is a whole game that can be played on the page.
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
 | 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
-| 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Planned |
+| 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Built, but for other planes |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
 
 What was decided for the later ones:
 
 - **Small planes have round dials, and jets have glass screens.**
-- **Controllers talk as real ones do**, and only on the frequency that is set. The words are on the screen, and chirps through a bad radio stand for the voice. The pilot answers from a short menu.
-- **X is the radio** during a flight. Until stage 3 it does nothing there.
+- **Other planes on the radio** come with the rest of stage 3.
 
 ## Flying
 
@@ -37,6 +36,22 @@ What was decided for the later ones:
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
 - **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it levels its wings, holds its heading, and stays as high as it is or goes on to climb or sink as it did. Its height then changes evenly, because 16 times as fast every nod would be a jump, and gusts would only shake it. It ends by itself close to the ground, before a stall, 8 km before the airport that was chosen on the map, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
+
+## The radio
+
+[`speech.asm`](speech.asm) shows and sounds what is said, [`radio.asm`](radio.asm) has the stations and the window that X opens, and [`tower.asm`](tower.asm) has the controllers.
+
+- **Controllers talk as real ones do**, and only on the frequency that is set. The words are on the screen, and chirps through a bad radio stand for the voice. In the USA and Canada they use the phrases of the FAA, and elsewhere those of ICAO, with QNH and holding points.
+- **Nobody has to talk.** One can always take off and land without a word, and nobody complains. Who does it properly gets a line in the report of the landing, and the logbook counts it.
+- **The window lists what makes sense now.** First what one can say, then the stations that are in reach, and at the end the dial, for who wants to turn it by hand. Choosing a station tunes it.
+- **X also says an order back**, as pilots must. The report of the landing counts how often, but an order holds without it.
+- **The green mark shows what they mean**: the way along the taxiway, the corners of the pattern, the final leg. While it does, the goal from the map has to wait. So nobody needs to know the words to follow them.
+- **Real frequencies, where there is a list of them.** Airports without one get theirs from a table, always the same. The runway in use follows from the wind, as in the weather report.
+- **The pattern is flown as in the books**: 1,000 feet high, on the side that is closer to where the plane comes from, and to the left at first.
+- **Without a tower the pilot tells the others** what the plane is about to do, on the frequency they share. Nobody answers.
+- **Time is normal while somebody speaks**, and goes back to what it was.
+- **A long runway is entered at its middle**, at Alpha 2, if half of it is enough for the plane. Nobody wants to roll for two miles.
+- **Everything said is a template**, a text with numbers in it for what changes: the runway, the wind, the position. `say_table` in `speech.asm` has them all.
 
 ## Pictures
 
@@ -72,6 +87,8 @@ What was decided for the later ones:
 ## Sound
 
 - **The engine must not tire anyone**, because it never stops. It is a low drone with little above 600 Hz, and an octave of it that small speakers can play. It is loud while its turns change, and then steps back.
+
+- **Voices are syllables**, made of two tones and noise by [`make-airlines-sounds.mjs`](../../../scripts/make-airlines-sounds.mjs). Each person has their own pitch, and the pilot sounds closer than the rest.
 
 ## The world
 
@@ -152,14 +169,14 @@ An airport:
 | 16 | long | Where they are |
 | 20 | long | Where its things are |
 | 24 | word | How many things |
-| 26 | word | 0 |
+| 26 | word | How many meters ahead of the middle of its first runway a flight begins that starts parked |
 | 28 | 6 bytes | Code, ending with 0 |
 | 34 | 30 bytes | Name, ending with 0 |
 | 64 | word | Bit 0 is set if it has a tower, bit 1 if one talks there as in the USA, and bit 2 if air pressure is in inches |
 | 66 | 5 words | The frequencies of its weather, clearances, ground, tower and approach, in steps of 5 kHz, or 0 for one that it does not have. Without a tower the fourth is the one that all planes there share |
 | 76 | long | Where the name of its approach control is, ending with 0 |
 | 80 | 14 bytes | What it is called on the radio, ending with 0 |
-| 94 | word | 0 |
+| 94 | word | And how many to the right of it |
 
 A runway, with 32 bytes:
 

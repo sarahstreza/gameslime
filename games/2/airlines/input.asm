@@ -11,6 +11,7 @@
         .var levers, 2                ; the cross as it moves the levers: PAD_UP and so on
         .var levers_before, 2
         .var up_climbs, 2             ; 1 if up on the stick climbs
+        .var stands, 2                ; 1 while its parking brake is set
         .var steps, 2                 ; how many steps of the flight this picture has
 
 DEAD = 0.09                           ; a stick this close to its middle is let go
@@ -38,7 +39,11 @@ read_pad:
 @seen:  ldw  r0, [PORT1_HELD]
         mov  r1, r0
         and  r1, #LEVER_CROSS
-        test r0, #PAD_B
+        ldw  r2, [radio_open]         ; the window has the cross while it is open
+        test r2, r2
+        jeq  @plane
+        mov  r1, #0
+@plane: test r0, #PAD_B
         jne  @levers
         ldw  r2, [sticks_seen]
         test r2, r2
@@ -145,10 +150,24 @@ fly_by_hand:
 @yaw:   ease want_yaw, 0.25
         ; The brakes.
         movf p0, #0
+        ldw  r4, [radio_open]
+        test r4, r4
+        jne  @brake
         test r5, #PAD_A
         jeq  @brake
         movf p0, #1
-@brake: stp  [brakes], p0
+@brake: ; A parked plane stays where it is until it gets some power.
+        ldw  r4, [stands]
+        test r4, r4
+        jeq  @brakes
+        ldp  p1, [throttle]
+        cmpf p1, #0.12
+        jles @hold
+        mov  r4, #0
+        stw  [stands], r4
+@hold:  movf p0, #1
+@brakes:
+        stp  [brakes], p0
         ; The throttle.
         ldw  r0, [steps]
         ext  p3, r0

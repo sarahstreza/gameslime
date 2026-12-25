@@ -234,8 +234,15 @@ function furnish(airport) {
       }
     }
   }
-  if (!found) return [];
+  // Where a flight that begins parked stands: how far ahead of the middle of the runway, and how far to its right. In
+  // the group of buildings that is a free place next to the parked planes.
+  if (!found) {
+    airport.park = [0, main.meters / 2 + 60];
+    return [];
+  }
   const { way, near, middle } = found;
+  const [across, behind] = [[20, 43], [90, 68], [48, 90]][size];
+  airport.park = [middle + way * across, near + way * behind];
   const things = [];
   // The buildings are a group, which looks at the runway. The game has a list of what is in one of each size.
   const front = main.heading + (way > 0 ? -90 : 90);
@@ -366,14 +373,14 @@ function airportPack() {
     next += airport.runways.length * RUNWAY;
     pack.long(next);
     next += airport.things.length * THING;
-    pack.word(airport.things.length, 0);
+    pack.word(airport.things.length, round(airport.park[0]));
     pack.text(airport.code, 6);
     pack.text(airport.name, 30);
     const { towered, american, inches, atis, delivery, ground, tower, radar, radarName, call } = airport.radio;
     pack.word(towered | (american << 1) | (inches << 2), ...[atis, delivery, ground, tower, radar].map((frequency) => round(frequency * 200)));
     pack.long(names + radars.indexOf(radarName) * RADAR);
     pack.text(call, CALL + 1);
-    pack.word(0);
+    pack.word(round(airport.park[1]));
   }
   const putThing = ({ about, thing, at, heading, scale }) => {
     const number = THINGS.indexOf(thing);

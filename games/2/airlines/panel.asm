@@ -359,15 +359,45 @@ find_goal:
         ret
         .var goal_way, 2              ; the heading to it, from true north
         .var goal_away, 4             ; and how many meters it is
+        .var mark_way, 2              ; the same for what the green mark is over,
+        .var mark_away, 4
+        .var mark_high, 4             ; and its height over the sea in meters
 
 ; The mark over the goal, or at the side where it is. The compass has one too. Changes everything.
 mark_goal:
         ldp  p6, [goal]
         cmpp p6, #0
-        jeq  @done
+        jeq  @way
         call find_goal
-        copy_bytes goal_signs, SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE, 2 * SPRITE_SIZE
+        ldp  p0, [goal_away]
+        stp  [mark_away], p0
         ldw  r0, [goal_way]
+        stw  [mark_way], r0
+        ldw  r8, [p6 + AIRPORT_FEET]
+        exts p1, r8
+        itof p1, p1
+        mulf p1, #FOOT
+        stp  [mark_high], p1
+@way:   ; What a controller has said comes before that.
+        ldw  r0, [path_count]
+        test r0, r0
+        jne  @path
+        cmpp p6, #0
+        jeq  @done
+        jmp  @mark
+@path:  call path_point
+        call from_plane
+        atan2 r8, p0, p1
+        stw  [mark_way], r8
+        mulf p0, p0
+        mulf p1, p1
+        addf p0, p1
+        sqrt p0, p0
+        stp  [mark_away], p0
+        ldp  p0, [p7 + PATH_HIGH]
+        stp  [mark_high], p0
+@mark:  copy_bytes goal_signs, SHOW_SPRITES + SIGN_GOAL * SPRITE_SIZE, 2 * SPRITE_SIZE
+        ldw  r0, [mark_way]
         ldw  r1, [plane_angles + 2]
         sub  r0, r1
         stw  [SHOW_SPRITES + SIGN_WAY * SPRITE_SIZE + SPRITE_ANGLE], r0
@@ -377,17 +407,14 @@ mark_goal:
         stw  [SHOW_SPRITES + SIGN_WAY * SPRITE_SIZE + SPRITE_MODE], r0
 @compass:
         ; Which way is it from the camera?
-        ldw  r8, [p6 + AIRPORT_FEET]
-        exts p1, r8
-        itof p1, p1
-        mulf p1, #FOOT
+        ldp  p1, [mark_high]
         ldp  p2, [camera + CAMERA_Y]
         subf p1, p2
-        ldp  p2, [goal_away]
+        ldp  p2, [mark_away]
         addf p2, #1
         divf p1, p2
         limit p1, -20.0, 1.0
-        ldw  r8, [goal_way]
+        ldw  r8, [mark_way]
         sin  p0, r8
         cos  p2, r8
         along p3, camera_right
