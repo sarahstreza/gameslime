@@ -289,6 +289,7 @@ begin_landing:
         stw  [report_time], r0
         stw  [tip_step], r0
         stw  [too_low], r0
+        stw  [goal_new], r0
         movp p0, #0
         stp  [tip], p0
         ret
@@ -442,6 +443,7 @@ hard_verdict:  .byte "HARD. RAISE THE NOSE EARLIER.", 0
 ; Two lines at the top of the screen, for who has the help switched on.
         .var tip, 4                   ; the text that shows now, or 0
         .var tip_step, 2
+        .var goal_new, 2              ; for so many pictures yet, explain the mark over the goal
         .var too_low, 2               ; for so many pictures yet, say why time does not run faster
 
 give_tips:
@@ -458,7 +460,14 @@ give_tips:
         movp p0, #fast_tip
         jmp  show_tip
 @helped:
-        ldw  r0, [helped]
+        ldw  r0, [goal_new]
+        test r0, r0
+        jeq  @learn
+        sub  r0, #1
+        stw  [goal_new], r0
+        movp p0, #goal_tip
+        jmp  show_tip
+@learn: ldw  r0, [helped]
         test r0, r0
         movp p0, #0
         jeq  show_tip
@@ -479,9 +488,9 @@ give_tips:
         mov  r2, #1                   ; r1 is a part of p0
         stw  [tip_step], r2
         jmp  show_tip
-@after: ; Then two more things, and no more after that.
+@after: ; Then three more things, and no more after that.
         mov  r2, r1
-        cmp  r2, #600
+        cmp  r2, #900
         jgeu @quiet
         add  r2, #1
         stw  [tip_step], r2
@@ -489,6 +498,9 @@ give_tips:
         cmp  r2, #300
         jltu show_tip
         movp p0, #look_tip
+        cmp  r2, #600
+        jltu show_tip
+        movp p0, #map_tip
         jmp  show_tip
 @quiet: ldp  p1, [above_ground]
         cmpf p1, #60
@@ -547,6 +559,8 @@ pull_tip:  .byte "PULL BACK GENTLY.", 0, 0
 climb_tip: .byte "CLIMB WITH 75 KNOTS. IF IT IS SLOWER,", 0, "LOWER THE NOSE A LITTLE.", 0
 trim_tip:  .byte "LET GO, AND THE NOSE STAYS THERE.", 0, "LEAN TO ONE SIDE TO TURN.", 0
 look_tip:  .byte "SELECT SHOWS THE PLANE FROM OUTSIDE.", 0, "L2 IS LESS POWER.", 0
+map_tip:   .byte "START, AND THEN X, OPENS THE MAP.", 0, "IT LEADS YOU TO ANY AIRPORT.", 0
+goal_tip:  .byte "THE GREEN MARK IS OVER YOUR AIRPORT.", 0, "AT THE EDGE, IT SHOWS WHERE TO TURN.", 0
 aim_tip:   .byte "KEEP THE START OF THE RUNWAY IN ONE", 0, "PLACE IN THE WINDOW, WITH 65 KNOTS.", 0
 lamps_tip: .byte "AIM FOR TWO RED AND TWO WHITE LAMPS.", 0, "MORE RED IS TOO LOW.", 0
 flare_tip: .byte "HOLD L2. RAISE THE NOSE BIT BY BIT,", 0, "AND LET IT SINK.", 0

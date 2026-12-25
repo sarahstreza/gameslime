@@ -173,6 +173,8 @@ fly_on: ldw  r0, [steps]
 ; ---- Faster time ----
 
 FASTEST   = 16
+GOAL_CLOSE = 8000.0                   ; meters
+        .var goal_before, 4           ; how far the goal was in the last picture, or 0 without one
 FAST_ROOM = 300.0                     ; meters over the ground. Lower than this, time is as always
 FAST_TEXT = TEXT + (16 * 64 + 34) * 4
         .var fast_wanted, 4           ; how fast it climbed when it began, in meters a second,
@@ -215,8 +217,21 @@ choose_rate:
         jges @check
         mov  r0, #100
         stw  [too_low], r0
-@check: cmp  r8, #1
+@check: ; It also ends when the goal comes close, or one would fly past it.
+        ldp  p1, [goal_before]
+        ldp  p0, [goal]
+        cmpp p0, #0
+        movf p0, #0
+        jeq  @goal
+        ldp  p0, [goal_away]
+@goal:  stp  [goal_before], p0
+        cmp  r8, #1
         jeq  @set
+        cmpf p0, #GOAL_CLOSE
+        jges @away
+        cmpf p1, #GOAL_CLOSE
+        jges @slow
+@away:
         ldp  p0, [above_ground]
         cmpf p0, #FAST_ROOM
         jlts @slow
@@ -297,6 +312,14 @@ show_rate:
 
 play_begins:
         call clear_text
+        ; A flight from somewhere else does not go to the same place.
+        ldw  r0, [port_chosen]
+        ldw  r1, [goal_from]
+        cmp  r0, r1
+        jeq  @same
+        movp p0, #0
+        stp  [goal], p0
+@same:
         mov  r0, #0
         stw  [readout], r0
         stw  [logo_shown], r0
@@ -387,7 +410,7 @@ show_pause:
         jmp  show_rate
 pause_text:  .byte "PAUSE", 0
 pause_start: .byte "START: FLY ON", 0
-pause_map:   .byte "X: MAP", 0
+pause_map:   .byte "X: MAP, TO FIND AN AIRPORT", 0
 pause_levers: .byte "B + STICK: FLAPS, TRIM", 0
 pause_again: .byte "A: FROM THE START AGAIN", 0
 pause_menu:  .byte "B: BACK TO THE MENU", 0
