@@ -327,8 +327,9 @@ fn choosing_the_console() {
     assert_eq!(first(&format!("; a comment\n\n .console 2 ; this one{program}")), "format 2");
     assert_eq!(first(&format!(".console 1{program}")), "format 1");
     assert_eq!(first(program), "format 1");
-    let number = "`.console` needs the number of a console\n  fix: write `.console 1` or `.console 2`";
-    assert_eq!(first(&format!(".console 3{program}")), format!("game.asm:1: error: {number}"));
+    let number = "`.console` needs the number of a console\n  fix: write `.console 1`, `.console 2` or `.console 3`";
+    assert_eq!(first(&format!(".console 3{program}")), "format 3");
+    assert_eq!(first(&format!(".console 4{program}")), format!("game.asm:1: error: {number}"));
     assert_eq!(first(&format!(".console{program}")), format!("game.asm:1: error: {number}"));
     let place = "`.console` is not the first line of the program\n  fix: move it to the top of the file that the assembler starts with";
     assert_eq!(first(&format!("{program}.console 2")), format!("game.asm:6: error: {place}"));

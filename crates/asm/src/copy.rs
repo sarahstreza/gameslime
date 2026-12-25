@@ -45,7 +45,7 @@ const BUILTINS: [Builtin; 11] = [
 pub fn builtins(console: Console) -> &'static [Builtin] {
     match console {
         Console::One => &BUILTINS,
-        Console::Two => &copy2::BUILTINS,
+        Console::Two | Console::Station => &copy2::BUILTINS,
     }
 }
 

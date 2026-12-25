@@ -133,7 +133,7 @@ fn operand(console: Console, tokens: &[Token], text: &str) -> Result<Operand> {
                 if cursor.eat("+") {
                     Operand::AtPairPlus(n, cursor.expr()?)
                 } else if cursor.rest.first().is_some_and(|token| token.is("-")) {
-                    if console == Console::Two {
+                    if console != Console::One {
                         // The sign is part of the offset, which is signed.
                         let offset = cursor.expr()?;
                         cursor.expect("]")?;

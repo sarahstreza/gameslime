@@ -1,13 +1,13 @@
-//! Game Slime 2's built-in macros that start the copier.
+//! The built-in macros that start the copier, except on Game Slime.
 
 use crate::asset::Type;
+use crate::console::Console;
 use crate::copy::{Builtin, CODE_SIZE_2, Copy, RECORD_SIZE};
 use crate::error::{Result, problem};
 use crate::eval::{Place, word};
 use crate::names2::{COPY, FILL, SKIP_CLEAR};
 use crate::program::Program;
 use slime_core2::isa;
-use slime_core2::memory::{RAM, RAM_END, SAVE, SAVE_END, TABLES, TABLES_END, VIDEO, VIDEO_END};
 
 pub const BUILTINS: [Builtin; 6] = [
     Builtin { name: "copy_asset", params: &["name", "to", "first", "count"], required: &["name", "to"] },
@@ -66,19 +66,20 @@ struct Fields {
 }
 
 /// Check that some rows are all in one memory.
-fn check_range(action: &str, start: i64, size: i64, rom_size: i64) -> Result<()> {
+fn check_range(program: &Program, action: &str, start: i64, size: i64) -> Result<()> {
     let writes = action == "write";
-    let regions = [
-        ("ROM", 0..rom_size),
-        ("work RAM", RAM.into()..RAM_END.into()),
-        ("video RAM", VIDEO.into()..VIDEO_END.into()),
-        ("save RAM", SAVE.into()..SAVE_END.into()),
-        ("the sprite table and the palettes", TABLES.into()..TABLES_END.into()),
-    ];
+    let console = program.console;
+    let rom = console.rom_start()..console.rom_start() + program.rom_size() as i64;
+    let mut regions = console.writable();
+    regions.push(("ROM", rom));
     let Some((name, region)) = regions.iter().find(|(_, region)| region.contains(&start)) else {
         return problem(
             format!("this would {action} ${start:06X}, where there is no memory for a copy"),
-            "use an address in work RAM, `VIDEO`, `SAVE` or `PALETTES`",
+            if console == Console::Two {
+                "use an address in work RAM, `VIDEO`, `SAVE` or `PALETTES`"
+            } else {
+                "use an address in work RAM, `VIDEO` or `PALETTES`"
+            },
         );
     };
     if writes && *name == "ROM" {
@@ -98,20 +99,20 @@ fn check_range(action: &str, start: i64, size: i64, rom_size: i64) -> Result<()>
 }
 
 impl Copy {
-    /// The bytes of the record on Game Slime 2.
+    /// The bytes of the record, except on Game Slime.
     pub fn record2(&self, program: &Program) -> Result<[u8; RECORD_SIZE]> {
         const HERE: Place = Place::Bank(0);
-        const MOST: i64 = 0xFF_FFFF;
+        let most = program.console.last_address();
         let number = |param: &str, default: i64, min: i64, max: i64| match self.number(param) {
             Some(expr) => program.eval_within(expr, HERE, &format!("`{param}`"), min, max),
             None => Ok(default),
         };
         let address = |param: &str| -> Result<i64> {
             let number = program.eval(self.number(param).expect("addresses are required"), HERE)?.number;
-            if (0..=MOST).contains(&number) {
+            if (0..=most).contains(&number) {
                 return Ok(number);
             }
-            problem(format!("`{param}` is {number}"), "use an address from $000000 to $FFFFFF")
+            problem(format!("`{param}` is {number}"), format!("use an address from $000000 to ${most:06X}"))
         };
         let mode = number("mode", 0, 0, SKIP_CLEAR)?;
         let mut fields = Fields { rows: 1, to: address("to")?, ..Fields::default() };
@@ -119,7 +120,7 @@ impl Copy {
         let mut fill = None;
         match self.name {
             "copy_bytes" => {
-                (fields.from, fields.count) = (address("from")?, number("count", 0, 0, MOST)?);
+                (fields.from, fields.count) = (address("from")?, number("count", 0, 0, most)?);
             }
             "copy_rows" => {
                 fields.from = address("from")?;
@@ -129,12 +130,12 @@ impl Copy {
             }
             "fill_bytes" => {
                 fill = Some(u32::from(number("value", 0, -0x80, 0xFF)? as u8) * 0x0101_0101);
-                fields.count = number("count", 0, 0, MOST)?;
+                fields.count = number("count", 0, 0, most)?;
             }
             "fill_words" => {
                 let value = word(number("value", 0, -0x8000, 0xFFFF)?, "`value`")?;
                 fill = Some(u32::from(value) * 0x1_0001);
-                fields.count = number("count", 0, 0, MOST / 2)? * 2;
+                fields.count = number("count", 0, 0, most / 2)? * 2;
             }
             name => {
                 let (index, start) = program.asset_address(self.asset().expect("the name is required"))?;
@@ -182,9 +183,9 @@ impl Copy {
         if fields.count > 0 {
             let size = |stride| (fields.rows - 1) * stride + fields.count;
             if fill.is_none() {
-                check_range("read", fields.from, size(fields.from_stride), program.rom_size() as i64)?;
+                check_range(program, "read", fields.from, size(fields.from_stride))?;
             }
-            check_range("write", fields.to, size(fields.to_stride), program.rom_size() as i64)?;
+            check_range(program, "write", fields.to, size(fields.to_stride))?;
         }
         let odd = |value: i64| value % 2 != 0;
         if mode == SKIP_CLEAR

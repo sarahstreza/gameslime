@@ -26,7 +26,7 @@ impl Type {
         use Type::*;
         match console {
             Console::One => &[Tiles, Sprites, Palette, Tilemap, Pcm, Data],
-            Console::Two => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Mesh, Pcm, Data],
+            Console::Two | Console::Station => &[Tiles, Sprites, Indexed, Direct, Palette, Tilemap, Mesh, Pcm, Data],
         }
     }
 
@@ -46,7 +46,7 @@ impl Type {
 
     pub fn options(self, console: Console) -> &'static [&'static str] {
         match self {
-            Type::Sprites if console == Console::Two => &["width", "height", "file", "palette", "base"],
+            Type::Sprites if console != Console::One => &["width", "height", "file", "palette", "base"],
             Type::Tiles => &["file", "palette", "base"],
             Type::Indexed => &["file", "palette", "base", "levels"],
             Type::Direct => &["file", "levels"],
@@ -54,7 +54,7 @@ impl Type {
             Type::Sprites => &["size", "file", "palette", "base"],
             Type::Palette | Type::Data => &["file"],
             Type::Tilemap => &["width", "height"],
-            Type::Pcm if console == Console::Two => &["file", "rate", "loop", "format"],
+            Type::Pcm if console != Console::One => &["file", "rate", "loop", "format"],
             Type::Pcm => &["file", "rate", "loop"],
         }
     }
@@ -380,7 +380,7 @@ pub fn sample_size(format: u16) -> usize {
 pub fn read_wav(bytes: &[u8], console: Console) -> Result<Sound> {
     let fix = match console {
         Console::One => "save it as mono, uncompressed, 8-bit or 16-bit, up to 48,000 Hz",
-        Console::Two => "save it as mono or stereo, uncompressed, 8-bit or 16-bit, up to 48,000 Hz",
+        Console::Two | Console::Station => "save it as mono or stereo, uncompressed, 8-bit or 16-bit, up to 48,000 Hz",
     };
     if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return problem("this is not a WAV file", fix);
@@ -409,7 +409,7 @@ pub fn read_wav(bytes: &[u8], console: Console) -> Result<Sound> {
     }
     let stereo = match (word(2), console) {
         (1, _) => 0,
-        (2, Console::Two) => FORMAT_STEREO,
+        (2, Console::Two | Console::Station) => FORMAT_STEREO,
         (channels, _) => return problem(format!("the WAV file has {channels} channels"), fix),
     };
     let Some(rate) = u16::try_from(rate).ok().filter(|rate| (1..=48_000).contains(rate)) else {
@@ -418,7 +418,7 @@ pub fn read_wav(bytes: &[u8], console: Console) -> Result<Sound> {
     let (format, mut samples) = match (word(14), console) {
         (8, _) => (stereo, data.iter().map(|sample| sample ^ 0x80).collect()),
         (16, Console::One) => (0, data.as_chunks::<2>().0.iter().map(|[_, high]| *high).collect()),
-        (16, Console::Two) => (stereo | FORMAT_16, data.to_vec()),
+        (16, Console::Two | Console::Station) => (stereo | FORMAT_16, data.to_vec()),
         (bits, _) => return problem(format!("the WAV file has {bits}-bit samples"), fix),
     };
     // Part of a sample at the end is nothing to play.

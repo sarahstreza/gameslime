@@ -270,7 +270,7 @@ impl<'a> Program<'a> {
 
     fn label(&mut self, line: usize, name: &str, far: bool, state: &mut State) -> Result<()> {
         let bank = state.bank;
-        if far && self.console == Console::Two {
+        if far && self.console != Console::One {
             return self.unknown_directive(".far");
         }
         let what = What::Label { bank, far, item: self.banks.entry(bank).or_default().len() };
@@ -459,7 +459,7 @@ impl<'a> Program<'a> {
         if options.contains_key("levels") && file.is_none() {
             return problem("text art has no smaller copies", "use a PNG, or remove `levels=`");
         }
-        if self.console == Console::Two && kind.is_picture() && file.is_some() && palette.is_none() {
+        if self.console != Console::One && kind.is_picture() && file.is_some() && palette.is_none() {
             return problem(
                 "a PNG needs a palette to look its colors up in",
                 "add `palette=name`, the name of a `palette` asset; it can come from the same PNG",
@@ -665,7 +665,7 @@ impl<'a> Program<'a> {
         let whole = matches!(asset.kind, Type::Indexed | Type::Direct);
         let image = match asset.kind {
             Type::Tiles => [8, 8],
-            Type::Sprites if self.console == Console::Two => [width as usize, height as usize],
+            Type::Sprites if self.console != Console::One => [width as usize, height as usize],
             Type::Sprites => match option("size", 4, 32)? {
                 Some(size @ (4 | 8 | 16 | 32)) => [size as usize; 2],
                 size => return problem(format!("`size` is {}", size.unwrap_or_default()), "use 4, 8, 16 or 32"),
@@ -686,7 +686,7 @@ impl<'a> Program<'a> {
             Contents::Art { picture, .. } => picture.check_size(image).map(|()| picture.pixels.len())?,
             Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
                 Console::One => picture.pixels.len() * 4,
-                Console::Two => asset::colors16(picture)?.len(),
+                Console::Two | Console::Station => asset::colors16(picture)?.len(),
             },
             Contents::Picture(picture) if whole => {
                 let [width, height] = [picture.width, picture.height()];

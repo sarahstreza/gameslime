@@ -65,7 +65,7 @@ impl Program<'_> {
             Number::Decimal(number) => {
                 let fix = match self.console {
                     Console::One => "leave out the decimal point",
-                    Console::Two => {
+                    Console::Two | Console::Station => {
                         "leave out the decimal point, or use a floating-point instruction such as `movf`, or `.float`"
                     }
                 };
@@ -97,7 +97,9 @@ impl Program<'_> {
                 let high = *half == "hi";
                 plain(match self.console {
                     Console::One => word(number, &what)?.to_le_bytes()[usize::from(high)].into(),
-                    Console::Two => ((long(number, &what)? >> (if high { 16 } else { 0 })) & 0xFFFF).into(),
+                    Console::Two | Console::Station => {
+                        ((long(number, &what)? >> (if high { 16 } else { 0 })) & 0xFFFF).into()
+                    }
                 })
             }
             Expr::Rgb(_) if self.console == Console::One => {
@@ -224,8 +226,8 @@ impl Program<'_> {
             problem(format!("`{function}( )` needs {needs}, but `{shown}` is {kind}"), format!("name {needs} instead"))
         };
         match (function, &symbol.what) {
-            ("bank" | "faraddr", _) if self.console == Console::Two => {
-                problem("there are no banks on Game Slime 2", format!("use `{shown}` itself"))
+            ("bank" | "faraddr", _) if self.console != Console::One => {
+                problem(format!("there are no banks on {}", self.console.title()), format!("use `{shown}` itself"))
             }
             ("sizeof", What::Variable(index)) => self.variable_size(*index),
             ("sizeof", What::Asset(_)) => problem(
@@ -251,7 +253,7 @@ impl Program<'_> {
             (_, What::Asset(index)) => {
                 let info = self.asset_info(*index)?;
                 use crate::asset::Type::{Direct, Indexed, Pcm, Sprites, Tilemap};
-                let two = self.console == Console::Two;
+                let two = self.console != Console::One;
                 match (function, info.kind) {
                     ("count", _) => Ok(info.count() as i64),
                     ("rate", Pcm) => Ok(info.rate.into()),
