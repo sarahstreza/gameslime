@@ -43,7 +43,7 @@ What was decided for the later ones:
 - **30 a second, with two frames for each.** That gives twice the triangles. The flight itself still has 60 steps a second, and the sound and the pad are read each frame. If a picture is late, the flight catches up.
 - **A list must stay below the 640 lines of two frames.** The scenery makes room by itself: with more than `HEAVY` lines there are fewer trees and houses, and then the land gets coarser. The tests allow 625, at every runway.
 - **Land is made of chunks**, meshes of 8 × 8 cells that the CPU makes in work RAM when they are needed, and keeps. Far away their cells are up to 16 times larger. A skirt around each one hides the seams.
-- **A picture makes only a few new chunks.** Where one is still missing, the larger one around it stands in for it, so land gets finer over a few pictures instead of making one late. Only the first picture of a flight takes the time it needs.
+- **A picture makes only a few new chunks.** Where one is still missing, the larger one around it stands in for all four of its parts, so land gets finer over a few pictures instead of making one late. Only the first picture of a flight takes the time it needs.
 - **What stands on the land follows from its kind.** Each cell has dice of its own, so the same trees are always in the same place, and none of them is stored. [`kinds.asm`](kinds.asm) says what grows where.
 - **Text and dials are flat pixels**, over the 3D picture. Only the ground in 3D is smoothed.
 - **What is painted on a runway is made of shapes**, not of a texture. A smoothed texture seen at such a flat angle turns lines into mud.

@@ -34,7 +34,7 @@ GRID_FIRST  = GRID_ROW + 4            ; its southwest corner
         .var picture_number, 2
         .var chunks_drawn, 2
         .var chunks_made, 2           ; in all, for tests
-        .var chunks_new, 2            ; for this picture
+        .var chunks_new, 2            ; for this picture, with those that the flight before it looked at
         .var chunks_most, 2           ; how many there may be
 FEW_CHUNKS  = 2
 SPLIT_MARKS = 1024
@@ -209,7 +209,6 @@ draw_land:
         stw  [picture_number], r0
         mov  r0, #0
         stw  [chunks_drawn], r0
-        stw  [chunks_new], r0
         ; The largest chunks around the camera, two to each side.
         mov  r9, #-2
 @row:   mov  r10, #-2
@@ -308,8 +307,8 @@ draw_part:
         call has_runway
         test r0, r0
         jeq  @whole
-@split: ; If this picture has made enough new chunks, a large one has to do for now. But what was split in the
-        ; last picture stays so, or the land would flicker.
+@split: ; Its four parts have to be there first. Until this and the next pictures have made them, it does for
+        ; now. But what was split in the last picture stays so, or the land would flicker.
         mov  r0, r9
         shr  r0, #4
         mov  r1, r10
@@ -324,25 +323,46 @@ draw_part:
         ext  p1, r0
         shlp p1, #1
         addp p1, #split_marks
-        ldw  r0, [chunks_new]
-        ldw  r1, [chunks_most]
-        cmp  r0, r1
-        jltu @parts
-        ldw  r0, [p1]
-        ldw  r1, [picture_number]
-        sub  r1, #1
-        cmp  r0, r1
-        jne  @whole
-@parts: ldw  r1, [picture_number]
-        stw  [p1], r1
+        stp  [split_mark], p1
         sub  r8, #1
         push r11
         push r10
         push r9
         push r8
-        mov  r0, r8
-        mov  r1, r9
-        mov  r2, r10
+        ldw  r0, [chunks_most]
+        cmp  r0, #FEW_CHUNKS
+        jgtu @parts
+        ldw  r0, [p1]
+        ldw  r1, [picture_number]
+        sub  r1, #1
+        cmp  r0, r1
+        jeq  @parts
+        call @again
+        call is_made
+        jne  @wait
+        call @again
+        add  r1, r11
+        call is_made
+        jne  @wait
+        call @again
+        add  r2, r11
+        call is_made
+        jne  @wait
+        call @again
+        add  r1, r11
+        add  r2, r11
+        call is_made
+        jeq  @parts
+@wait:  pop  r8
+        pop  r9
+        pop  r10
+        pop  r11
+        add  r8, #1
+        jmp  @whole
+@parts: ldw  r1, [picture_number]
+        ldp  p2, [split_mark]
+        stw  [p2], r1
+        call @again
         call draw_part
         call @again
         add  r1, r11
@@ -372,6 +392,27 @@ draw_part:
         push r0
         jmp  p3
         .var chunk_away, 4
+        .var split_mark, 4
+
+; Make a chunk if it is not there and this picture may. In: r0 = its size, r1 and r2 = its southwest cell.
+; Out: Z is set if it is there now. Changes everything but p6.
+is_made:
+        mov  r8, r0
+        mov  r9, r1
+        mov  r10, r2
+        call look_chunk
+        cmpp p7, #0
+        jne  @there
+        ldw  r0, [chunks_new]
+        ldw  r1, [chunks_most]
+        cmp  r0, r1
+        jgeu @not
+@there: call find_chunk
+        cmp  r0, r0
+        ret
+@not:   mov  r0, #1
+        test r0, r0
+        ret
 
 ; Is a chunk outside of the picture? Takes a ball around it, at the height of the ground here.
 ; In: p6 = half its side, `cull_x` and `cull_z` = its middle from the camera.

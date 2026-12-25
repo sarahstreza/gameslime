@@ -80,6 +80,7 @@ start:  mov  r0, #1
 @steps: stw  [steps], r0
         mov  r0, #0
         stw  [flown], r0
+        stw  [chunks_new], r0
         call start_picture
         call read_pad
         ldw  r0, [stage_time]
