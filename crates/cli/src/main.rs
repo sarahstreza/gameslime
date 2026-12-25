@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             .split(|arg| *arg == "--and")
             .map(Options::read)
             .collect::<Result<Vec<_>, _>>()
-            .and_then(|all| if let [options] = &all[..] { run(options) } else { run_linked(&all) }),
+            .and_then(|all| if let [options] = &all[..] { run(options) } else { run_linked(all) }),
         _ => Err(USAGE.into()),
     };
     match result {
@@ -263,18 +263,20 @@ fn run_older(options: &Options, rom: Vec<u8>) -> Result<(), String> {
 }
 
 /// Several computers on one network, each with its own options, for as many frames as the first one says.
-fn run_linked(all: &[Options]) -> Result<(), String> {
+fn run_linked(mut all: Vec<Options>) -> Result<(), String> {
+    let frames = all[0].frames;
+    all.iter_mut().for_each(|options| options.frames = frames);
     if all.len() > MACHINES.into() {
         return Err(format!("there are {} computers, but a network has at most {MACHINES}", all.len()));
     }
     let (mut computers, mut plays) = (Vec::new(), Vec::new());
-    for options in all {
+    for options in &all {
         let (computer, play) = Play::start(options, options.path.map(disk::read).transpose()?)?;
         computers.push(computer);
         plays.push(play);
     }
     let mut cable = Cable::new(MESSAGE_FRAMES);
-    let result = (0..all[0].frames).try_for_each(|frame| {
+    let result = (0..frames).try_for_each(|frame| {
         for (number, (computer, play)) in (1..).zip(computers.iter_mut().zip(&mut plays)) {
             play.run_frame(computer, frame).map_err(|report| format!("computer {number}: {report}"))?;
         }

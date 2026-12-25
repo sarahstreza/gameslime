@@ -28,6 +28,9 @@ program games/station/ooze/shell.asm system/shell
 for source in games/station/ooze/programs/*.asm; do
   program "$source" "system/programs/$(basename "$source" .asm)"
 done
+for page in games/station/ooze/board/*; do
+  put "$page" "system/board/$(basename "$page")"
+done
 put games/station/ooze/welcome.txt welcome
 
 # The cartridge has the same files, and the installer, which the kernel runs before the shell.

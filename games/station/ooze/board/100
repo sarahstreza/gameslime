@@ -1,0 +1,17 @@
+{on green}
+{on green}{black}    S L I M E   B O A R D
+{on green}
+
+{yellow}    Welcome!{white} This board belongs to whoever typed {cyan}board{white} on their computer.
+
+    {green}100{white}   This page
+    {green}200{white}   How to visit a board
+    {green}300{white}   How to make pages of your own
+    {green}400{white}   Colors and blocks
+    {green}800{white}   The guest book: leave a few words
+
+
+    Type the three digits of a page to go there.
+
+
+{on red}          {on yellow}          {on green}          {on cyan}          {on blue}          {on purple}          {on white}          {plain}

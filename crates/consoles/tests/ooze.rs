@@ -68,6 +68,11 @@ fn disk_of(size: usize, files: &[(&str, &[u8])]) -> Disk {
                 system.push((format!("system/programs/{name}"), build(&format!("ooze/programs/{source}"), None)));
             }
         }
+        for page in std::fs::read_dir(format!("{GAMES}/ooze/board")).unwrap() {
+            let page = page.unwrap();
+            let path = format!("system/board/{}", page.file_name().into_string().unwrap());
+            system.push((path, std::fs::read(page.path()).unwrap()));
+        }
         system
     });
     let mut disk = Disk::new(size, "Test").unwrap();
@@ -753,7 +758,7 @@ fn tools_for_text() {
     assert_eq!(command(&mut m, "head -1 nowhere numbers"), "nowhere: There is no such file or folder\n10\n");
     assert_eq!(
         command(&mut m, "shell commands"),
-        "from a file\nnothing is not a program. Type help to see some.\nprograms/\nshell\nstart\n"
+        "from a file\nnothing is not a program. Type help to see some.\nboard/\nprograms/\nshell\nstart\n"
     );
     assert!(command(&mut m, "date").starts_with("1995-12-25 09:30:"));
     // 5,000 lines, in and out of order.
@@ -1269,4 +1274,140 @@ fn a_program_that_waits_for_a_message_can_be_ended() {
     let list = command(&mut m, "hear 5 1 & sleep 1; kill 4; sleep 1; hear 5 1 & sleep 1; ps");
     assert_eq!(list.lines().filter(|line| line.ends_with("waiting  hear")).count(), 1, "{list}");
     assert!(list.starts_with("[4]\n") && list.contains("hear"), "{list}");
+}
+
+/// A disk with a board. `7`, `1000` and `abc` are not names of pages.
+fn board_disk() -> Disk {
+    let rows = |from: u32, to: u32| (from..to).map(|row| format!("Row {row}\n")).collect::<String>();
+    let long = format!("{}|cut\n\n{{on red}}a{{ b {{plain}}c {{green", "x".repeat(80));
+    disk(&[
+        ("board/100", b"First page\n"),
+        ("board/250", rows(1, 60).as_bytes()),
+        ("board/300", long.as_bytes()),
+        ("board/400", b"\x1b[2J\x07end"),
+        ("board/500", b"{guests}\nWrite here"),
+        ("board/1000", b"no page"),
+        ("board/7", b"no page"),
+        ("board/abc", b"no page"),
+    ])
+}
+
+/// The rows of the page on the screen of a visitor, without those that are empty at its end, and the last row.
+fn board_page(m: &Machine<Station>) -> (String, String) {
+    let screen = screen(m);
+    let rows: Vec<&str> = screen.lines().collect();
+    assert_eq!(rows.len(), 29, "{screen}");
+    (rows[2..26].join("\n").trim_end().to_string(), rows[28].trim().to_string())
+}
+
+#[test]
+fn a_board_is_read_from_another_computer() {
+    let mut m = Linked::new([&disk(&[]), &board_disk()]);
+    m.type_keys(1, "board\n");
+    m.run(20);
+    m.type_keys(0, "visit\n");
+    m.run(60);
+    let usual = "Type a number   Left, Right: other pages   Q: leave";
+    let shown = |m: &Linked<2>| board_page(&m.all[0]);
+    assert_eq!(shown(&m), ("First page".into(), usual.into()));
+    assert!(screen(&m.all[0]).starts_with(" Page 100                      The board of computer 1"));
+    let press_arrow = |m: &mut Linked<2>, key: u8| {
+        press(&mut m.all[0], key, 0, 0);
+        m.run(30);
+    };
+    let (right, left, down, up) = (79, 80, 81, 82);
+    // Pages with several parts.
+    press_arrow(&mut m, right);
+    let (page, keys) = shown(&m);
+    assert!(page.starts_with("Row 1\n") && page.ends_with("\nRow 24"), "{page}");
+    assert_eq!(keys, "Type a number   Left, Right: other pages   Up, Down: parts   Q: leave");
+    [down, down, down].into_iter().for_each(|key| press_arrow(&mut m, key));
+    let (page, _) = shown(&m);
+    assert!(page.starts_with("Row 49\n") && page.ends_with("\nRow 59"), "{page}");
+    assert!(screen(&m.all[0]).starts_with(" Page 250   Part 3/3 "));
+    press_arrow(&mut m, up);
+    assert!(shown(&m).0.starts_with("Row 25\n"));
+    // Only what names a color is one, and nothing from a page is a code.
+    m.type_keys(0, "300");
+    m.run(30);
+    assert_eq!(shown(&m).0, format!("{}\n\na{{ b c {{green", "x".repeat(80)));
+    press_arrow(&mut m, right);
+    assert_eq!(shown(&m).0, "?[2J?end");
+    press_arrow(&mut m, right);
+    press_arrow(&mut m, right);
+    assert_eq!(shown(&m), ("Write here".into(), "That was the last page.".into()));
+    press_arrow(&mut m, left);
+    assert_eq!(shown(&m).0, "?[2J?end");
+    m.type_keys(0, "25");
+    assert_eq!(shown(&m).1, "Page 25_");
+    m.type_keys(0, "1");
+    m.run(30);
+    assert_eq!(shown(&m), ("?[2J?end".into(), "There is no such page.".into()));
+    m.type_keys(0, "w");
+    m.run(5);
+    assert_eq!(shown(&m).1, "Visitors cannot write on this page.");
+    // The board closes.
+    control(&mut m.all[1], b'c');
+    m.type_keys(0, "100");
+    m.run(300);
+    assert_eq!(shown(&m).1, "The board does not answer.");
+    m.type_keys(0, "q");
+    m.run(20);
+    assert_eq!(screen(&m.all[0]), "/>\n");
+    assert_eq!(
+        after(&m.all[1], "board").lines().skip(1).take(3).collect::<Vec<_>>(),
+        ["09:30 Computer 0 reads 100", "09:30 Computer 0 reads 250", "09:30 Computer 0 reads 250"]
+    );
+}
+
+#[test]
+fn visitors_write_on_a_board() {
+    let mut m = Linked::new([&board_disk(), &disk(&[]), &disk(&[])]);
+    m.type_keys(0, "board &\n");
+    m.run(20);
+    for (visitor, name) in [(1, "Ada"), (2, "A name of over 20 letters")] {
+        m.type_keys(visitor, "visit\n");
+        m.run(100);
+        m.type_keys(visitor, "500");
+        m.run(30);
+        m.type_keys(visitor, &format!("w{name}\n"));
+    }
+    m.type_keys(1, &format!("{{red}} {} end\n", "word ".repeat(30)));
+    m.type_keys(2, "\n");
+    m.run(60);
+    m.type_keys(2, "wTwo\n");
+    m.run(60);
+    let words = |count: usize| vec!["word"; count].join(" ");
+    let expected = format!(
+        "{{guests}}\nWrite here\n{{yellow}}1995-12-25 09:30\n  Ada: (red}} {}\n  {}\n  {}  end\n\
+         {{yellow}}1995-12-25 09:30\n  A name of over 20 le: Two\n",
+        words(13),
+        words(15),
+        words(2),
+    );
+    assert_eq!(String::from_utf8(now(&m.all[0]).read("board/500").unwrap()).unwrap(), expected);
+    assert!(board_page(&m.all[2]).0.ends_with("  A name of over 20 le: Two"), "{}", screen(&m.all[2]));
+}
+
+#[test]
+fn a_new_board_has_pages_and_is_seen_on_its_own_computer() {
+    let mut m = computer(&disk(&[]));
+    let alone = command(&mut m, "visit");
+    assert_eq!(alone, "No board answers. Type board on the computer that should have one.\n");
+    command(&mut m, "board > log &");
+    type_keys(&mut m, "visit\n");
+    run(&mut m, 60);
+    let (page, _) = board_page(&m);
+    assert!(page.contains("S L I M E   B O A R D") && page.contains("800   The guest book"), "{page}");
+    // Every page of a new board fits on one screen.
+    for number in ["200", "300", "400", "800"] {
+        type_keys(&mut m, number);
+        run(&mut m, 30);
+        assert!(screen(&m).starts_with(&format!(" Page {number}          ")), "{}", screen(&m));
+    }
+    type_keys(&mut m, "q");
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "ls board"), "100\n200\n300\n400\n800\n");
+    assert_eq!(command(&mut m, "board"), "A board: It is in use\n");
+    assert_eq!(command(&mut m, "visit 4"), "Type visit, or visit and the number of a computer from 0 to 3.\n");
 }

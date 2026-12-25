@@ -1,0 +1,14 @@
+{on blue}{white}    How to make pages of your own
+
+
+    The pages are files in the folder {cyan}/board{white}, with names from 100 to 999.
+    Change one with the editor, or start a new one:
+
+        {cyan}edit /board/500{white}
+
+    Save it, and visitors see it from then on.
+
+    A page shows 24 rows of 80 letters. More rows make more parts.
+
+    If the first row is {yellow}{guests}{white}, visitors can write on the page.
+    That row is not shown.

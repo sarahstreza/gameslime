@@ -367,7 +367,7 @@ Programs for this computer come on a disk or on a cartridge. A cartridge can hol
 
 ## Network
 
-The first use is something in the way of a bulletin board or teletext: pages of text and colored blocks, from another machine that is the host, with messages to read and leave. It works over [messages](../2/SPEC.md#link-port) between up to 4 machines, so it needs no server. A board that is always there would need one.
+The first use is a [bulletin board](OOZE.md#the-bulletin-board) in the way of teletext: pages of text and colored blocks, from another machine that is the host, with messages to read and leave. It works over the [network adapter](#network-adapter), between up to 4 machines. A board is there as long as its machine runs. One that is always there would need a server.
 
 ## Decisions
 

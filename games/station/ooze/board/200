@@ -1,0 +1,10 @@
+{on blue}{white}    How to visit a board
+
+
+    Left and right go to the page before and after this one.
+    Up and down go to the other parts of a page that has several.
+    {yellow}W{white} writes on a page that is for visitors, such as {green}800{white}.
+    {yellow}Q{white} or Escape leaves.
+
+    {cyan}visit{white}     finds a board: on another computer, or else on yours
+    {cyan}visit 2{white}   goes to the board of computer 2

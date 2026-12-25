@@ -9,6 +9,7 @@ Ooze has UNIX habits: a tree of files, a shell, small programs that work togethe
 | `/system/start` | The kernel, which the [BIOS](SPEC.md#bios) starts. Source: [`games/station/ooze/kernel`](../../games/station/ooze/kernel/kernel.asm) |
 | `/system/shell` | The program that starts next. When it ends, it starts again |
 | `/system/programs` | The programs that belong to Ooze |
+| `/system/board` | The first pages of a [bulletin board](#the-bulletin-board) |
 | `/programs` | Yours. The shell looks here first |
 | `/first` | A program that runs once before the shell, if there is one |
 
@@ -47,6 +48,7 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 
 | Program | Does |
 |---|---|
+| `board [folder]` | Opens a [bulletin board](#the-bulletin-board) |
 | `cat [files]` | Writes files, or its input |
 | `clear` | Empties the screen |
 | `count [number]` | Counts to it, or for ever, a number each second |
@@ -68,6 +70,7 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 | `rm [-r] paths` | Removes files and empty folders. `-r` removes folders with all that is in them |
 | `sleep seconds` | Does nothing for so long |
 | `sort [-r] [files]` | Writes lines in order, by the numbers of their characters, or the other way around |
+| `visit [computer]` | Reads a [bulletin board](#the-bulletin-board), here or on another computer |
 | `wc [files]` | Counts lines, words and bytes |
 
 ### The editor
@@ -84,6 +87,30 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 | Escape | Ends. It asks about changes that are not saved |
 
 A line that is longer than the screen moves it sideways.
+
+### The bulletin board
+
+`board` opens a board that every computer on the network can read, until Control-C ends it. It shows who reads what. `board > log &` opens it in the background. A computer has one board at a time.
+
+`visit` reads one. It takes the first that answers: of the others, or else the one on its own computer. `visit 2` reads that of computer 2, and no other.
+
+| Key | Does |
+|---|---|
+| Three digits | Go to a page |
+| Left, right | Go to the page before or after this one |
+| Up, down, Page Up, Page Down, Space | Go to another part of this page |
+| W | Writes on the page, if visitors can. It asks for a name the first time |
+| Q, Escape | Ends |
+
+**Pages are texts** in the folder `/board`, or the one that `board` was given. Their names are numbers from 100 to 999, and visitors see a change as soon as it is saved. If the folder is not there, `board` makes it, with a copy of the pages in `/system/board`. Visitors begin at the first page. A page shows 24 rows of 80 letters, and longer ones have several parts. A part has up to 7,552 bytes, colors included, and a page 64 KB. What is beyond that is not shown.
+
+**Colors** are names between `{` and `}`: `{red}` is for the letters after it and `{on red}` for the paper behind them. There are `black`, `red`, `green`, `yellow`, `blue`, `purple`, `cyan` and `white`. They last to the end of the row, or to `{plain}`. The last paper in a row goes on to the edge of the screen. Any other `{` is a letter, and what a page has besides the letters of the font shows as `?`.
+
+**Visitors can write** on a page whose first row is `{guests}`, which is not shown. The board adds the date, the name and the words at its end. They cannot have colors. Once the page has 63 KB, it is full.
+
+The names say nothing about who somebody is: anyone on the network can write any name.
+
+What the two programs send each other is in [`board.asm`](../../games/station/shared/board.asm).
 
 ## Files
 

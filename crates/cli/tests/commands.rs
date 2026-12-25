@@ -321,7 +321,10 @@ fn connects_computers_with_each_other() {
                   none: reti\n";
     std::fs::write(folder.join("a.asm"), source).unwrap();
     assert_eq!(slime(&folder, &["asm", "a.asm"]), (true, String::new(), String::new()));
-    let three = ["run", "a.slime", "--frames", "260", "--and", "a.slime", "--and", "a.slime", "--png", "c.png"];
+    // The first one's frames are those of all, so this input is not too late.
+    std::fs::write(folder.join("keys.txt"), "250 keys +a\n").unwrap();
+    let third = ["--and", "a.slime", "--png", "c.png", "--input", "keys.txt"];
+    let three = [&["run", "a.slime", "--frames", "260", "--and", "a.slime"][..], &third].concat();
     let (worked, output, errors) = slime(&folder, &three);
     assert!(worked, "{errors}");
     assert_eq!(output, "computer 1:\nBC\ncomputer 2:\nAC\ncomputer 3:\nAB\n");
