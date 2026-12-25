@@ -1,4 +1,4 @@
-// The console: loads the WASM core and plays one cartridge, for either console.
+// The console: loads the WASM core and plays one cartridge, for either console or for Slime Station 1.
 
 const FRAMES_PER_SECOND = 60;
 const LOG = 0;
@@ -50,6 +50,19 @@ export class Console {
    */
   setPad({ held, left = [0, 0], right = [0, 0] }) {
     this.#core.set_pad(held, ...[...left, ...right].map((value) => Math.round(value * STICK_EDGE)));
+  }
+
+  /** Whether this is a computer with a keyboard. */
+  get keyboard() {
+    return this.#core.has_keyboard() !== 0;
+  }
+
+  /**
+   * Say what happened on the keyboard: the key's number, one of `ACTIONS` from keyboard.js, the
+   * character it types or 0, and which of Shift, Control, Alt and Command are held.
+   */
+  addKey({ key, action, character, modifiers }) {
+    this.#core.add_key(key, action, character, modifiers);
   }
 
   /** Run one frame. Throws the machine's report if it stops. */

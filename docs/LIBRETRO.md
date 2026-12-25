@@ -1,6 +1,6 @@
 # The libretro core
 
-`slime_libretro` plays `.slime` cartridges in [RetroArch](https://www.retroarch.com) and other programs that load libretro cores. It runs the same console code as the web page, for both consoles. The cartridge decides which one starts.
+`slime_libretro` plays `.slime` cartridges in [RetroArch](https://www.retroarch.com) and other programs that load libretro cores. It runs the same console code as the web page, for both consoles. The cartridge decides which one starts. Programs for Slime Station 1 do not run in it yet.
 
 ## Get it
 

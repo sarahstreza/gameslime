@@ -21,6 +21,10 @@ fn stops(code: &[u8], before: impl FnOnce(&mut Machine), reason: Stop) {
     assert_eq!(m.step(), Err(report), "a stopped machine stays stopped");
 }
 
+fn not_an_address(address: i64) -> Stop {
+    Stop::NotAnAddress { address, last: 0xFF_FFFF }
+}
+
 #[test]
 fn every_illegal_opcode_stops() {
     let illegal: Vec<u8> = (0..=255).filter(|&code| isa::lookup(code).is_none()).collect();
@@ -153,11 +157,11 @@ fn memory_that_does_not_exist() {
 #[test]
 fn addresses_need_24_bits_and_words_need_even_ones() {
     for address in [0x100_0000, 0x8000_0000] {
-        let reason = Stop::AddressTooLarge(address.into());
+        let reason = not_an_address(address.into());
         LOAD_BYTE.into_iter().chain(LOAD).for_each(|codes| access(codes, true, address, reason));
         [STORE_BYTE].into_iter().chain(STORE).for_each(|codes| access(codes, false, address, reason));
     }
-    stops(&[0x14, 0x02, 0xFE, 0xFF], |m| set_p(m, 2, 0), Stop::AddressTooLarge(-2));
+    stops(&[0x14, 0x02, 0xFE, 0xFF], |m| set_p(m, 2, 0), not_an_address(-2));
     for address in [0x81, 0x80_0001, 0xFF_0001, ROM_SIZE as u32 + 1] {
         LOAD.into_iter().for_each(|codes| access(codes, true, address, Stop::OddAddress(address)));
         STORE.into_iter().for_each(|codes| access(codes, false, address, Stop::OddAddress(address)));
@@ -191,7 +195,7 @@ fn hardware_registers() {
     }
     // A pair is two registers, and both must be right before either changes.
     word(LOAD[1], true, 0xFF_0008, Stop::WriteOnly(0xFF_000A));
-    word(LOAD[1], true, 0xFF_FFFE, Stop::AddressTooLarge(0x100_0000));
+    word(LOAD[1], true, 0xFF_FFFE, not_an_address(0x100_0000));
     word(STORE[1], false, 0xFF_0002, Stop::ReadOnly(0xFF_0004));
     for (address, value) in [(0xFF_0002u32, 320), (0xFF_0006, 4), (0xFF_000C, 256)] {
         let [a, b, c, d] = address.to_le_bytes();
@@ -206,7 +210,7 @@ fn jumps_to_places_without_code() {
         (ROM_SIZE as u32, Stop::RanOutsideCode(ROM_SIZE as u32)),
         (0x90_0000, Stop::RanOutsideCode(0x90_0000)),
         (0xFF_0000, Stop::RanOutsideCode(0xFF_0000)),
-        (0x100_0080, Stop::AddressTooLarge(0x100_0080)),
+        (0x100_0080, not_an_address(0x100_0080)),
     ] {
         let [a, b, c, d] = target.to_le_bytes();
         for code in [0xC0, 0xC2, 0xD1] {
@@ -316,11 +320,11 @@ fn bad_cartridges_are_rejected() {
         Cart::load(bytes).err()
     };
     assert_eq!(load(&|_| {}), None);
-    assert_eq!(load(&|rom| rom.truncate(0x7C)), Some(CartError::Size(0x7C)));
-    assert_eq!(load(&|rom| rom.truncate(0x1002)), Some(CartError::Size(0x1002)));
-    assert_eq!(load(&|rom| rom.resize(0x80_0004, 0)), Some(CartError::Size(0x80_0004)));
+    assert_eq!(load(&|rom| rom.truncate(0x7C)), Some(CartError::Size { size: 0x7C, most: 0x80_0000 }));
+    assert_eq!(load(&|rom| rom.truncate(0x1002)), Some(CartError::Size { size: 0x1002, most: 0x80_0000 }));
+    assert_eq!(load(&|rom| rom.resize(0x80_0004, 0)), Some(CartError::Size { size: 0x80_0004, most: 0x80_0000 }));
     assert_eq!(load(&|rom| rom[8] = 0), Some(CartError::Magic));
-    assert_eq!(load(&|rom| rom[0x0C] = 1), Some(CartError::Version(1)));
+    assert_eq!(load(&|rom| rom[0x0C] = 1), Some(CartError::Version { actual: 1, expected: 2, name: "Game Slime 2" }));
     assert_eq!(load(&|rom| rom.truncate(0x3FFC)), Some(CartError::Length { header: 0x4000, actual: 0x3FFC }));
     for (at, name) in [(0x00, "reset"), (0x04, "vblank"), (0x10, "line")] {
         for address in [0x7Eu32, 0x81, 0x4000, 0x0100_0080] {
@@ -332,7 +336,10 @@ fn bad_cartridges_are_rejected() {
         assert_eq!(load(&none), expected);
     }
     for limit in [0x7F_FFFEu32, 0x80_0001, 0x88_0002] {
-        assert_eq!(load(&|rom| put(rom, 0x14, &limit.to_le_bytes())), Some(CartError::StackLimit(limit)));
+        assert_eq!(
+            load(&|rom| put(rom, 0x14, &limit.to_le_bytes())),
+            Some(CartError::StackLimit { limit, start: 0x80_0000, end: 0x88_0000 })
+        );
     }
     assert_eq!(load(&|rom| rom[0x18] = b'A'), Some(CartError::Id));
     assert_eq!(load(&|rom| rom[0x1F] = b'a'), Some(CartError::Id));

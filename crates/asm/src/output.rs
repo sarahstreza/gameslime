@@ -23,6 +23,11 @@ fn with_commas(number: i64) -> String {
     if number < 1000 { number.to_string() } else { format!("{},{:03}", with_commas(number / 1000), number % 1000) }
 }
 
+/// How much the ROM can hold, except on Game Slime.
+fn size_of_rom(console: Console) -> &'static str {
+    if console == Console::Station { "128 KB" } else { "8 MB" }
+}
+
 pub fn writes_to_rom<T>() -> Result<T> {
     problem("this writes to ROM, which cannot change", "reserve work RAM with `.var`, and write there")
 }
@@ -33,7 +38,7 @@ impl Program<'_> {
         let code = instruction.shape.code;
         match self.console {
             Console::One => isa::lookup(code).expect(KNOWN).size().into(),
-            Console::Two => slime_core2::isa::lookup(code).expect(KNOWN).size().into(),
+            Console::Two | Console::Station => slime_core2::isa::lookup(code).expect(KNOWN).size().into(),
         }
     }
 
@@ -54,7 +59,7 @@ impl Program<'_> {
             let line = self.variables[index].line;
             // Errors in a size are reported where it is worked out.
             let size = self.variable_size(index).unwrap_or(1);
-            if self.console == Console::Two && size > 1 {
+            if self.console != Console::One && size > 1 {
                 next += next % 2; // a word needs an even address
             }
             if next <= ram.end && next + size > ram.end {
@@ -74,15 +79,15 @@ impl Program<'_> {
             let limits = self.console.bank(bank);
             let (mut at, end) = (limits.start as usize, limits.end as usize);
             let mut addresses = Vec::new();
-            // What is not data must be at an even address on Game Slime 2.
+            // What is not data must be at an even address, except on Game Slime.
             let (even, copy_size) = match self.console {
                 Console::One => (1, copy::CODE_SIZE),
-                Console::Two => (2, copy::CODE_SIZE_2),
+                Console::Two | Console::Station => (2, copy::CODE_SIZE_2),
             };
             let copies = items.iter().filter(|item| matches!(item.code, Code::Copy(_)));
             let records = copies.map(|item| (item.line, copy::RECORD_SIZE, even));
             // Game Slime 2's assets are at the end, like its records, so that no code runs into them.
-            let assets = if self.console == Console::Two { &self.assets[..] } else { &[] };
+            let assets = if self.console != Console::One { &self.assets[..] } else { &[] };
             let assets = assets.iter().enumerate().map(|(index, asset)| {
                 // Problems are reported where they are worked out.
                 (asset.line, self.asset_info(index).map_or(0, |info| info.length), 2)
@@ -113,8 +118,11 @@ impl Program<'_> {
                             format!("bank {bank} is full: this goes {past} bytes past its end"),
                             "move code to another `.bank`, or bulk data to an `.asset`",
                         ),
-                        Console::Two => problem(
-                            format!("the cartridge is full: this goes {past} bytes past the end of 8 MB"),
+                        Console::Two | Console::Station => problem(
+                            format!(
+                                "the cartridge is full: this goes {past} bytes past the end of {}",
+                                size_of_rom(self.console)
+                            ),
                             "make its data smaller",
                         ),
                     };
@@ -142,7 +150,7 @@ impl Program<'_> {
             0;
             match self.console {
                 Console::One => (usize::from(last_bank) + 1) * BANK_SIZE,
-                Console::Two => self.rom_size(),
+                Console::Two | Console::Station => self.rom_size(),
             }
         ];
         for (&bank, items) in &self.banks {
@@ -150,7 +158,10 @@ impl Program<'_> {
             let mut records = items.len();
             let start = usize::from(bank) * BANK_SIZE;
             let mut put = |address: usize, bytes: &[u8]| {
-                let at = if self.console == Console::One { start + address % BANK_SIZE } else { address };
+                let at = match self.console {
+                    Console::One => start + address % BANK_SIZE,
+                    _ => address - self.console.rom_start() as usize,
+                };
                 // If the bank is too full, that is already reported.
                 if let Some(space) = rom.get_mut(at..at + bytes.len()) {
                     space.copy_from_slice(bytes);
@@ -160,7 +171,7 @@ impl Program<'_> {
                 let bytes = match &item.code {
                     Code::Instruction(instruction) => match self.console {
                         Console::One => self.encode(instruction, bank),
-                        Console::Two => self.encode2(instruction),
+                        Console::Two | Console::Station => self.encode2(instruction),
                     },
                     Code::Data(data) => self.data_bytes(data, bank),
                     Code::Copy(copy) => {
@@ -168,13 +179,13 @@ impl Program<'_> {
                         records += 1;
                         let bytes = match self.console {
                             Console::One => copy.record(self, bank),
-                            Console::Two => copy.record2(self),
+                            Console::Two | Console::Station => copy.record2(self),
                         };
                         bytes.map(|bytes| {
                             put(record, &bytes);
                             match self.console {
                                 Console::One => copy::code(record as u16).to_vec(),
-                                Console::Two => copy2::code(record as u32).to_vec(),
+                                Console::Two | Console::Station => copy2::code(record as u32).to_vec(),
                             }
                         })
                     }
@@ -194,7 +205,7 @@ impl Program<'_> {
                     }
                 }
             }
-            if self.console == Console::Two {
+            if self.console != Console::One {
                 for (asset, &address) in self.assets.iter().zip(&addresses[records..]) {
                     map.labels.push((0, address as u32, asset.name.clone()));
                     match self.asset_bytes(asset) {
@@ -222,14 +233,14 @@ impl Program<'_> {
                 let directory = self.write_assets(&mut rom);
                 self.write_header(&mut rom, directory);
             }
-            Console::Two => self.write_header2(&mut rom),
+            Console::Two | Console::Station => self.write_header2(&mut rom),
         }
         (rom, map)
     }
 
-    /// Bytes in a cartridge of Game Slime 2.
+    /// Bytes in a cartridge, except on Game Slime.
     pub fn rom_size(&self) -> usize {
-        self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4))
+        self.addresses[&0].last().map_or(0, |end| end.next_multiple_of(4) - self.console.rom_start() as usize)
     }
 
     /// Append the asset directory and the assets. Returns where the directory is.
@@ -423,7 +434,7 @@ impl Program<'_> {
             Data::Words(values) => {
                 for value in values {
                     let value = self.eval(value, here)?;
-                    if self.console == Console::Two && value.bank.is_some() {
+                    if self.console != Console::One && value.bank.is_some() {
                         return problem("an address does not fit in a word", "use `.long`");
                     }
                     bytes.extend(word(value.number, "the value")?.to_le_bytes());
@@ -461,7 +472,7 @@ impl Program<'_> {
             Contents::Art { picture, .. } => Ok(picture.cut(image)),
             Contents::Picture(picture) if asset.kind == Type::Palette => match self.console {
                 Console::One => asset::colors(picture),
-                Console::Two => asset::colors16(picture),
+                Console::Two | Console::Station => asset::colors16(picture),
             },
             Contents::Picture(picture) if asset.kind == Type::Direct => {
                 let all = asset::shrink(picture, self.asset_info(self.asset_index(&asset.name)?)?.levels);
@@ -475,7 +486,7 @@ impl Program<'_> {
                 bytes.extend(all[1..].iter().flat_map(|copy| asset::nearest_colors(copy, &palette)));
                 Ok(bytes)
             }
-            Contents::Picture(picture) if self.console == Console::Two => {
+            Contents::Picture(picture) if self.console != Console::One => {
                 Ok(asset::match_colors(&asset::round(picture), &self.usable_colors(asset)?)?.cut(image))
             }
             Contents::Picture(picture) => Ok(asset::match_colors(picture, &self.usable_colors(asset)?)?.cut(image)),
@@ -526,7 +537,7 @@ impl Program<'_> {
         // Colors that show nothing cannot stand for a pixel.
         let colors: Vec<Option<[u8; 3]>> = match self.console {
             Console::One => bytes.as_chunks::<4>().0.iter().map(|[r, g, b, _]| Some([*r, *g, *b])).collect(),
-            Console::Two => {
+            Console::Two | Console::Station => {
                 bytes.as_chunks::<2>().0.iter().map(|bytes| asset::shown(u16::from_le_bytes(*bytes))).collect()
             }
         };

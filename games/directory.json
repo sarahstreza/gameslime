@@ -1,5 +1,11 @@
 [
   {
+    "game": "station/station",
+    "about": "A computer from 1995, being built from the parts of Game Slime 2. So far it has letters on a screen of 640×480 and a keyboard. For a computer or a tablet.",
+    "controls": [["Keyboard", "Type commands"], ["Enter", "Carry them out"]],
+    "pictureFrame": 90
+  },
+  {
     "game": "slimefall",
     "about": "Fit falling jelly together. Full rows burst, but don't let it reach the top.",
     "controls": [

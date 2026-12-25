@@ -14,6 +14,9 @@ slime-core = { path = "../core" }
 slime-core2 = { path = "../core2" }
 slime-state = { path = "../state" }
 
+[dev-dependencies]
+slime-asm = { path = "../asm" }
+
 # Not the workspace lints: exporting a function to WASM counts as unsafe code.
 [lints.clippy]
 all = { level = "warn", priority = -1 }

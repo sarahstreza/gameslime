@@ -1,6 +1,6 @@
 //! Save states of real games. `slime_state` and each core test the details.
 
-use slime_consoles::{Console, Memory, Pad, StateError};
+use slime_consoles::{Console, KeyEvent, Memory, Pad, StateError};
 use std::path::Path;
 
 const GAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games");
@@ -46,6 +46,7 @@ fn step(console: &mut Console) -> bool {
     match console {
         Console::One(machine) => machine.step().is_ok(),
         Console::Two(machine) => machine.step().is_ok(),
+        Console::Station(machine) => machine.step().is_ok(),
     }
 }
 
@@ -180,4 +181,28 @@ fn reset_keeps_only_save_ram() {
         console.memory(Memory::Save).1.fill(0);
         assert!(state(&console) == new);
     }
+}
+
+#[test]
+fn a_computer_has_no_states_but_can_be_reset() {
+    let play = |console: &mut Console, key: Option<char>| {
+        for frame in 0..60 {
+            for event in key.filter(|_| frame == 30).into_iter().flat_map(KeyEvent::typing) {
+                console.add_key(event);
+            }
+            console.run_frame().unwrap();
+        }
+        console.picture().to_vec()
+    };
+    let mut console = Console::start(game("station/station")).unwrap();
+    assert!(console.has_keyboard());
+    assert_eq!((console.screen(), console.state_size()), ([640, 480], 0));
+    assert_eq!(console.save_state(&mut []), Err(StateError::Missing));
+    assert_eq!(console.load_state(&[]), Err(StateError::Missing));
+    let typed = play(&mut console, Some('a'));
+    console.reset();
+    let quiet = play(&mut console, None);
+    assert!(quiet != typed, "it shows the letter");
+    console.reset();
+    assert!(play(&mut console, Some('a')) == typed);
 }

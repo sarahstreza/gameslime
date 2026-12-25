@@ -187,6 +187,7 @@ dependencies = [
 name = "slime-hashes"
 version = "0.1.0"
 dependencies = [
+ "slime-asm",
  "slime-core",
  "slime-core2",
  "slime-state",

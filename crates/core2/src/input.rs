@@ -3,6 +3,7 @@
 //! Tools say what is held at any time. The game sees it from the next input update.
 
 use crate::machine::Machine;
+use crate::model::Model;
 
 pub const PORTS: usize = 4;
 /// The registers of port 1. The other ports follow.
@@ -62,7 +63,7 @@ pub(crate) fn has_register(address: u32) -> bool {
     port_word(address).is_some()
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Plug a pad into a port (0-3), or with `None`, unplug it. Bits that are not buttons are
     /// ignored, and sticks go no further than their edges. If the cartridge does not use the
     /// sticks, it sees neither them nor L2 and R2.

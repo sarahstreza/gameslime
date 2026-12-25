@@ -1,6 +1,7 @@
 import { Console, FrameClock } from "./console.js";
 import { gameAt, showGames } from "./directory.js";
 import { Commands, Gamepads } from "./gamepads.js";
+import { Keyboard } from "./keyboard.js";
 import { Pad } from "./pad.js";
 import { gameId, readSave, writeSave } from "./saves.js";
 import { readSetting, writeSetting } from "./settings.js";
@@ -15,11 +16,16 @@ const canvas = element("screen");
 const screen = canvas.getContext("2d");
 const draw = (game) => screen.putImageData(new ImageData(game.picture, game.width), 0, 0);
 
-/** Make the screen as large as fits, with every pixel the same whole number of device pixels. */
+/**
+ * Make the screen as large as fits, with every pixel the same whole number of device pixels. If that
+ * makes them very small, as beside a tablet's keyboard, it fills the space and is smoothed instead.
+ */
 const resize = () => {
   const space = document.querySelector("main").getBoundingClientRect();
-  const fits = Math.min(space.width / canvas.width, space.height / canvas.height) * devicePixelRatio;
-  const scale = Math.max(1, Math.floor(fits)) / devicePixelRatio;
+  const fits = Math.min(space.width / canvas.width, space.height / canvas.height);
+  const whole = Math.max(1, Math.floor(fits * devicePixelRatio)) / devicePixelRatio;
+  const scale = Math.max(whole, Math.min(1, fits));
+  canvas.classList.toggle("smooth", scale !== whole);
   canvas.style.width = `${canvas.width * scale}px`;
   canvas.style.height = `${canvas.height * scale}px`;
 };
@@ -50,7 +56,10 @@ const gamepads = new Gamepads();
 
 /** Play a loaded game until it stops or `signal` aborts. */
 const play = (game, id, speaker, signal) => {
-  const pad = new Pad(element("pad"), gamepads, signal);
+  const pad = new Pad(element("pad"), gamepads, signal, { keys: !game.keyboard });
+  const keyboard = game.keyboard ? new Keyboard(element("typing"), signal) : undefined;
+  // A tap on the screen or a button of the page takes the focus from the keyboard.
+  if (keyboard) element("player").parentElement.addEventListener("click", () => keyboard.focus(), { signal });
   const clock = new FrameClock();
   const update = (now) => {
     if (signal.aborted) return;
@@ -58,6 +67,7 @@ const play = (game, id, speaker, signal) => {
     try {
       for (let due = clock.tick(now); due > 0; due--) {
         game.setPad(pad.state);
+        for (const event of keyboard?.take() ?? []) game.addKey(event);
         game.runFrame();
         speaker?.play(game.samples);
       }
@@ -80,6 +90,11 @@ const useSticks = (used) => {
   element("pad").classList.toggle("sticks", used);
 };
 
+/** Show what a computer needs in place of the pad, or the pad. */
+const useKeyboard = (used) => {
+  document.body.classList.toggle("computer", used);
+};
+
 /** Load a game and play it. It waits for the Play button unless a tap has already allowed sound. */
 const open = async ({ cartridge: file }, signal) => {
   const button = element("play");
@@ -94,6 +109,7 @@ const open = async ({ cartridge: file }, signal) => {
     const game = await Console.start(wasm, cartridge, readSave(id, storage));
     if (signal.aborted) return;
     useSticks(game.sticks);
+    useKeyboard(game.keyboard);
     // This also clears it.
     [canvas.width, canvas.height] = [game.width, game.height];
     resize();
@@ -108,6 +124,13 @@ const open = async ({ cartridge: file }, signal) => {
     if (!signal.aborted) show("error", error.message);
   }
 };
+
+// Safari puts a tablet's keyboard over the page and only says so here.
+visualViewport?.addEventListener("resize", () => {
+  const covered = document.body.classList.contains("computer") && visualViewport.height < innerHeight - 100;
+  document.body.style.height = covered ? `${visualViewport.height}px` : "";
+  if (covered) scrollTo(0, 0);
+});
 
 /** Call `change` with a setting now, and with its opposite each time its button is pressed. */
 const setting = (name, button, change) => {
@@ -134,7 +157,10 @@ full.hidden = !document.fullscreenEnabled;
 full.addEventListener("click", () => {
   const change = document.fullscreenElement
     ? document.exitFullscreen()
-    : document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    : document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => {
+      // Where browsers allow it, a computer gets Escape. Holding it still leaves full screen.
+      if (document.body.classList.contains("computer")) return navigator.keyboard?.lock?.(["Escape"]);
+    });
   change.catch((error) => console.warn("Could not change to or from full screen:", error));
 });
 document.addEventListener("fullscreenchange", () => show("full", document.fullscreenElement ? "Exit full screen" : "Full screen"));
@@ -195,6 +221,7 @@ try {
     leave.abort();
     leave = new AbortController();
     useSticks(false);
+    useKeyboard(false);
     const game = gameAt(location.hash, games);
     listIsBehind = game !== undefined && !element("directory").hidden;
     element("directory").hidden = game !== undefined;

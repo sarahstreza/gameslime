@@ -1,22 +1,25 @@
 //! Draws one line at a time from video RAM, the layer registers and the palettes.
 //!
-//! The screen's size is only in [`WIDTH`] and [`HEIGHT`]. A larger variant is planned, so nothing
-//! else here may depend on what they are.
+//! The screen's size is in the [`Model`], and nothing else here depends on what it is.
 
 use crate::float;
 use crate::machine::Machine;
-use crate::memory::{BACKDROP, LAYERS, PALETTES, SPRITES, VIDEO};
+use crate::memory::{BACKDROP, LAYERS, PALETTES, SPRITES};
+use crate::model::{Model, Two};
 use crate::sprite::SpriteError;
 use crate::stop::Stop;
 use alloc::vec::Vec;
 use slime_state::{Reader, StateError, Writer, check};
 
-/// Pixels across the screen.
-pub const WIDTH: usize = 320;
-/// Pixels down the screen.
-pub const HEIGHT: usize = 240;
-/// Bytes in a picture: red, green, blue and 255 for each pixel, row by row.
+/// Pixels across the screen of Game Slime 2.
+pub const WIDTH: usize = Two::WIDTH;
+/// Pixels down that screen.
+pub const HEIGHT: usize = Two::HEIGHT;
+/// Bytes in its picture: red, green, blue and 255 for each pixel, row by row.
 pub const PICTURE_SIZE: usize = WIDTH * HEIGHT * 4;
+
+/// The most pixels across the screen of any model.
+pub(crate) const MOST_WIDTH: usize = 640;
 
 const LAYER_COUNT: usize = 4;
 /// Bytes from the registers of one layer to those of the next.
@@ -114,8 +117,9 @@ fn layer_word(address: u32) -> Option<(usize, usize)> {
 }
 
 impl Video {
-    pub fn new() -> Video {
-        let black = [0, 0, 0, 255].repeat(WIDTH * HEIGHT);
+    pub fn new<M: Model>() -> Video {
+        const { assert!(M::WIDTH <= MOST_WIDTH) };
+        let black = [0, 0, 0, 255].repeat(M::WIDTH * M::HEIGHT);
         Video { backdrop: 0, layers: [[0; LAYER_WORDS]; LAYER_COUNT], drawing: black.clone(), finished: black }
     }
 
@@ -128,7 +132,7 @@ impl Video {
     }
 
     /// Whether a register can hold a value. `None` if there is no such register.
-    pub fn accepts(address: u32, value: u16) -> Option<bool> {
+    pub fn accepts<M: Model>(address: u32, value: u16) -> Option<bool> {
         if address == BACKDROP {
             return Some(true);
         }
@@ -137,11 +141,11 @@ impl Video {
             0 => value <= ALL_MODES && value & (TRANSFORM | LINES) != TRANSFORM | LINES,
             2 => value <= 0x0FFF,
             // The high words of addresses.
-            6 | 10 | 38 => value <= 0xFF,
+            6 | 10 | 38 => value <= ((M::ADDRESSES - 1) >> 16) as u16,
             12 | 14 => value <= LARGEST,
             40 => value <= 256,
-            42 | 46 => usize::from(value) <= WIDTH,
-            44 | 48 => usize::from(value) <= HEIGHT,
+            42 | 46 => usize::from(value) <= M::WIDTH,
+            44 | 48 => usize::from(value) <= M::HEIGHT,
             _ => true,
         })
     }
@@ -174,7 +178,7 @@ impl Video {
         for (layer, words) in (0..).zip(&layers) {
             for (word, &value) in (0..).zip(words) {
                 let address = LAYERS + layer * LAYER_STRIDE + word * 2;
-                check(Video::accepts(address, value) == Some(true), "the layers")?;
+                check(Video::accepts::<Two>(address, value) == Some(true), "the layers")?;
             }
         }
         Ok((backdrop, layers))
@@ -268,20 +272,27 @@ impl Layer<'_> {
     }
 
     /// The columns of the screen that the layer may use on a line.
-    fn columns(&self, y: usize) -> core::ops::Range<usize> {
+    fn columns<M: Model>(&self, y: usize) -> core::ops::Range<usize> {
         let cut = |offset| usize::from(self.word(offset));
-        if (cut(44)..HEIGHT - cut(48)).contains(&y) { cut(42)..WIDTH - cut(46) } else { 0..0 }
+        if (cut(44)..M::HEIGHT - cut(48)).contains(&y) { cut(42)..M::WIDTH - cut(46) } else { 0..0 }
     }
 
     /// The bytes of video RAM from the address in a register on.
-    fn range<'a>(&self, video: &'a [u8], what: &'static str, offset: usize, size: usize) -> Result<&'a [u8], Stop> {
+    fn range<'a, M: Model>(
+        &self,
+        machine: &'a Machine<M>,
+        what: &'static str,
+        offset: usize,
+        size: usize,
+    ) -> Result<&'a [u8], Stop> {
         let address = self.long(offset);
-        let bytes = address.checked_sub(VIDEO).and_then(|start| video.get(start as usize..)?.get(..size));
+        let video = &machine.video;
+        let bytes = address.checked_sub(M::VIDEO.start).and_then(|start| video.get(start as usize..)?.get(..size));
         bytes.ok_or(Stop::Video(VideoError::Range { layer: self.number, what, address, size: size as u32 }))
     }
 
     /// Where the pixels of a line are, from the column `x` on. `None` if the layer is scaled to nothing.
-    fn walk(&self, machine: &Machine, y: usize, x: usize) -> Result<Option<Walk>, Stop> {
+    fn walk<M: Model>(&self, machine: &Machine<M>, y: usize, x: usize) -> Result<Option<Walk>, Stop> {
         let x = x as i64;
         let mode = self.word(0);
         if mode & LINES != 0 {
@@ -309,9 +320,9 @@ impl Layer<'_> {
     }
 
     /// Look up the layer's colors for some columns of a line. Clear ones become 0.
-    fn colors(
+    fn colors<M: Model>(
         &self,
-        machine: &Machine,
+        machine: &Machine<M>,
         y: usize,
         columns: core::ops::Range<usize>,
         out: &mut [u16],
@@ -331,9 +342,10 @@ impl Layer<'_> {
         }
         let (width, height) = (usize::from(width), usize::from(height));
         if tiles {
-            let map = self.range(video, "map", 8, width * height * 4)?.as_chunks::<4>().0;
+            let map = self.range(machine, "map", 8, width * height * 4)?.as_chunks::<4>().0;
             // Only the tiles that are shown have to be in video RAM.
-            let images = self.long(4).checked_sub(VIDEO).and_then(|start| video.get(start as usize..)).unwrap_or(&[]);
+            let images =
+                self.long(4).checked_sub(M::VIDEO.start).and_then(|start| video.get(start as usize..)).unwrap_or(&[]);
             let Some(walk) = self.walk(machine, y, columns.start)? else { return Ok(()) };
             let clear = &[0; TILE * TILE];
             let mut error = None;
@@ -361,12 +373,12 @@ impl Layer<'_> {
             return error.map_or(Ok(()), |error| Err(Stop::Video(error)));
         }
         if mode & KIND == INDEXED {
-            let pixels = self.range(video, "pixels", 4, width * height)?;
+            let pixels = self.range(machine, "pixels", 4, width * height)?;
             let Some(walk) = self.walk(machine, y, columns.start)? else { return Ok(()) };
             let palette = &palettes[palette];
             walk.look_up(out, width, height, wrap, |x, y| look_up_color(palette, pixels[y * width + x], offset));
         } else {
-            let pixels = self.range(video, "pixels", 4, width * height * 2)?.as_chunks::<2>().0;
+            let pixels = self.range(machine, "pixels", 4, width * height * 2)?.as_chunks::<2>().0;
             let address = self.long(4);
             if !address.is_multiple_of(2) {
                 return Err(Stop::Video(VideoError::Odd { layer: self.number, address }));
@@ -403,7 +415,7 @@ pub(crate) fn blend(line: &mut [u16], colors: &[u16], mode: u16, alpha: u16) {
     }
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// The last picture that was finished: red, green, blue and 255 for each pixel, row by row.
     pub fn picture(&self) -> &[u8] {
         &self.video_unit.finished
@@ -411,22 +423,23 @@ impl Machine {
 
     /// Draw a visible line from the state at this moment.
     pub(crate) fn draw_line(&mut self, y: usize) -> Result<(), Stop> {
-        let cuts = [0, 1, 2, 3].map(|number| self.video_unit.layer(number).columns(y));
+        let cuts = [0, 1, 2, 3].map(|number| self.video_unit.layer(number).columns::<M>(y));
         self.place_sprites(y, cuts.clone())?;
-        let mut line = [self.video_unit.backdrop; WIDTH];
+        let mut line = [self.video_unit.backdrop; MOST_WIDTH];
+        let line = &mut line[..M::WIDTH];
         for (number, columns) in (0..).zip(cuts) {
             let layer = self.video_unit.layer(number);
             let mode = layer.word(0);
             if mode & KIND != 0 && !columns.is_empty() {
-                let mut colors = [0; WIDTH];
+                let mut colors = [0; MOST_WIDTH];
                 let colors = &mut colors[columns.clone()];
                 layer.colors(self, y, columns.clone(), colors)?;
                 blend(&mut line[columns], colors, mode, layer.word(40));
             }
-            self.draw_sprites(y, number.into(), &mut line);
+            self.draw_sprites(y, number.into(), line);
         }
-        let target = self.video_unit.drawing[y * WIDTH * 4..].as_chunks_mut::<4>().0;
-        for (target, color) in target.iter_mut().zip(line) {
+        let target = self.video_unit.drawing[y * M::WIDTH * 4..][..M::WIDTH * 4].as_chunks_mut::<4>().0;
+        for (target, &mut color) in target.iter_mut().zip(line) {
             let channel = |shift: u32| {
                 let value = (color >> shift & 0x1F) as u8;
                 value << 3 | value >> 2

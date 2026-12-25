@@ -5,6 +5,7 @@
 
 use crate::machine::Machine;
 use crate::memory::{RAM, RAM_END};
+use crate::model::Model;
 use crate::stop::Stop;
 use crate::tables::{FINE_STEP, OCTAVE_STEP, QUARTER_SINE, STRENGTH};
 use alloc::vec;
@@ -127,17 +128,22 @@ pub enum SoundError {
 struct Source<'a> {
     rom: &'a [u8],
     ram: &'a [u8],
+    /// The addresses of their first bytes.
+    rom_start: u32,
+    ram_start: u32,
 }
 
 impl<'a> Source<'a> {
+    fn new<M: Model>(rom: &'a [u8], ram: &'a [u8]) -> Source<'a> {
+        Source { rom, ram, rom_start: M::ROM.start, ram_start: M::RAM.start }
+    }
+
     /// Memory from an address to the end of its region.
     fn from(self, address: u32) -> &'a [u8] {
-        match address {
-            0..RAM => self.rom.get(address as usize..),
-            RAM..RAM_END => self.ram.get((address - RAM) as usize..),
-            _ => None,
-        }
-        .unwrap_or(&[])
+        let part = |start, memory: &'a [u8]| {
+            memory.get(address.checked_sub(start)? as usize..).filter(|bytes| !bytes.is_empty())
+        };
+        part(self.rom_start, self.rom).or_else(|| part(self.ram_start, self.ram)).unwrap_or(&[])
     }
 }
 
@@ -898,16 +904,18 @@ impl Player {
     }
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Make the sound that is due at the start of a line.
     pub(crate) fn make_sound(&mut self, line: u16) {
-        let count = if line.is_multiple_of(2) { MOST } else { MOST - 1 };
-        self.sound.make(count, Source { rom: &self.cart.rom, ram: &self.ram });
+        let due = |line: u64| (line * SAMPLES_PER_FRAME as u64).div_ceil(M::LINES);
+        let count = due(u64::from(line) + 1) - due(line.into());
+        let memory = Source::new::<M>(&self.cart.rom, &self.ram);
+        self.sound.make(count as usize, memory);
     }
 
     /// Whether a register of the sound unit can take a value now.
     pub(crate) fn check_sound(&self, address: u32, value: u16) -> Result<(), Stop> {
-        let memory = Source { rom: &self.cart.rom, ram: &self.ram };
+        let memory = Source::new::<M>(&self.cart.rom, &self.ram);
         let register = match Register::at(address) {
             Some(Register::Synth(_, synth::PLAYING..) | Register::Player(_, player::POSITION..)) | None => {
                 return Err(Stop::ReadOnly(address));
@@ -928,7 +936,7 @@ impl Machine {
 
     /// Write to a register of the sound unit after `check_sound` has allowed it.
     pub(crate) fn store_sound(&mut self, address: u32, value: u16) {
-        let memory = Source { rom: &self.cart.rom, ram: &self.ram };
+        let memory = Source::new::<M>(&self.cart.rom, &self.ram);
         match Register::at(address) {
             Some(Register::Synth(channel, word)) => {
                 let synth = &mut self.sound.synths[channel];

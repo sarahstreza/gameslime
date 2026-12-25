@@ -3,22 +3,17 @@
 use crate::alu::Flags;
 use crate::cart::Cart;
 use crate::input::{PORTS, Port};
-use crate::memory::{RAM, RAM_END, SAVE_SIZE, TABLES, TABLES_END, VIDEO, VIDEO_END};
+use crate::memory::{TABLES, TABLES_END};
+use crate::model::{Model, Specs, Two};
 use crate::random::Random;
 use crate::scene::Scene;
 use crate::sound::Sound;
 use crate::sprite::Sprites;
 use crate::stop::{Report, Stop};
-use crate::video::{HEIGHT, Video};
+use crate::video::Video;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
-
-pub const CYCLES_PER_LINE: u64 = 1280;
-pub const LINES_PER_FRAME: u64 = 320;
-pub const CYCLES_PER_FRAME: u64 = CYCLES_PER_LINE * LINES_PER_FRAME;
-/// The first line of vertical blank.
-pub const VBLANK_LINE: u16 = HEIGHT as u16;
 
 pub(crate) const INT_VBLANK: u16 = 1;
 pub(crate) const INT_LINE: u16 = 2;
@@ -43,9 +38,27 @@ pub enum Sleep {
     UntilVblank,
 }
 
+/// The part of work RAM that the stack may use.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Stack {
+    pub low: u32,
+    /// Where `SP` is when the stack is empty.
+    pub high: u32,
+}
+
+/// Where the CPU goes at each interrupt, or 0. Their order is that of the bits of `INT_ENABLE`, and
+/// the first that is due goes first.
+pub(crate) type Handlers = [u32; HANDLERS.len()];
+const HANDLERS: [&str; 4] = ["vertical blank", "line", "timer", "keyboard"];
+
 #[derive(Clone, Debug)]
-pub struct Machine {
+pub struct Machine<M: Model = Two> {
     pub cart: Cart,
+    pub(crate) specs: Specs,
+    pub(crate) stack: Stack,
+    pub(crate) handlers: Handlers,
+    /// What only this model has.
+    pub(crate) devices: M::Devices,
     pub cpu: Cpu,
     pub(crate) ram: Vec<u8>,
     pub(crate) video: Vec<u8>,
@@ -62,6 +75,8 @@ pub struct Machine {
     pub(crate) halt: u64,
     /// Cycles since reset. The line and frame are worked out from it.
     pub(crate) cycles: u64,
+    /// The cycle at which the next line starts.
+    pub(crate) line_end: u64,
     pub(crate) int_enable: u16,
     pub(crate) line_target: u16,
     /// Interrupts that are due but have not run.
@@ -72,29 +87,42 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// Game Slime 2 with a cartridge.
     pub fn new(cart: Cart) -> Machine {
+        Machine::with_specs(cart, Two::SPECS)
+    }
+}
+
+impl<M: Model> Machine<M> {
+    pub(crate) fn with_specs(cart: Cart, specs: Specs) -> Machine<M> {
+        let stack = Stack { low: cart.stack_limit, high: M::RAM.start + specs.ram };
         Machine {
             cpu: Cpu {
                 r: [0; 16],
                 pc: cart.reset,
-                sp: RAM_END,
+                sp: stack.high,
                 flags: Flags::default(),
                 interrupts: false,
                 sleep: Sleep::Awake,
             },
+            stack,
+            handlers: [cart.vblank, cart.line, 0, 0],
+            devices: M::Devices::default(),
             cart,
-            ram: vec![0; (RAM_END - RAM) as usize],
-            video: vec![0; (VIDEO_END - VIDEO) as usize],
+            ram: vec![0; specs.ram as usize],
+            video: vec![0; specs.video as usize],
             tables: vec![0; (TABLES_END - TABLES) as usize],
-            save: vec![0; SAVE_SIZE],
+            save: vec![0; M::SAVE_SIZE],
             save_changed: false,
-            video_unit: Video::new(),
+            video_unit: Video::new::<M>(),
             sprites: Sprites::default(),
             sound: Sound::new(),
             scene: Scene::default(),
             ports: Default::default(),
             halt: 0,
             cycles: 0,
+            line_end: specs.cycles_per_line.into(),
+            specs,
             int_enable: 0,
             line_target: 0,
             pending: 0,
@@ -110,7 +138,7 @@ impl Machine {
         if let Some(report) = &self.stopped {
             return Err(report.clone());
         }
-        self.try_step().map_err(|reason| self.stop(reason))
+        self.try_step().or_else(|reason| M::recover(self, reason)).map_err(|reason| self.stop(reason))
     }
 
     /// Run until `frames` more frames have started.
@@ -118,9 +146,9 @@ impl Machine {
         if let Some(report) = &self.stopped {
             return Err(report.clone());
         }
-        let end = (self.cycles / CYCLES_PER_FRAME + frames) * CYCLES_PER_FRAME;
+        let end = (self.cycles / self.cycles_per_frame() + frames) * self.cycles_per_frame();
         while self.cycles < end {
-            if let Err(reason) = self.try_step() {
+            if let Err(reason) = self.try_step().or_else(|reason| M::recover(self, reason)) {
                 return Err(self.stop(reason));
             }
         }
@@ -137,7 +165,7 @@ impl Machine {
         let result = if self.pending != 0 && self.cpu.interrupts {
             self.enter_interrupt()
         } else if self.cpu.sleep != Sleep::Awake {
-            Ok(CYCLES_PER_LINE - self.cycles % CYCLES_PER_LINE)
+            Ok(self.line_end - self.cycles)
         } else {
             self.execute()
         };
@@ -160,19 +188,28 @@ impl Machine {
         report
     }
 
+    /// The machine's speed and memory.
+    pub fn specs(&self) -> Specs {
+        self.specs
+    }
+
+    pub(crate) fn cycles_per_frame(&self) -> u64 {
+        u64::from(self.specs.cycles_per_line) * M::LINES
+    }
+
     /// Cycles since reset.
     pub fn cycles(&self) -> u64 {
         self.cycles
     }
 
-    /// The line being drawn, 0-319.
+    /// The line being drawn, from 0.
     pub fn line(&self) -> u16 {
-        (self.cycles / CYCLES_PER_LINE % LINES_PER_FRAME) as u16
+        (self.cycles / u64::from(self.specs.cycles_per_line) % M::LINES) as u16
     }
 
     /// Frames since reset. Wraps.
     pub fn frame(&self) -> u16 {
-        (self.cycles / CYCLES_PER_FRAME) as u16
+        (self.cycles / self.cycles_per_frame()) as u16
     }
 
     /// Text written to the debug log.
@@ -188,7 +225,7 @@ impl Machine {
     /// Put earlier save RAM back, before the game starts.
     ///
     /// # Panics
-    /// If it is not [`SAVE_SIZE`] bytes.
+    /// If its size is wrong.
     pub fn load_save(&mut self, save: &[u8]) {
         self.save.copy_from_slice(save);
     }
@@ -200,19 +237,19 @@ impl Machine {
 
     /// The lowest bit of the number of vertical blanks that have started.
     pub(crate) fn vblank_parity(&self) -> u8 {
-        let blank_lines = LINES_PER_FRAME - u64::from(VBLANK_LINE);
-        (((self.cycles + blank_lines * CYCLES_PER_LINE) / CYCLES_PER_FRAME) & 1) as u8
+        let blank_lines = M::LINES - M::HEIGHT as u64;
+        let blank = blank_lines * u64::from(self.specs.cycles_per_line);
+        (((self.cycles + blank) / self.cycles_per_frame()) & 1) as u8
     }
 
     #[inline]
     fn advance(&mut self, cycles: u64) -> Result<(), Stop> {
         let end = self.cycles + cycles;
-        let mut line_end = self.cycles - self.cycles % CYCLES_PER_LINE + CYCLES_PER_LINE;
         // Only a copy can take several lines.
-        while end >= line_end {
-            self.cycles = line_end;
+        while end >= self.line_end {
+            self.cycles = self.line_end;
+            self.line_end += u64::from(self.specs.cycles_per_line);
             self.start_line()?;
-            line_end += CYCLES_PER_LINE;
         }
         self.cycles = end;
         Ok(())
@@ -221,11 +258,10 @@ impl Machine {
     /// What happens on a line's first cycle, before the next instruction.
     fn start_line(&mut self) -> Result<(), Stop> {
         let line = self.line();
-        if line < VBLANK_LINE {
-            self.draw_line(line.into())?;
-        }
+        // Everything else happens even if the line cannot be drawn.
+        let drawn = if usize::from(line) < M::HEIGHT { self.draw_line(line.into()) } else { Ok(()) };
         self.make_sound(line);
-        if line == VBLANK_LINE {
+        if usize::from(line) == M::HEIGHT {
             self.finish_picture();
             self.finish_scene();
             self.update_input();
@@ -237,20 +273,18 @@ impl Machine {
         if line == self.line_target {
             self.pending |= self.int_enable & INT_LINE;
         }
-        Ok(())
+        M::start_line(self, line);
+        drawn
     }
 
     fn enter_interrupt(&mut self) -> Result<u64, Stop> {
-        let (bit, vector, name) = if self.pending & INT_VBLANK != 0 {
-            (INT_VBLANK, self.cart.vblank, "vertical blank")
-        } else {
-            (INT_LINE, self.cart.line, "line")
-        };
+        let number = self.pending.trailing_zeros() as usize;
+        let vector = self.handlers[number];
         if vector == 0 {
-            return Err(Stop::NoHandler(name));
+            return Err(Stop::NoHandler(HANDLERS[number]));
         }
         self.push_for_interrupt()?;
-        self.pending &= !bit;
+        self.pending &= !(1 << number);
         self.cpu.interrupts = false;
         self.cpu.sleep = Sleep::Awake;
         self.cpu.pc = vector;

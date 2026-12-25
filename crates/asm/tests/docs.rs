@@ -2,7 +2,8 @@
 
 mod common;
 use common::{PROLOGUE2, build_with, fragment_with, png, wav};
-use slime_asm::{names, names2};
+use slime_asm::{names, names_station, names2};
+use slime_core2::keyboard::KEYS;
 
 const DOCS: [(&str, &str); 3] = [
     ("ASM.md", include_str!("../../../docs/ASM.md")),
@@ -15,6 +16,12 @@ const DOCS2: [(&str, &str); 3] = [
     ("2/ASM.md", include_str!("../../../docs/2/ASM.md")),
     ("2/ISA.md", include_str!("../../../docs/2/ISA.md")),
     ("2/SPEC.md", include_str!("../../../docs/2/SPEC.md")),
+];
+
+/// The pages about Slime Station 1.
+const DOCS_STATION: [(&str, &str); 2] = [
+    ("station/ASM.md", include_str!("../../../docs/station/ASM.md")),
+    ("station/SPEC.md", include_str!("../../../docs/station/SPEC.md")),
 ];
 
 /// Every block of a language in a document, with its line number.
@@ -106,6 +113,60 @@ fn every_example_for_game_slime_2_assembles() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
     assert!(count >= 12, "only {count} examples were found");
+}
+
+#[test]
+fn every_example_for_slime_station_1_assembles() {
+    let mut count = 0;
+    for (document, text) in DOCS_STATION {
+        for (line, example) in blocks(text, "asm") {
+            count += 1;
+            let result = build_with(&example, &[]);
+            assert!(result.is_ok(), "{document}, add {} to these line numbers:\n{:?}", line - 1, result.err());
+        }
+    }
+    assert!(count >= 1, "only {count} examples were found");
+}
+
+/// Every register is in the SPEC with its address, and every name that the console does not have is in
+/// the assembler's page.
+#[test]
+fn the_names_of_slime_station_1_are_documented() {
+    let [(_, assembler), (_, spec)] = DOCS_STATION;
+    let mut shown: Vec<String> = Vec::new();
+    for line in spec.lines().filter(|line| line.starts_with("| `$FF") || line.starts_with("| +")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (name, address) = (spans(cells[3])[0], cells[1].trim_matches('`'));
+        let address = match address.strip_prefix('$') {
+            Some(hex) => i64::from_str_radix(hex, 16).unwrap(),
+            None => address.parse().unwrap(),
+        };
+        assert_eq!(names_station::value(name), Some(address), "{name}");
+        shown.push(name.into());
+    }
+    assert_eq!(shown.len(), 23 + 3);
+    // Rows of keys, whose numbers go up by one from the first.
+    let mut keys = 0;
+    for line in section(assembler, "### Keys", "## Running it").lines().filter(|line| line.contains("`KEY_")) {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let (first, last) = cells[1].split_once('–').unwrap();
+        let (first, last): (i64, i64) = (first.parse().unwrap(), last.parse().unwrap());
+        for name in spans(cells[2]) {
+            let value = names_station::value(name).unwrap_or_else(|| panic!("there is no {name}"));
+            assert!((first..=last).contains(&value), "{name}");
+        }
+        for (number, name) in KEYS.iter().filter(|(number, _)| (first..=last).contains(&i64::from(*number))) {
+            shown.push(format!("KEY_{}", name.to_uppercase()));
+            assert_eq!(names_station::value(shown.last().unwrap()), Some((*number).into()));
+            keys += 1;
+        }
+    }
+    assert_eq!(keys, KEYS.len(), "a key is in no row");
+    shown.extend(spans(assembler).into_iter().map(String::from));
+    for name in names_station::all().filter(|name| names2::value(name) != names_station::value(name)) {
+        assert!(shown.iter().any(|known| known == name), "`{name}` is not in docs/station/ASM.md");
+    }
+    assert_eq!(names_station::value("SAVE"), None);
 }
 
 /// Every register is in the SPEC with its address, and every built-in name is in the assembler's page.

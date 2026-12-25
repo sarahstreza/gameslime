@@ -1,14 +1,17 @@
-//! Writes what is particular to a Game Slime 2 cartridge: its instructions and its header.
+//! Writes what is particular to a program for Game Slime 2 or Slime Station 1: its instructions and
+//! its header.
 
+use crate::console::Console;
 use crate::error::{Result, problem};
 use crate::eval::{Place, Value, long};
 use crate::expr::Expr;
 use crate::instruction::{Instruction, Operand};
 use crate::output::writes_to_rom;
 use crate::program::Program;
-use slime_core2::cart::{FEATURES, STICKS, VERSION};
+use slime_core2::cart::{FEATURES, STICKS};
 use slime_core2::isa::{self, Half, Tail};
-use slime_core2::memory::{ADDRESSES, REGISTERS};
+use slime_core2::memory::REGISTERS;
+use slime_core2::{Model, Station, Two};
 
 const HERE: Place = Place::Bank(0);
 
@@ -73,12 +76,13 @@ impl Program<'_> {
         if value.bank.is_some() && instruction.stores_at_a_number() {
             return writes_to_rom();
         }
-        let Some(address) = u32::try_from(value.number).ok().filter(|address| *address < ADDRESSES) else {
-            return problem(format!("the address is {}", value.number), "use $000000 to $FFFFFF");
+        let last = self.console.last_address();
+        let Some(address) = u32::try_from(value.number).ok().filter(|address| i64::from(*address) <= last) else {
+            return problem(format!("the address is {}", value.number), format!("use $000000 to ${last:06X}"));
         };
         let is_jump = matches!(instruction.operands[..], [Operand::Target(_)]);
         let is_byte = name.starts_with("ldb") || name == "stb";
-        if is_byte && address >= REGISTERS {
+        if is_byte && address & !0xFFFF == REGISTERS {
             return problem(
                 format!("`{name}` uses one byte, but the hardware's registers are whole words"),
                 if name == "stb" { "use `stw`" } else { "use `ldw`" },
@@ -108,7 +112,7 @@ impl Program<'_> {
             }
         }
         rom[0x08..0x0C].copy_from_slice(b"SLIM");
-        rom[0x0C] = VERSION;
+        rom[0x0C] = if self.console == Console::Station { Station::VERSION } else { Two::VERSION };
         let length = rom.len() as u32;
         rom[0x0D..0x10].copy_from_slice(&length.to_le_bytes()[..3]);
         let stack_limit = (self.end_of_variables() as u32).next_multiple_of(2);

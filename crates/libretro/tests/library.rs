@@ -327,6 +327,9 @@ fn bad_cartridges_are_explained() {
     assert!(!core.load(b"not a cartridge"));
     let messages = seen(|seen| std::mem::take(&mut seen.messages));
     assert_eq!(messages, ["Cannot start this cartridge: the ROM is 15 bytes, not 1 to 256 whole banks of 16,384"]);
+    assert!(!core.load(&build("games/station/station")));
+    let messages = seen(|seen| std::mem::take(&mut seen.messages));
+    assert_eq!(messages, ["This core does not run programs for Slime Station 1 yet. The web page does."]);
     // Nothing is loaded, and nothing minds.
     core.run();
     core.reset();

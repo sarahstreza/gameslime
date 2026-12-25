@@ -46,6 +46,10 @@ impl Core {
                 return false;
             }
         };
+        if console.has_keyboard() {
+            self.frontend.report("This core does not run programs for Slime Station 1 yet. The web page does.");
+            return false;
+        }
         self.frontend.describe_pads(console.uses_sticks());
         self.frontend.describe_memory(&mut console);
         self.console = Some(console);

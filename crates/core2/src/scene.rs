@@ -5,8 +5,9 @@
 
 use crate::float;
 use crate::geometry::{self, Camera, Corner, Light, MOST_CORNERS, Matrix, Mover, RawCorner, Shade, Vector};
-use crate::machine::{CYCLES_PER_FRAME, CYCLES_PER_LINE, Machine};
-use crate::memory::{PALETTES, RAM_END, SPRITES, VIDEO};
+use crate::machine::Machine;
+use crate::memory::{PALETTES, SPRITES};
+use crate::model::{Model, Two};
 use crate::raster::{self, Canvas, Fog, Paint, Point, Texture, area};
 use crate::stop::Stop;
 use crate::video::{BLEND, DIRECT, INDEXED, KIND, PALETTE_SIZE};
@@ -53,6 +54,8 @@ const SHINY: u16 = 0x800;
 const BOTH_SIDES: u16 = 0x1000;
 const ALL_MODES: u16 = KIND | BLEND | SMOOTH | CLAMP | FLAT | SHINY | BOTH_SIDES;
 
+/// The unit has a clock of its own, which is the same whatever the speed of the CPU.
+const CYCLES_PER_LINE: u64 = 1280;
 // Cycles that things take.
 const COMMAND_COST: u64 = 16;
 const PLACE_COST: u64 = 64;
@@ -62,8 +65,12 @@ const TRIANGLE_COST: u64 = 8;
 const DRAWN_COST: u64 = 44;
 /// Pixels of a new picture that are cleared in a cycle.
 const CLEARED: u64 = 16;
-/// The most that a list can take.
-pub const MOST_CYCLES: u64 = 8 * CYCLES_PER_FRAME;
+/// The most frames that a list can take.
+const MOST_FRAMES: u64 = 8;
+/// The same in cycles.
+const fn most_cycles<M: Model>() -> u64 {
+    MOST_FRAMES * M::LINES * CYCLES_PER_LINE
+}
 
 /// What is wrong with a list of commands.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -167,7 +174,7 @@ impl Scene {
     pub fn read(from: &mut Reader, cycles: u64) -> core::result::Result<Scene, StateError> {
         let is_busy: bool = from.value()?;
         let ready: u64 = from.value()?;
-        check(ready <= cycles + MOST_CYCLES, "the 3D unit")?;
+        check(ready <= cycles + most_cycles::<Two>(), "the 3D unit")?;
         Ok(Scene { ready: is_busy.then_some(ready), time: from.value()?, ..Scene::default() })
     }
 
@@ -304,7 +311,7 @@ struct Material {
 
 impl Material {
     /// How to draw it, from what is in video RAM now.
-    fn paint<'a>(&self, machine: &'a Machine) -> Paint<'a> {
+    fn paint<'a, M: Model>(&self, machine: &'a Machine<M>) -> Paint<'a> {
         let kind = self.mode & KIND;
         let palettes = machine.tables[(PALETTES - SPRITES) as usize..].as_chunks::<PALETTE_SIZE>().0;
         let palette = (&palettes[usize::from(self.palette >> 8)], self.palette as u8);
@@ -329,25 +336,33 @@ struct State {
     lights: Option<Vec<Light>>,
     fog: Option<Fog>,
     materials: Vec<Material>,
+    /// Cycles so far, and the most there can be.
     cycles: u64,
+    limit: u64,
     corners: Vec<Corner>,
 }
 
 /// Bytes at an even address, wholly in ROM or work RAM.
-fn read<'a>(machine: &'a Machine, what: &'static str, address: u32, size: usize) -> Result<Record<'a>> {
-    let bytes = if address < RAM_END && address.is_multiple_of(2) { machine.bytes(address) } else { None };
+fn read<'a, M: Model>(machine: &'a Machine<M>, what: &'static str, address: u32, size: usize) -> Result<Record<'a>> {
+    let bytes = if address.is_multiple_of(2) { machine.program_memory(address) } else { None };
     let bytes = bytes.and_then(|bytes| bytes.get(..size));
     bytes.map(|bytes| Record { what, bytes }).ok_or(SceneError::Range { what, address, size: size as u32 })
 }
 
 /// The place of pixels in video RAM.
-fn find_pixels(machine: &Machine, what: &'static str, address: u32, size: u32, direct: bool) -> Result<usize> {
-    let start = address.checked_sub(VIDEO).map(|start| start as usize);
+fn find_pixels<M: Model>(
+    machine: &Machine<M>,
+    what: &'static str,
+    address: u32,
+    size: u32,
+    direct: bool,
+) -> Result<usize> {
+    let start = address.checked_sub(M::VIDEO.start).map(|start| start as usize);
     let fits = start.filter(|start| start + size as usize <= machine.video.len());
     fits.filter(|start| !direct || start % 2 == 0).ok_or(SceneError::Pixels { what, address, size })
 }
 
-fn read_material(machine: &Machine, record: Record) -> Result<Material> {
+fn read_material<M: Model>(machine: &Machine<M>, record: Record) -> Result<Material> {
     let mode = record.check_word("MODE", 0, |mode| mode & !ALL_MODES == 0 && mode & KIND != 1)?;
     let is_on = |bit| mode & bit != 0;
     let mut material = Material {
@@ -388,11 +403,11 @@ impl State {
     /// Take time.
     fn spend(&mut self, cycles: u64) -> Result<()> {
         self.cycles += cycles;
-        if self.cycles <= MOST_CYCLES { Ok(()) } else { Err(SceneError::TooLong) }
+        if self.cycles <= self.limit { Ok(()) } else { Err(SceneError::TooLong) }
     }
 
     /// Start on a picture. Returns where it goes, with the colors that it has now.
-    fn picture(&mut self, machine: &Machine, address: u32, canvas: &mut Canvas) -> Result<Stored> {
+    fn picture<M: Model>(&mut self, machine: &Machine<M>, address: u32, canvas: &mut Canvas) -> Result<Stored> {
         let record = read(machine, "picture", address, PICTURE_SIZE)?;
         let side = |size| (1..=LARGEST_PICTURE).contains(&size);
         let width = record.check_word("WIDTH", 4, side)?;
@@ -422,7 +437,7 @@ impl State {
         Ok(stored)
     }
 
-    fn read_camera(&mut self, machine: &Machine, address: u32) -> Result<()> {
+    fn read_camera<M: Model>(&mut self, machine: &Machine<M>, address: u32) -> Result<()> {
         let record = read(machine, "camera", address, CAMERA_SIZE)?;
         let at = record.vector(POSITION, 0)?;
         record.check_word("MODE", 18, |mode| mode == 0)?;
@@ -436,7 +451,7 @@ impl State {
         Ok(())
     }
 
-    fn read_lights(&mut self, machine: &Machine, count: u16, address: u32) -> Result<()> {
+    fn read_lights<M: Model>(&mut self, machine: &Machine<M>, count: u16, address: u32) -> Result<()> {
         let records = read(machine, "lights", address, usize::from(count) * LIGHT_SIZE)?;
         let mut lights = Vec::new();
         for bytes in records.bytes.chunks_exact(LIGHT_SIZE) {
@@ -459,7 +474,7 @@ impl State {
         Ok(())
     }
 
-    fn read_fog(&mut self, machine: &Machine, address: u32) -> Result<()> {
+    fn read_fog<M: Model>(&mut self, machine: &Machine<M>, address: u32) -> Result<()> {
         let record = read(machine, "fog", address, FOG_SIZE)?;
         let (start, end) = (record.number("START", 0)?, record.number("FULL", 4)?);
         record.check_word("last word", 10, |word| word == 0)?;
@@ -468,7 +483,7 @@ impl State {
         Ok(())
     }
 
-    fn read_materials(&mut self, machine: &Machine, count: u16, address: u32) -> Result<()> {
+    fn read_materials<M: Model>(&mut self, machine: &Machine<M>, count: u16, address: u32) -> Result<()> {
         let records = read(machine, "materials", address, usize::from(count) * MATERIAL_SIZE)?;
         self.materials.clear();
         for bytes in records.bytes.chunks_exact(MATERIAL_SIZE) {
@@ -478,7 +493,7 @@ impl State {
     }
 
     /// Where the parts of one copy of a mesh are.
-    fn read_places(&mut self, machine: &Machine, address: u32, parts: u16) -> Result<Vec<Matrix>> {
+    fn read_places<M: Model>(&mut self, machine: &Machine<M>, address: u32, parts: u16) -> Result<Vec<Matrix>> {
         self.spend(u64::from(parts) * PLACE_COST)?;
         let records = read(machine, "places", address, usize::from(parts) * PLACE_SIZE)?;
         let mut places: Vec<Matrix> = Vec::with_capacity(parts.into());
@@ -503,9 +518,9 @@ impl State {
     }
 
     /// Draw copies of a mesh.
-    fn draw_mesh(
+    fn draw_mesh<M: Model>(
         &mut self,
-        machine: &Machine,
+        machine: &Machine<M>,
         count: u16,
         address: u32,
         places: u32,
@@ -531,7 +546,7 @@ impl State {
             let places = self.read_places(machine, at, parts)?;
             if !camera.misses(&places[0], radius) {
                 self.move_corners(corners, scale, &places, &camera)?;
-                self.draw_triangles(triangles, &camera, &paints, canvas)?;
+                self.draw_triangles(triangles, &camera, &paints, machine.specs.scene_pixels, canvas)?;
             }
         }
         Ok(())
@@ -560,7 +575,15 @@ impl State {
         Ok(())
     }
 
-    fn draw_triangles(&mut self, records: &[u8], camera: &Camera, paints: &[Paint], canvas: &mut Canvas) -> Result<()> {
+    /// `speed` is how many pixels the unit draws in a cycle.
+    fn draw_triangles(
+        &mut self,
+        records: &[u8],
+        camera: &Camera,
+        paints: &[Paint],
+        speed: u32,
+        canvas: &mut Canvas,
+    ) -> Result<()> {
         self.spend((records.len() / TRIANGLE_SIZE) as u64 * TRIANGLE_COST)?;
         let mut points = [Point::default(); MOST_CORNERS];
         for bytes in records.chunks_exact(TRIANGLE_SIZE) {
@@ -577,20 +600,20 @@ impl State {
             if count == 0 {
                 continue;
             }
-            let mut cycles = DRAWN_COST;
+            let mut pixels = 0;
             for i in 2..count {
                 let triangle = [&points[0], &points[i - 1], &points[i]];
                 if area(triangle) > 0 {
-                    cycles += canvas.triangle(triangle, &paints[usize::from(number)], self.fog);
+                    pixels += canvas.triangle(triangle, &paints[usize::from(number)], self.fog);
                 }
             }
-            self.spend(cycles)?;
+            self.spend(DRAWN_COST + pixels.div_ceil(speed.into()))?;
         }
         Ok(())
     }
 }
 
-impl Machine {
+impl<M: Model> Machine<M> {
     /// Draw all the pictures of a list, and put each in video RAM after exchanging it with what was there.
     /// Returns the cycles that it takes, or the number of the command that has a problem.
     fn run_list(
@@ -599,7 +622,7 @@ impl Machine {
         canvas: &mut Canvas,
         pictures: &mut Vec<Stored>,
     ) -> core::result::Result<u64, (u16, SceneError)> {
-        let mut state = State::default();
+        let mut state = State { limit: most_cycles::<M>(), ..State::default() };
         let mut picture = None;
         for number in 0.. {
             // The time limit ends a list long before its number is too large.
@@ -702,7 +725,8 @@ impl Machine {
         self.scene.canvas = canvas;
         let cycles = result.map_err(|(command, problem)| Stop::Scene { command, problem })?;
         self.scene.pictures = pictures;
-        self.scene.ready = Some(self.cycles + cycles);
+        let cpu_cycles = (cycles * u64::from(self.specs.cycles_per_line)).div_ceil(CYCLES_PER_LINE);
+        self.scene.ready = Some(self.cycles + cpu_cycles);
         self.scene.time = cycles.div_ceil(CYCLES_PER_LINE) as u16;
         Ok(())
     }

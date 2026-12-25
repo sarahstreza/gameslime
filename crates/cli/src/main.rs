@@ -2,13 +2,15 @@
 
 mod input;
 
-use input::Script;
+use input::{Input, Script, Sockets};
 use slime_asm::Map;
 
 use slime_core::sound::SAMPLE_RATE;
 use slime_core::video::SCREEN;
 use slime_core::{Cart, Machine, SAVE_SIZE};
 use slime_core2::input::Pad;
+use slime_core2::keyboard::KeyEvent;
+use slime_core2::{Machine as Machine2, Model, Station, Two};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -16,7 +18,8 @@ const USAGE: &str = "usage:
   slime asm <game.asm>                          write game.slime and game.map
   slime run <game.slime> [options]              play, then print the debug log and registers
     --frames <count>    how long to play, at 60 frames per second (default 60)
-    --input <file>      play with scripted buttons: lines such as `60 port1 +right`
+    --input <file>      play with scripted buttons and keys: lines such as
+                        `60 port1 +right` and `60 type \"hello\"`
     --png <file>        save the last finished picture
     --wav <file>        save the sound
     --save-in <file>    start with this save RAM instead of zeros
@@ -119,10 +122,10 @@ fn write_wav(path: &str, samples: &[[i16; 2]]) -> Result<(), String> {
     std::fs::write(path, file).map_err(|error| format!("{path}: {error}"))
 }
 
-fn read_script(options: &Options, sticks: bool) -> Result<Script, String> {
-    let Some(path) = options.input else { return Script::parse("", "", sticks) };
+fn read_script(options: &Options, sockets: Sockets) -> Result<Script, String> {
+    let Some(path) = options.input else { return Script::parse("", "", sockets) };
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let script = Script::parse(path, &text, sticks)?;
+    let script = Script::parse(path, &text, sockets)?;
     match script.last_frame() {
         Some(last) if last >= options.frames => Err(format!(
             "{path}: error: input on frame {last} comes after the end, because only {} frames play\n  fix: use `--frames {}` or more",
@@ -149,18 +152,28 @@ fn read_save(path: &str, size: usize) -> Result<Vec<u8>, String> {
 fn run(options: &Options) -> Result<(), String> {
     let path = options.path;
     let rom = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    if slime_core2::cart::is_for_this_console(&rom) {
-        return run2(options, rom);
+    let refused = |error: slime_core2::CartError| format!("{path}: {error}");
+    if slime_core2::cart::is_for::<Two>(&rom) {
+        let cart = slime_core2::Cart::load(rom).map_err(refused)?;
+        return run2(options, Machine2::new(cart), false, |_, _| {});
+    }
+    if slime_core2::cart::is_for::<Station>(&rom) {
+        let machine = Machine2::station(rom).map_err(refused)?;
+        return run2(options, machine, true, |machine, event| machine.add_key(event));
     }
     let mut machine = Machine::new(Cart::load(rom).map_err(|error| format!("{path}: {error}"))?);
     if let Some(path) = options.save_in {
         machine.load_save(&read_save(path, SAVE_SIZE)?);
     }
     machine.set_pad(0, Some(0));
-    let script = read_script(options, false)?;
+    let script = read_script(options, Sockets::default())?;
     let mut sound = Vec::new();
     let result = (0..options.frames).try_for_each(|frame| {
-        script.changes(frame).for_each(|(port, pad)| machine.set_pad(port, Some(pad.held)));
+        for input in script.changes(frame) {
+            if let Input::Pad(port, pad) = input {
+                machine.set_pad(*port, Some(pad.held));
+            }
+        }
         let result = machine.run_frames(1);
         let new = machine.take_samples();
         if options.wav.is_some() {
@@ -183,19 +196,28 @@ fn run(options: &Options) -> Result<(), String> {
     Ok(())
 }
 
-/// The same for Game Slime 2.
-fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
+/// The same for Game Slime 2 and for Slime Station 1. `add_key` gives a key to a machine that has a
+/// keyboard.
+fn run2<M: Model>(
+    options: &Options,
+    mut machine: Machine2<M>,
+    keyboard: bool,
+    add_key: impl Fn(&mut Machine2<M>, KeyEvent),
+) -> Result<(), String> {
     let path = options.path;
-    let cart = slime_core2::Cart::load(rom).map_err(|error| format!("{path}: {error}"))?;
-    let mut machine = slime_core2::Machine::new(cart);
     if let Some(path) = options.save_in {
         machine.load_save(&read_save(path, machine.save().len())?);
     }
     machine.set_pad(0, Some(Pad::default()));
-    let script = read_script(options, machine.cart.sticks)?;
+    let script = read_script(options, Sockets { sticks: machine.cart.sticks, keyboard })?;
     let mut sound = Vec::new();
     let result = (0..options.frames).try_for_each(|frame| {
-        script.changes(frame).for_each(|(port, pad)| machine.set_pad(port, Some(pad)));
+        for input in script.changes(frame) {
+            match input {
+                Input::Pad(port, pad) => machine.set_pad(*port, Some(*pad)),
+                Input::Keys(events) => events.iter().for_each(|event| add_key(&mut machine, *event)),
+            }
+        }
         let result = machine.run_frames(1);
         let new = machine.take_samples();
         if options.wav.is_some() {
@@ -205,7 +227,7 @@ fn run2(options: &Options, rom: Vec<u8>) -> Result<(), String> {
     });
     println!("{}", String::from_utf8_lossy(machine.log()));
     if let Some(path) = options.png {
-        write_png(path, machine.picture(), [slime_core2::video::WIDTH, slime_core2::video::HEIGHT])?;
+        write_png(path, machine.picture(), [M::WIDTH, M::HEIGHT])?;
     }
     if let Some(path) = options.wav {
         write_wav(path, &sound)?;

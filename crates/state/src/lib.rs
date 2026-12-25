@@ -36,6 +36,8 @@ pub struct Layout {
 pub enum StateError {
     /// A machine that has stopped cannot go on, so it has no state worth keeping.
     Stopped,
+    /// Not every machine has states yet.
+    Missing,
     /// There are fewer bytes than a state of this console has.
     Size {
         expected: usize,
@@ -230,6 +232,7 @@ impl<'a> Reader<'a> {
 impl fmt::Display for StateError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            StateError::Missing => write!(f, "this machine has no save states"),
             StateError::Stopped => write!(f, "the game has stopped, so there is no state to save"),
             StateError::Size { expected, actual } => {
                 write!(f, "the save state has {actual} bytes, not {expected}; part of the file is missing")

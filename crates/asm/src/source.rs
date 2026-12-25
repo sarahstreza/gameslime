@@ -205,8 +205,8 @@ impl Expander<'_> {
     /// Add the lines that a quest file stands for.
     fn quests(&mut self, path: &str, text: &str) {
         let at = |line| Location { file: path.into(), line };
-        if self.console == Console::Two {
-            let message = "quest files do not work on Game Slime 2 yet".into();
+        if self.console != Console::One {
+            let message = format!("quest files do not work on {} yet", self.console.title());
             self.error(&at(1), None, Problem { message, fix: "write the tables in assembly".into() });
             self.quests_missing = true;
             return;
@@ -269,8 +269,11 @@ impl Expander<'_> {
                     "`.console` is not the first line of the program",
                     "move it to the top of the file that the assembler starts with",
                 ),
-                [Token::Number(1 | 2, _)] => Ok(()),
-                _ => problem("`.console` needs the number of a console", "write `.console 1` or `.console 2`"),
+                [Token::Number(1..=3, _)] => Ok(()),
+                _ => problem(
+                    "`.console` needs the number of a console",
+                    "write `.console 1`, `.console 2` or `.console 3`",
+                ),
             },
             [Token::Directive(name), ..] if name == ".endm" => problem("there is no macro to end", "remove `.endm`"),
             [Token::Name(name), rest @ ..] if self.macros.contains_key(name) && args::named(statement).is_none() => {

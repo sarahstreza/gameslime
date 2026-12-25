@@ -5,6 +5,7 @@
 //! gives the same ones.
 
 mod console2;
+mod station;
 
 use slime_core::isa::{self, Half, Op, Tail};
 use slime_core::machine::Sleep;
@@ -32,6 +33,7 @@ pub const CASES: &[Case] = &[
     ("Game Slime 2: sounds", console2::sounds),
     ("Game Slime 2: scenes", console2::scenes),
     ("Game Slime 2: save states", console2::states),
+    ("Slime Station 1", station::station),
 ];
 
 /// The number of cases, for the WASM host.
