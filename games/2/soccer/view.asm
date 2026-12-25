@@ -430,7 +430,8 @@ SKY_WAY    = 12
 SKY_SHADOW = 24
 SKY_SIZE   = 28
 SKIES      = 3
-SKY_EVENING = 1                       ; the second one
+SKY_DAY     = 0                       ; the first one
+SKY_EVENING = 1
 skies:  .word rgb(112, 176, 236), rgb(255, 255, 255), rgb(150, 156, 176), rgb(180, 172, 150), rgb(240, 240, 240), 100
         .float -0.75, 1.1, -0.6
         .long shadow_day_mesh

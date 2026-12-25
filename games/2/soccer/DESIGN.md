@@ -19,10 +19,16 @@ There are four countries with two divisions of 12 clubs: 96 clubs with 18 player
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | A match with all its rules and its presentation, between any two clubs, against the console, somebody else or by itself | Built |
-| 2 | A season: 22 matches, results of all the others, tables, promotion and relegation, saved | Planned |
+| 2 | A season: 22 matches, results of all the others, tables, promotion and relegation, saved | Built |
 | 3 | A manager: lineups, transfers, a budget, training, injuries, players who grow and age, and a board that can lose its patience, over many seasons | Planned |
 
-Any match of a season can be played or left to the console.
+## A season
+
+- **Every league goes on**, not only the one with the player's club. The results of the others come from how good the clubs are, and from chance. Each goal gets a scorer.
+- **Any match can be skipped**, and only its result seen. Nobody has to play 22 matches to see how a season ends.
+- **It is saved after every round.** A match that is left early has not happened, and waits. Whoever wants another try can have it.
+- **Two clubs change places** between the divisions of a country, and the next season begins with the same club.
+- **Only the results are kept.** Tables are worked out from them when somebody looks. [`season.asm`](season.asm) has what is saved.
 
 ## A match
 

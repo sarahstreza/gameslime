@@ -288,8 +288,9 @@ title_begins:
 
 title_lines:
         line word_quick, 0, 0
+        line word_season, 0, 0
         line word_settings, 0, 0
-TITLE_LINES = 2
+TITLE_LINES = 3
 word_quick:    .byte "QUICK MATCH", 0
 word_settings: .byte "SETTINGS", 0
 word_slime:    .byte "SLIME FC", 0
@@ -370,8 +371,13 @@ title:  call circle_camera
         cmp  r0, #0
         jeq  @quick
         cmp  r0, #1
+        jeq  @season
+        cmp  r0, #2
         jeq  @settings
         ret
+@season:
+        movp p0, #season_begins
+        jmp  go_to
 @quick: movp p0, #choosing_begins
         jmp  go_to
 @settings:
@@ -519,14 +525,22 @@ ROLE_PAD_2   = 2
         .var choice_sky, 2
         .var choice_ground, 2
         .var choosing, 2              ; which side, or 2 for the match itself
+        .var choice_own, 2            ; 1 while a club for a season is chosen, on the first card alone
         .var choice_row, 2
 CHOICE_ROWS = 4
 choice_limits: .word 3, COUNTRIES, DIVISIONS, LEAGUE_CLUBS
 choice_vars: .long choice_role, choice_country, choice_division, choice_club
         .var chosen_before, 2         ; 1 once two clubs have been chosen
 
+; A club for a season.
+choose_own:
+        mov  r0, #1
+        stw  [choice_own], r0
+        jmp  choose
 choosing_begins:
-        ldw  r0, [chosen_before]
+        mov  r0, #0
+        stw  [choice_own], r0
+choose: ldw  r0, [chosen_before]
         test r0, r0
         jne  @again
         mov  r0, #1
@@ -628,11 +642,17 @@ show_clubs:
         jne  @next
         movp p7, #people + SHOW_ONE * PERSON_SIZE
         movf p0, #-0.52
+        ldw  r2, [choice_own]
+        test r2, r2
+        jeq  @both
+        movf p0, #0.6
         call @stand
+        jmp  @look
+@both:  call @stand
         movp p7, #people + SHOW_TWO * PERSON_SIZE
         movf p0, #0.52
         call @stand
-        mov  r0, #1
+@look:  mov  r0, #1
         stw  [hide_ball], r0
         ; They look at the ball, which nobody sees, between them and the camera.
         movf p0, #-3
@@ -670,12 +690,23 @@ draw_choice:
         clear_page 0
         box  0, 0, SCREEN_WIDTH, 24, COLOR_DEEP
         box  0, 23, SCREEN_WIDTH, 1, COLOR_GOLD
-        large word_quick, 160, 3, WHITE
+        movp p0, #word_quick
+        ldw  r2, [choice_own]
+        test r2, r2
+        jeq  @head
+        movp p0, #word_new_season
+@head:  mov  r2, #160
+        mov  r3, #3
+        mov  r4, #WHITE
+        call draw_large_centered
         mov  r8, #0
         call draw_club
+        ldw  r2, [choice_own]
+        test r2, r2
+        jne  @foot
         mov  r8, #1
         call draw_club
-        box  0, FOOT_LINE - 3, SCREEN_WIDTH, 17, COLOR_DEEP
+@foot:  box  0, FOOT_LINE - 3, SCREEN_WIDTH, 17, COLOR_DEEP
         ldw  r0, [choosing]
         cmp  r0, #2
         jeq  @match
@@ -938,6 +969,8 @@ choose_clubs:
         ret
 @up:    ldw  r0, [choice_row]
         sub  r0, #1
+        ldw  r1, [choice_own]         ; it is always the pad that plays it
+        cmp  r0, r1
         jges @row
         mov  r0, #CHOICE_ROWS - 1
         jmp  @row
@@ -945,7 +978,7 @@ choose_clubs:
         add  r0, #1
         cmp  r0, #CHOICE_ROWS
         jltu @row
-        mov  r0, #0
+        ldw  r0, [choice_own]
 @row:   stw  [choice_row], r0
         effect sound_move
         jmp  draw_choice
@@ -959,6 +992,9 @@ choose_clubs:
 @title: movp p0, #title_begins
         jmp  go_to
 @next:  effect sound_choose
+        ldw  r0, [choice_own]
+        test r0, r0
+        jne  own_chosen
         ldw  r0, [choosing]
         add  r0, #1
         stw  [choosing], r0
@@ -1532,12 +1568,24 @@ start_match:
         add  r8, #1
         cmp  r8, #2
         jne  @side
-        movp p0, #0
-        call play_tune
-        ldw  r0, [choice_ground]
-        stw  [ground_large], r0
+        movp p0, #choosing_begins
+        stp  [match_back], p0
+        stp  [match_left], p0
         ldw  r0, [choice_sky]
         ldw  r1, [choice_ground]
+        .var match_back, 4            ; the stage after a match, and after one that was left early
+        .var match_left, 4
+; The two teams come out. In: r0 = the sky, r1 = 0 for a small ground. Changes everything.
+enter_match:
+        stw  [ground_large], r1
+        push r0
+        push r1
+        mov  r0, #1
+        stw  [with_people], r0
+        movp p0, #0
+        call play_tune
+        pop  r1
+        pop  r0
         call begin_match
         mov  r0, #1
         stw  [in_match], r0
@@ -1606,11 +1654,14 @@ pause:  call use_list
         cmp  r0, #2
         jeq  @settings
         cmp  r0, #3
-        jeq  leave_match
+        jeq  @leave
 @go_on: call clear_hud
         movp p0, #playing
         stp  [stage], p0
         ret
+@leave: call end_match
+        ldp  p0, [match_left]
+        jmp  go_to
 @sheet: movp p0, #pause_begins
         stp  [sheet_back], p0
         ; The one with the pad first.
@@ -1629,14 +1680,12 @@ pause:  call use_list
         jmp  go_to
 @done:  ret
 
-leave_match:
+end_match:
         mov  r0, #0
         stw  [in_match], r0
         call end_crowd
         movp p0, #title_song
-        call play_tune
-        movp p0, #choosing_begins
-        jmp  go_to
+        jmp  play_tune
 
 ; ---- Before the kick-off: the camera comes down, and the clubs are named
 
@@ -1750,7 +1799,9 @@ full_time:
         call move_all
         call after_half
         jeq  @done
-        jmp  leave_match
+        call end_match
+        ldp  p0, [match_back]
+        jmp  go_to
 @done:  ret
 
 ; Fifteen minutes give some breath back. Changes p0 and p1.

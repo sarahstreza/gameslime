@@ -42,7 +42,7 @@
   },
   {
     "game": "2/soccer",
-    "about": "Soccer between 96 clubs of four countries that you have never heard of. For Game Slime 2. Quick matches against the console, a second pad, or just to watch, with all the rules, replays and team sheets. A season and a manager's job come next.",
+    "about": "Soccer between 96 clubs of four countries that you have never heard of. For Game Slime 2. Quick matches against the console, a second pad, or just to watch, and whole seasons with promotion and relegation. A manager's job comes next.",
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Run and aim"], ["B", "Pass · hold to defend"], ["A", "Shoot · tackle"],
       ["Y", "Cross · slide"], ["X", "Through ball · keeper out"], ["R2", "Sprint"], ["L2", "Shield · jockey"],
