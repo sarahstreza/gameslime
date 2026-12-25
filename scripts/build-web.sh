@@ -13,7 +13,14 @@ rm -rf target/site
 mkdir -p target/site
 cp -r web "$files"
 cp target/wasm32-unknown-unknown/release/slime_web.wasm "$files/slime.wasm"
-scripts/build-games.sh "$files"
+cargo build --quiet --release --locked -p slime-cli
+mkdir "$files/2"
+for game in games/*.asm games/2/*.asm; do
+  target/release/slime asm "$game"
+  cartridge=${game%.asm}.slime
+  mv "$cartridge" "$files/${cartridge#games/}"
+  rm "${game%.asm}.map"
+done
 node scripts/make-directory.mjs "$files"
 
 mv "$files/index.html" target/site/

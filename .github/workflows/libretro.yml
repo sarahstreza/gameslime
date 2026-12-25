@@ -36,11 +36,8 @@ jobs:
         env:
           SLIME_LIBRARY: ${{ github.workspace }}/target/libretro/linux-armv7/slime_libretro.so
           CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUNNER: qemu-arm -L /usr/arm-linux-gnueabihf
-      - run: scripts/build-games.sh target/games
       - uses: actions/upload-artifact@v7
         with: { name: states-from-x86, path: target/states, if-no-files-found: error, retention-days: 1 }
-      - uses: actions/upload-artifact@v7
-        with: { name: games, path: target/games, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
         with: { name: libretro-linux-x86_64, path: target/libretro/linux-x86_64, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
