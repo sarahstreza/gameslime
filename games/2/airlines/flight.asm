@@ -178,7 +178,7 @@ move_surfaces:
         mulf p4, p3                   ; the elevator
         ldp  p5, [want_roll]          ; the ailerons
         ldp  p6, [want_yaw]           ; the rudder
-        ldw  r0, [helped]
+        ldw  r0, [holds_itself]
         test r0, r0
         jeq  @move
         ldw  r0, [wheels_down]
@@ -872,7 +872,7 @@ move_plane:
         ldw  r2, [time_rate]
         cmp  r2, #1
         jeq  @nods
-        ldw  r2, [helped]
+        ldw  r2, [holds_itself]
         test r2, r2
         jeq  @nods
         ldp  p0, [fast_climb]

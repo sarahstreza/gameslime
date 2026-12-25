@@ -322,7 +322,7 @@ say_pressure:
         jmp  add_number
 altimeter_name: .byte "ALTIMETER ", 0
 qnh_name:       .byte "QNH ", 0
-pressures: .word 2998, 1015, 3021, 1023, 2979, 1009, 2954, 1000, 3007, 1018
+pressures: .word 2998, 1015, 3021, 1023, 2979, 1009, 2954, 1000, 3007, 1018, 2984, 1010
 
 say_side:
         ldw  r0, [pattern_side]
@@ -836,6 +836,7 @@ list_items:
         jeq  @flies
         ldp  p7, [near_ports + NEAR_PORT]
         dial ATIS
+        dial DELIVERY
         dial GROUND
         dial TOWER
         dial APPROACH
@@ -852,6 +853,7 @@ list_items:
         ldp  p7, [goal]
         dial APPROACH
 @hand:  item choose_hand, hand_label
+        item choose_pilot, pilot_label
         ; The list may have become shorter.
         ldw  r0, [item_count]
         sub  r0, #1
@@ -862,12 +864,14 @@ list_items:
 @done:  ret
 again_label: .byte "SAY AGAIN", 0
 hand_label:  .byte "TUNE BY HAND, WITH < AND >", 0
+pilot_label: .byte "AUTOPILOT (Y)", 0
 
 ; Open it. Changes everything.
 open_radio:
         mov  r0, #1
         stw  [radio_open], r0
         mov  r0, #0
+        stw  [pilot_page], r0
         stw  [report_time], r0        ; the report of a landing is in the same place
         stw  [radio_item], r0
         stw  [radio_top], r0
@@ -995,7 +999,7 @@ close_radio:
         mov  r0, #0
         stw  [radio_open], r0
         fill_bytes 0, TEXT + RADIO_ROW * 64 * 4, 11 * 64 * 4
-        ret
+        jmp  show_rate
 
 ; What the buttons do with the radio, before the plane gets them. Changes everything.
 use_radio:
@@ -1014,7 +1018,12 @@ use_radio:
         jeq  @moves
         effect sound_click
         jmp  close_radio
-@moves: ldw  r0, [radio_item]
+@moves: ldw  r0, [pilot_page]
+        test r0, r0
+        jne  use_pilot
+        test r4, #PAD_Y
+        jne  choose_pilot
+        ldw  r0, [radio_item]
         test r4, #PAD_DOWN
         jeq  @up
         add  r0, #1
@@ -1103,6 +1112,11 @@ use_radio:
 
 choose_hand:
         ret
+choose_pilot:
+        mov  r0, #1
+        stw  [pilot_page], r0
+        effect sound_click
+        jmp  show_pilot
 choose_dial:
         ldw  r0, [p7 + ITEM_TUNE]
         call tune_to

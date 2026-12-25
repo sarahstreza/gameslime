@@ -40,6 +40,11 @@ MOON_AT   = SUN_AT + count(sun) * 2
 RAIN_AT   = MOON_AT + count(moon) * 2
 MARK_AT   = RAIN_AT + count(rain_drop) * 2
 WAY_AT    = MARK_AT + count(goal_mark) * 2
+BAR_X_AT  = WAY_AT + count(goal_way_mark) * 2
+BAR_Y_AT  = BAR_X_AT + count(bar_across) * 2
+COURSE_AT = BAR_Y_AT + count(bar_along) * 2
+SIDE_AT   = COURSE_AT + count(course_arrow) * 2
+GLIDE_AT  = SIDE_AT + count(course_middle) * 2
 ; map.asm has 256 KB from $1A0000 on.
 TILES     = VIDEO + $1F0000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
@@ -106,6 +111,11 @@ load_art:
         copy_asset map_ring, RING_AT
         copy_asset goal_mark, MARK_AT
         copy_asset goal_way_mark, WAY_AT
+        copy_asset bar_across, BAR_X_AT
+        copy_asset bar_along, BAR_Y_AT
+        copy_asset course_arrow, COURSE_AT
+        copy_asset course_middle, SIDE_AT
+        copy_asset glide_mark, GLIDE_AT
         copy_asset office_night, OFFICE_NIGHT_AT
         copy_asset suburb_night, SUBURB_NIGHT_AT
         copy_asset city_night, CITY_NIGHT_AT

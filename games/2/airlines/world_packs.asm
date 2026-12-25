@@ -54,6 +54,7 @@
         .asset world_land, data, file="art/world.land"
         .asset hill_pack, data, file="art/hills.pack"
         .asset airport_pack, data, file="art/airports.pack"
+        .asset beacon_pack, data, file="art/beacons.pack"
 
 fine_packs:
         .long seattle_land

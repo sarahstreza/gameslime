@@ -47,6 +47,11 @@
         .asset map_ring, direct, file="art/map_ring.png"
         .asset goal_mark, direct, file="art/goal_mark.png"
         .asset goal_way_mark, direct, file="art/goal_way_mark.png"
+        .asset bar_across, direct, file="art/bar_across.png"
+        .asset bar_along, direct, file="art/bar_along.png"
+        .asset course_arrow, direct, file="art/course_arrow.png"
+        .asset course_middle, direct, file="art/course_middle.png"
+        .asset glide_mark, direct, file="art/glide_mark.png"
 
         .asset conifers, mesh, file="art/conifers.obj"
         .asset round_trees, mesh, file="art/round_trees.obj"

@@ -183,7 +183,7 @@ move_dials:
         addf p0, #PANEL_TOP + 79.0
         ftoi p0, p0
         stw  [SHOW_SPRITES + SIGN_TRIM * SPRITE_SIZE + SPRITE_Y], r0
-        ret
+        jmp  place_needles
 
 ; Out: r0 = where the nose points from magnetic north. Changes p1.
 magnetic_heading:
