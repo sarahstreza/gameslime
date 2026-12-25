@@ -51,7 +51,7 @@ A throwaway prototype: Game Slime 2's own code, changed to this screen and clock
 | Write one changed block of 64 KB for good | 0.8 ms |
 | Space that the browser allows | 10 GB |
 
-The finished games in the computer, at 640×480 on the page itself, on the same server, with somebody pressing buttons. The time is from the start of a frame's work to its end. Half of the frames take less than the first number, and 95 of 100 less than the second:
+What is finished, in the computer at 640×480 on the page itself, on the same server, with somebody pressing buttons. The time is from the start of a frame's work to its end. Half of the frames take less than the first number, and 95 of 100 less than the second:
 
 | All the work of a frame | One thread | With 3 workers |
 |---|---|---|
@@ -62,6 +62,9 @@ The finished games in the computer, at 640×480 on the page itself, on the same 
 | Slime FC | 11.0 and 16.2 ms | 7.0 and 9.4 ms |
 | Slime Wing | 16.7 and 25.1 ms | 7.9 and 9.5 ms |
 | Chrome | 17.6 and 27.3 ms | 13.8 and 15.7 ms |
+| Jelly, a demo of 2,000 triangles for the computer itself | 7.1 and 11.0 ms | 6.0 and 10.1 ms |
+
+These frames ran one right after the other. At 60 a second it gets better still: most lists start in vertical blank, near the end of a frame, so the workers draw in the pause before the next one, and the computer rarely has to wait.
 
 What follows from it:
 
@@ -367,13 +370,13 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first five are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
+Each step is one pull request, ending in something that runs on the page. The first six are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge, and [`games/station/jelly.asm`](../../games/station/jelly.asm) one with 3D.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. On a device that is too slow, a game falls back to an enlarged picture.
 4. **The kernel of Ooze** (built): files, loading programs, running several, and system calls. A shell and a few programs show them.
 5. **The rest of the shell and the tools** (built), and the cartridge that installs and upgrades Ooze.
-6. **3D of its own**, drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
+6. **3D of its own** (built), drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
 7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
 8. **The mouse and the graphical operating system**, with a design of its own first.

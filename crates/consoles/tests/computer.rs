@@ -16,12 +16,16 @@ const DOWN: u8 = 81;
 
 /// Assemble a file, or `source` as if it were a file in the folder `games/station`.
 fn build(name: &str, source: Option<&str>) -> Vec<u8> {
+    assemble(name, source).rom
+}
+
+fn assemble(name: &str, source: Option<&str>) -> slime_asm::Output {
     let first = Path::new(GAMES).join(name);
     let read = |path: &str| match source {
         Some(source) if Path::new(path) == first => Ok(source.as_bytes().to_vec()),
         _ => std::fs::read(path).map_err(|error| error.to_string()),
     };
-    slime_asm::assemble(first.to_str().unwrap(), &read).unwrap_or_else(|errors| panic!("{name}: {}", errors[0])).rom
+    slime_asm::assemble(first.to_str().unwrap(), &read).unwrap_or_else(|errors| panic!("{name}: {}", errors[0]))
 }
 
 /// A program that logs `letter` and the port it came from, and sleeps. It is `size` bytes longer than
@@ -211,4 +215,22 @@ fn dates_are_those_of_slime_disk() {
     run(&mut m, 260);
     let expected: String = times.iter().map(|time| date::to_text(*time) + "\n").collect();
     assert_eq!(log(&m), expected);
+}
+
+#[test]
+fn jelly_shows_2000_triangles_60_times_a_second() {
+    let bar = |m: &Machine<Station>| {
+        let tile = |column: u32| m.peek(Station::VIDEO.start + 0xC000 + column * 4).unwrap();
+        (0..80).map(|column| char::from(tile(column) / 2 + 32)).collect::<String>()
+    };
+    let jelly = assemble("jelly.asm", None);
+    let mut m = station(Some(jelly.rom));
+    run(&mut m, 420);
+    assert!(bar(&m).starts_with(" 2,000 triangles at 640x480, 60 pictures a second."), "{}", bar(&m));
+    // It draws two eyes. The number of triangles is the second word of a mesh.
+    let triangles = [("board", 1), ("shadow", 1), ("eye", 2), ("body", 1)].map(|(name, count)| {
+        let (at, _, _) = jelly.map.variables.iter().find(|(_, _, other)| other == name).unwrap();
+        count * u32::from(u16::from_le_bytes([m.peek(at + 2).unwrap(), m.peek(at + 3).unwrap()]))
+    });
+    assert_eq!(triangles.iter().sum::<u32>(), 2000, "{triangles:?}");
 }

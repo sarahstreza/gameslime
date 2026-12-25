@@ -15,6 +15,13 @@
     "pictureFrame": 300
   },
   {
+    "game": "station/jelly",
+    "disk": "station/station.disk",
+    "about": "A slime of jelly on a chessboard, in 3D made for Slime Station 1: 2,000 triangles at 640×480, 60 times a second. Poke it.",
+    "controls": [["◀ ▶ ▲ ▼", "Look around"], ["Space", "Poke"]],
+    "pictureFrame": 420
+  },
+  {
     "game": "station/hello",
     "disk": "station/station.disk",
     "about": "A cartridge for Slime Station 1. The computer starts it instead of its disk.",
