@@ -100,11 +100,13 @@ for (const [name, art, ...lists] of [
   }
 });
 
-test("the drums and blasts are what their script makes", (t) => {
+for (const [what, script, folder] of [
+  ["the drums and blasts", "make-sounds.mjs", "shared/sounds"], ["the crowd of soccer", "make-soccer-sounds.mjs", "soccer/sounds"],
+]) test(`${what}: the sounds are what their script makes`, (t) => {
   const made = mkdtempSync(join(tmpdir(), "sounds-"));
   t.after(() => rmSync(made, { recursive: true }));
-  execFileSync(process.execPath, [fileURLToPath(new URL("make-sounds.mjs", import.meta.url)), made]);
-  const kept = fileURLToPath(new URL("../games/2/shared/sounds", import.meta.url));
+  execFileSync(process.execPath, [fileURLToPath(new URL(script, import.meta.url)), made]);
+  const kept = fileURLToPath(new URL(`../games/2/${folder}`, import.meta.url));
   assert.deepEqual(readdirSync(kept).sort(), readdirSync(made).sort());
   for (const name of readdirSync(made)) {
     const [a, b] = [kept, made].map((folder) => readFileSync(join(folder, name)));
