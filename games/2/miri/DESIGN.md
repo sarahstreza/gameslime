@@ -1,12 +1,12 @@
 # Miri the Slime Girl: design
 
-A platformer for Game Slime 2, with the console's mascot. She runs, melts into a ball, and skates. The source will be in this folder.
+A platformer for Game Slime 2, with the console's mascot. She runs, melts into a ball, and skates.
 
-Status: **draft**. Nothing is built. This page has a proposal for everything, so that there is something to disagree with. [What is not settled](#not-settled) is listed at the end.
+This page holds the decisions that the code cannot show. Numbers that a test room can correct are first guesses until it has.
 
 ## Idea
 
-**One girl, three ways to move.** Each is the best at one thing and bad at another, and she changes between them in the middle of a move. A stage is fun when the player keeps changing.
+**One girl, three ways to move.** Each is the best at one thing and bad at another, and she changes between them in the middle of a move.
 
 | | Good at | Bad at |
 |---|---|---|
@@ -14,7 +14,34 @@ Status: **draft**. Nothing is built. This page has a proposal for everything, so
 | **Ball** | Gaps, cracks, grates, rolling downhill, hitting things | Jumping, climbing |
 | **Blades** | Speed, rails, long jumps, tricks | Stopping, small platforms |
 
-Deep Slime already is a game about exploring with a slime that squeezes through gaps. This one is about flow: stages with a start and a goal, which get better the more often they are played.
+**Flow is what the game is about.** Going fast has to feel wonderful, and staying fast has to be only just possible. Speed always runs out, and the next rail, slope or trick is what gives it back. A good run is one long save. Everything else on this page gives way to that.
+
+Deep Slime already is a game about exploring with a slime that squeezes through gaps. This one has stages with a start and an end, which get better the more often they are played.
+
+## Story
+
+Miri grew up as a little slime in a forest full of magic. Then **Grubbly Industries** came to bulldoze it and make products out of its energy. The attack fails, and in what it leaves behind Miri finds a pair of roller blades from the company's own factory. They become the way she gets around, and she sets out from the forest to the company's headquarters.
+
+**Maximillion Grubbly** leads the company. He has built a machine that fills him with the energy of the forest. It keeps him young and makes him look wicked, and it is driving him mad. He has all the energy of a cartoon supervillain, and enjoys it. The game ends with him beaten and the megafactory destroyed.
+
+- **It is a world of its own**, with no salt and nobody from the other games.
+- **She has the blades from the first stage on**, because she finds them in the opening.
+- **Short cutscenes between stages** tell most of it. One or two longer talks come at turning points inside stages.
+
+## Miri
+
+Young, spunky and very fashionable. There is a picture of her that sets the look:
+
+| | |
+|---|---|
+| Skin | Mint green, shiny, with drops running down |
+| Hair | Long, wavy and made of slime. Teal, turning violet at the ends, which drip. One lock falls between her eyes, and one curls up from the top of her head |
+| In her hair | A violet pixel heart, a pink clip, yellow stars and a violet pixel skull |
+| Face | Large violet eyes with a pink heart in each, one small fang, a very wide smile |
+| Clothes | A loose black shirt that leaves her shoulders bare, with a pixel slime and hearts on it, and a black choker with a smiley |
+| Around her | Dark blue and violet, with neon outlines in pink and teal, pixel hearts and stars, and speech like `:3` |
+
+As a ball she is the slime on her shirt.
 
 ## Controls
 
@@ -25,9 +52,9 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 | ◀ ▶ | Run | Roll | Skate, brake | |
 | A | Jump, higher for longer | Hop | Jump | Jump off |
 | ▼ | Become a ball, for as long as it is held | | The same, at the same speed | Drop off |
-| B | Put on the blades, with a push | | Ground: push. Air: trick | Trick |
+| B | Put on the blades, with a push | | Ground: push, when slow. Air: trick | Trick |
 
-- **Nothing takes the blades off but standing still.** They go away when she stops. A button for it would be pressed by accident when a trick comes a moment late, and that would end the run.
+- **Nothing takes the blades off but standing still**, or being hit hard. A button for it would be pressed by accident when a trick comes a moment late, and that would end the run.
 - **B in the air on foot** puts on the blades too, so that she lands rolling.
 - **Landing on a rail always puts on the blades.** Nobody should fall through one for being in the wrong form.
 - **The ball stays a ball** while there is no room to stand up, even when ▼ is let go. After it, she is back on her blades if she still rolls fast, and otherwise on foot.
@@ -35,92 +62,75 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 
 ## Moving
 
-First guesses, for the test room to correct. Blocks are 16×16 pixels, and the screen is 20 by 15 of them.
-
-| | Value |
-|---|---|
-| Size on foot and on blades | About 40 pixels high, so gaps of 1 or 2 blocks stop her |
-| Size as a ball | 14×14, for gaps of 1 block |
-| Speed on foot | 2.25 pixels per frame |
-| Speed on blades | 6, and 7.5 for a while after a trick or a push |
-| Jump | 4 blocks high |
-
-- **Two kinds of physics.** On foot and in the air she has a speed in x and y. On blades, on a rail and as a rolling ball she has one speed along the ground, which slopes add to or take from.
+- **Two kinds of physics.** In the air she has a speed in x and y. On the ground and on a rail she has one speed along it, which slopes add to or take from.
 - **Ground is at most 45 degrees steep. Everything steeper is a rail**, loops as well. A rail is a list of points and she has a place on it, so a loop needs no special rules for walls and ceilings.
-- **Speed must be readable.** She is a third of the way from the back edge of the screen when she is fast, so 213 pixels are ahead of her. That is 0.6 seconds at 6 pixels per frame, and under half a second at 7.5. So what is ahead of a fast player shows itself early, with arrows, rails and rows of things to collect, and a fast route never has a blind drop.
+- **A steep slope that ends is a ramp.** She flies off it when she is fast, and stays on the ground when she is not.
+- **Skating alone is not flow.** Holding a direction gets her to 4 pixels per frame and no further. Flow starts at 5, and the most is 8. Above 4 she slows down all the time, so from the top she has 2 to 3 seconds before it ends.
+- **Speed must be readable.** She is a third of the way from the back edge of the screen when she is fast, so 213 pixels are ahead of her: 0.6 seconds at 6 pixels per frame, and under half a second at 8. So what is ahead shows itself early, with arrows, rails and rows of things to collect, and a fast route never has a blind drop.
 
 ## Tricks
 
-- **Tricks are fuel.** Each one that ends before she lands adds to a push that she gets on landing. There are no points, so there is one reason to do them and it is felt at once.
-- **Three of them:** B is short, ◀ or ▶ with B is longer, ▲ with B is the longest. The longer, the bigger the push. ▼ is free for the ball.
-- **Landing in the middle of one is a wipeout:** she splats, gets up and has lost her speed. It never costs health.
+- **A trick gives points and speed, and only when it is landed.** All that ended before she touches the ground pay out at once.
+- **Three of them:** B alone is short, ◀ or ▶ against the way she goes makes it longer, and ▲ the longest. Longer ones give more of both. The longest does not fit into a jump from flat ground, so it needs a ramp, a rail or a drop.
+- **The chain is how flow counts.** Each trick and each rail adds 1 to it and is worth its points times the chain. It ends when she has been out of flow for a while, wipes out or is hit.
+- **Landing in the middle of one is a wipeout:** she splats, gets up, and has lost most of her speed and the chain. It never costs health.
+
+## Health
+
+- **She has 20 points of slime.** A usual hit takes 5, light ones 2, and the worst 10.
+- **What she loses splashes off her** and is gone in half a second. It shows how bad it was, and cannot be picked up again.
+- **Small glens fill her up.** They are common in the forest and rare in the factory, so the way in gets harder without foes that hit harder.
+- **Checkpoints, and no lives.** With no slime left she starts at the last one. A fall takes 5 and goes back to safe ground.
 
 ## Slime
 
 - **Gaps of one block** in walls are for rolling through.
-- **Grates and cracks** in floors, walls and ceilings are thinner than she is. She flows through on her own once she is a ball and pushes against one.
-- **Falling or rolling as a ball hurts foes**, and so does landing on them on foot. On blades at full speed she knocks small ones aside, because stopping for them would spoil the run.
+- **Grates** in floors, walls and ceilings are thinner than she is. She flows through once she is a ball and pushes against one, but not at speed, so that a fast ball can roll over them.
+- **A fast ball breaks things**, and so do blades in flow, because stopping for a crate would spoil the run.
 
 ## Stages
 
-- **Two routes that cross.** The high one has rails and ramps, and is fast. The low one has gaps and grates, and has the secrets. Falling off the high one lands on the low one and not in a pit.
-- **Three hidden things in each stage**, and each needs a different form to reach it.
-- **Three hits, checkpoints, and no lives.** A fall costs one hit and goes back to the last safe ground.
-- **The clock counts up.** It is never a limit. The best time is kept.
-- **Size:** up to 1,024 by 64 blocks, one byte each in work RAM. That is 45 seconds at full speed without a stop, and some minutes for someone who looks around.
-- **Text again.** A stage is made of pieces of up to 64 blocks across, one character for each block, as in Deep Slime's rooms. Edges and corners get their tiles from their neighbors. Rails are points beside the text.
+- **Six worlds of two stages, and each stage ends with a boss.** That makes 12 of both.
+- **Keys open the boss.** Each stage has a few things to solve, reach or destroy before the way to its boss is open. They stand where the two routes meet, so that nobody has to go back for one.
+- **Two routes that cross.** The high one has rails and ramps, and is fast. The low one has gaps and grates. Falling off the high one lands on the low one and not in a pit.
+- **Three secrets in each stage**, and each needs a different form to reach it.
+- **The clock counts up.** It is never a limit. The best time and the most points are kept.
+- **Size:** up to 1,024 by 64 blocks of 16×16 pixels, one byte each in work RAM. That is 45 seconds at 6 pixels per frame, and some minutes for someone who looks around.
+- **Text again.** A stage is made of pieces, one character for each block, as in Deep Slime's rooms. Edges get their tiles from their neighbors. Rails are lines and curves beside the text.
+
+The worlds are a proposal, for the story to correct:
+
+| World | Place | Glens |
+|---|---|---|
+| 1 | The forest | Everywhere |
+| 2 | Its edge, where the bulldozers are | Many |
+| 3 | Pipes and dams that carry the energy away | Some |
+| 4 | The company's town, over its roofs | Few |
+| 5 | The megafactory | One in each stage |
+| 6 | The headquarters, and Maximillion on top | Almost none |
 
 ## Drawing
 
 - **2D, with hard pixels.** The world is tiles, and Miri and all others are sprites.
 - **Sprites turn by themselves**, so she can lean with a slope or a loop without art for each angle, and stretch when she jumps, lands and melts.
 - **Miri is drawn by a script** from a skeleton: a pose is a set of angles, and the script paints her over it. A new move is then a few poses and not a new drawing, and she looks the same in all of them.
-- **Her hair is alive.** It is a few sprites that follow her head a moment late, so it streams at full speed and wobbles when she stops.
-- **Four layers:** a sky, a far and a near background at different speeds, and the stage. Signs and numbers are sprites.
+- **Her hair is alive.** Its ends are sprites that follow her head a moment late, so it streams at full speed and wobbles when she stops.
+- **Flow can be seen:** copies of her trail behind for as long as it lasts.
 - **The 3D unit is for special moments**, such as a boss. The stages do not need it.
-
-A picture of 48×48 pixels takes 2,304 bytes, so 120 of Miri take 270 KB of the 2 MB of video RAM. The map of a layer is at most 128 tiles wide, so stages load their columns while she moves.
 
 ## Sound
 
-FM and drums as in the other games, with a bass that small speakers can play. If the story has people who talk, they sing vowels as in Slime Wing. Its [`voices.asm`](../wing/voices.asm) moves to `shared` then.
-
-## Story
-
-Being written. The game needs these from it, and nothing above depends on them:
-
-- Who Miri is, how she looks, and what she wants
-- What the places are, since each gives a world its look and its one new idea
-- Who is in the way: small foes, bosses and whoever is behind it
-- What the hidden things are, and what lies around everywhere to collect
-- How it is told: talking before and after stages, or without words
-- Whether it is the world of Slime Wing, with its salt
+FM and drums as in the other games, with a bass that small speakers can play. People who talk sing vowels as in Slime Wing. Its [`voices.asm`](../wing/voices.asm) moves to `shared` then.
 
 ## Plan
 
 | Stage | Contents | Status |
 |---|---|---|
-| 1 | **A test room** without art or foes: all three forms, slopes, a rail, a loop, gaps and grates, tricks. It goes on the page, and changes until moving through it is fun | Next |
-| 2 | **Her look**: Miri in all three forms, from the script | |
-| 3 | **One whole stage**, as good as the game will be: art, foes, music, checkpoints, hidden things, times | |
-| 4 | **The first world**: its other stages, its boss, the map, saving, and how the story is told | |
+| 1 | **A test room** with all three forms, slopes, rails, a loop, gaps, grates, tricks and things that hurt, but without real art or foes. It goes on the page, and changes until moving through it is fun | Next |
+| 2 | **Her look**: Miri in all three forms, as in her picture | |
+| 3 | **One whole stage**, as good as the game will be: art, foes, keys, a boss, music, checkpoints, secrets, times | |
+| 4 | **The first world**: its other stage, the map, saving, and the opening | |
 | 5 | **The other worlds** and the ending | |
 | 6 | **Racing a ghost** of the best run in each stage | |
 
 The test room comes first because everything else depends on it. The sizes of gaps, jumps and slopes are in every stage, so they cannot change after stage 3.
-
-Tests, as for the other games: every picture is ready in time, each form fits through what it should and nothing else, no place in a stage is a trap, and a player in the test finishes every stage.
-
-## Not settled
-
-| Question | Proposal |
-|---|---|
-| Which console, and 2D or 3D | Game Slime 2, in 2D |
-| How the blades go on and off | B, and standing still |
-| How long the blades last | As long as she moves |
-| Whether she has the blades from the start | Yes, all three forms |
-| What tricks are for | Speed only, no points |
-| What happens to someone who is hit | Three hits, checkpoints, no lives |
-| How fast it is | 6 pixels per frame, by feel in the test room |
-| How large the game is | 4 worlds, each with 3 stages and a boss |
-| How she looks, and whose world it is | From the story |
