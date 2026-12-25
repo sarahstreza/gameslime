@@ -172,7 +172,7 @@ fn lists_folders() {
     );
     assert_eq!(
         command(&mut m, "ls Notes notes nothing"),
-        "Notes:\na b\nnotes\nnothing: There is no such file or folder\n"
+        "notes\nnothing: There is no such file or folder\nNotes:\na b\n"
     );
     command(&mut m, "cd Notes");
     assert!(screen(&m).ends_with("\n/Notes>\n"));
@@ -588,7 +588,7 @@ fn other_disks_are_in_the_folder_disks() {
     until(&mut m, "/> ");
     assert_eq!(
         command(&mut m, "ls /disks /disks/3 /disks/2"),
-        "/disks:\n1/\n3/\n/disks/3:\na/\n/disks/2: There is no such file or folder\n"
+        "/disks/2: There is no such file or folder\n/disks:\n1/\n3/\n/disks/3:\na/\n"
     );
     assert_eq!(command(&mut m, "cat /disks/3/a/b"), "Far away\n");
     assert_eq!(command(&mut m, "cd /disks/3/a; cat b > ../c; cat /disks/1/system/start > d"), "");
@@ -658,6 +658,7 @@ fn names_with_signs() {
         command(&mut m, "cd a; echo * '*' \"?\" *z x* *o*e* ?; cd"),
         "b four words.txt one.txt three two.txt * ? *z x* one.txt b\n"
     );
+    assert_eq!(command(&mut m, "ls a/*"), "four words.txt\none.txt\nthree\ntwo.txt\na/b:\nx\n");
     assert_eq!(command(&mut m, "echo /a/b/* /*/x"), "/a/b/x /*/x\n");
 }
 

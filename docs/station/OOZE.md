@@ -49,7 +49,7 @@ Letters that stand for others, outside quotes, work in the last name of a path. 
 | `head [-number] [files]` | Writes the first lines, 10 without a number |
 | `help` | Lists what can be typed |
 | `kill numbers` | Ends processes |
-| `ls [-l] [paths]` | Lists folders, in order of their names. `-l` adds sizes and dates |
+| `ls [-l] [paths]` | Shows files, and lists folders in order of their names. `-l` adds sizes and dates |
 | `mkdir folders` | Makes folders |
 | `more [files]` | Shows a page at a time: Space goes on, Enter shows one more row, and Q ends it |
 | `mv path new`, `mv paths folder` | Gives a file or folder a new name, or moves several into a folder, also to another disk |
