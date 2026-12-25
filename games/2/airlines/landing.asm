@@ -476,16 +476,17 @@ give_tips:
         movp p0, #climb_tip
         cmpf p1, #240
         jles show_tip
-        mov  r1, #1
-        stw  [tip_step], r1
+        mov  r2, #1                   ; r1 is a part of p0
+        stw  [tip_step], r2
         jmp  show_tip
 @after: ; Then two more things, and no more after that.
-        cmp  r1, #600
+        mov  r2, r1
+        cmp  r2, #600
         jgeu @quiet
-        add  r1, #1
-        stw  [tip_step], r1
+        add  r2, #1
+        stw  [tip_step], r2
         movp p0, #trim_tip
-        cmp  r1, #300
+        cmp  r2, #300
         jltu show_tip
         movp p0, #look_tip
         jmp  show_tip

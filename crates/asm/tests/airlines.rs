@@ -565,6 +565,46 @@ fn time_can_run_faster() {
     assert_eq!(pilot.get("time_rate"), 1);
 }
 
+#[test]
+fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
+    let mut pilot = Pilot::flying(0, 1);
+    let mut seen: Vec<String> = Vec::new();
+    for _ in 0..1_000 {
+        // It needs a while from 20 m to 220.
+        if (20.0..200.0).contains(&pilot.height()) {
+            pilot.set_number("plane_y", pilot.number("plane_y") + 220.0 - pilot.height());
+        }
+        // Each of the later tips stays for 300 pictures, and most of those are left out here.
+        let step = pilot.get("tip_step");
+        if step > 0 && (20..280).contains(&(step % 300)) {
+            pilot.set("tip_step", step / 300 * 300 + 280);
+        }
+        // Rolling, then up to 400 m, and level there.
+        let up = match pilot.number("knots") {
+            ..55.0 => 0.0,
+            _ if pilot.height() < 400.0 => 0.12,
+            _ => 0.02 + (400.0 - pilot.height()) * 0.002 - pilot.number("speed_y") * 0.02,
+        };
+        pilot.steer(up, 0.0, if pilot.height() < 400.0 { 1.0 } else { 0.7 }, 4);
+        let tip = pilot.shown(1, 2, 12);
+        if seen.last() != Some(&tip) {
+            seen.push(tip);
+        }
+        if seen.len() == 7 {
+            break;
+        }
+        for row in 4..19 {
+            assert_eq!(pilot.shown(row, 0, 64).trim(), "", "row {row}, {} m high, after {seen:?}", pilot.height());
+        }
+    }
+    assert_eq!(pilot.broken(), "");
+    let tips = ["HOLD R2", "STAY IN", "PULL BACK", "CLIMB WITH", "LET GO", "SELECT", ""];
+    assert!(
+        seen.len() == tips.len() && seen.iter().zip(tips).all(|(seen, tip)| seen.trim().starts_with(tip)),
+        "{seen:?}"
+    );
+}
+
 /// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.
 fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
     let mut pilot = Pilot::flying(0, 1);
