@@ -291,7 +291,8 @@ draw_part:
         jges @lower
         movp p0, p1
 @lower: movp p1, p6
-        mulf p1, #2.1
+        ldp  p2, [land_detail]
+        mulf p1, p2
         cmpf p0, p1
         jlts @split
         call has_runway

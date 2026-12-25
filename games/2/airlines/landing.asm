@@ -60,6 +60,8 @@ before_runway:
 take_place:
         mov  r0, #FIRST_SCENERY
         stw  [scenery_most], r0
+        movf p0, #FIRST_DETAIL
+        stp  [land_detail], p0
         call still_plane
         call chosen_strip
         ldw  r8, [p7 + STRIP_HEADING]
