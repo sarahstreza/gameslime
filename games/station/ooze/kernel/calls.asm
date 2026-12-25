@@ -39,6 +39,10 @@ services:
         service do_error_text
         service do_exchange
         service do_format
+        service do_channel
+        service do_send
+        service do_receive
+        service do_network
 unknown_call:
         movp p0, #UNKNOWN_CALL
         ret

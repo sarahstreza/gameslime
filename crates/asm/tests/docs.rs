@@ -433,5 +433,5 @@ fn the_calls_of_ooze_are_in_its_page() {
         };
         assert!(page.contains(&row), "docs/station/OOZE.md does not have {row}");
     }
-    assert_eq!(found, [29, 17]);
+    assert_eq!(found, [33, 17]);
 }

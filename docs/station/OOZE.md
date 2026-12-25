@@ -155,7 +155,7 @@ A new process has the folder of the one that started it. If that one ends first,
 
 ### Files and streams
 
-A stream is a file, a folder, an end of a pipe, or the terminal. A program starts with `INPUT` 0, `OUTPUT` 1 and `ERRORS` 2.
+A stream is a file, a folder, an end of a pipe, a [channel](#network), or the terminal. A program starts with `INPUT` 0, `OUTPUT` 1 and `ERRORS` 2.
 
 | Address | Name | In | Result |
 |---|---|---|---|
@@ -204,6 +204,20 @@ What is written to the terminal is text in UTF-8, though its font has only the c
 | `ESC [ ? 25 l`, `h` | Hide the cursor, or show it |
 
 The screen has 29 rows of 80 letters under the bar.
+
+### Network
+
+A program gets a **channel** to send messages to programs on other computers, or to others on its own. They say which computer and which channel a message is for. The program that answers has a channel with a number that is agreed on, and the one that asks can take any.
+
+| Address | Name | In | Result |
+|---|---|---|---|
+| `$10000E8` | `ooze_channel` | r0 number, or 0 for one that is free, from `$8000` up | A stream. `ooze_close` gives the channel back |
+| `$10000F0` | `ooze_send` | r0 stream, r1 computer 0–3, or `TO_ALL` for all others. p1 from where, p2 bytes, 1–252. r6 the channel that it is for | How many it was |
+| `$10000F8` | `ooze_receive` | r0 stream, r1 1 to only look. p1 room for 252 bytes | Bytes of the first message that has come. r2 is the computer that sent it and r3 the channel to answer to. Without a message it waits, or with r1 1 gives 0 |
+| `$1000100` | `ooze_network` | | Which computers are there: bit 0 for computer 0 and so on, or 0 without a [network](SPEC.md#network-adapter). r2 is the number of this one |
+
+- **Messages arrive whole and in order, or not at all.** Nobody says so if the other computer is not there, if no program has the channel, or if 64 messages wait in it already. So a program that needs an answer asks again after a while, and does not ask for more at once than the other can take.
+- **A computer can send to itself**, under its own number, which is 0 without a network. `TO_ALL` leaves it out.
 
 ### Records
 

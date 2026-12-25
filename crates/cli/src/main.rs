@@ -278,7 +278,7 @@ fn run_linked(all: &[Options]) -> Result<(), String> {
         for (number, (computer, play)) in (1..).zip(computers.iter_mut().zip(&mut plays)) {
             play.run_frame(computer, frame).map_err(|report| format!("computer {number}: {report}"))?;
         }
-        cable.pass(&mut computers);
+        cable.pass(&mut computers.iter_mut().map(Console::network).collect::<Vec<_>>());
         Ok(())
     });
     for (number, (computer, play)) in (1..).zip(computers.iter_mut().zip(&plays)) {

@@ -70,7 +70,7 @@ fn run(delay: usize) -> ([String; 3], u32) {
         for console in &mut all {
             console.run_frame().unwrap();
         }
-        cable.pass(&mut all);
+        cable.pass(&mut all.each_mut().map(Console::network));
         if !all[1].log().is_empty() {
             arrived.get_or_insert(frame);
         }

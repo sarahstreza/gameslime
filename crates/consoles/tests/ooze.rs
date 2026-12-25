@@ -1,7 +1,7 @@
 //! Ooze, the operating system of Slime Station 1: its kernel, its shell and its programs, used like a
 //! person would, and by small programs that are written here.
 
-use slime_consoles::station;
+use slime_consoles::{Cable, station};
 use slime_core2::keyboard::{Action, KeyEvent};
 use slime_core2::{Device, Machine, Model, Station};
 use slime_disk::{Disk, START, date};
@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 
 const GAMES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../games/station");
 const DISK: usize = 0;
+const NETWORK: usize = 2;
 
 /// Assemble a file, or `source` as if it were a file in the folder `games/station`.
 fn build(name: &str, source: Option<&str>) -> Vec<u8> {
@@ -1091,4 +1092,181 @@ fn looks_around_on_the_cartridge() {
     run(&mut m, 220);
     until(&mut m, "/> ");
     assert!(screen(&m).contains("There is no disk in any port."), "{}", screen(&m));
+}
+
+/// Computers that are on one network.
+struct Linked<const N: usize> {
+    all: [Machine<Station>; N],
+    cable: Cable,
+}
+
+impl<const N: usize> Linked<N> {
+    fn new(disks: [&Disk; N]) -> Linked<N> {
+        let mut linked = Linked { all: disks.map(computer), cable: Cable::new(2) };
+        linked.run(2);
+        linked
+    }
+
+    fn run(&mut self, frames: u64) {
+        for _ in 0..frames {
+            self.all.iter_mut().for_each(|m| run(m, 1));
+            self.cable.pass(&mut self.all.each_mut().map(|m| m.device_mut(NETWORK).and_then(Device::network)));
+        }
+    }
+
+    fn type_keys(&mut self, computer: usize, text: &str) {
+        for character in text.chars() {
+            KeyEvent::typing(character).into_iter().for_each(|event| self.all[computer].add_key(event));
+            self.run(1);
+        }
+    }
+
+    /// Type a command and return what is on the screen after it.
+    fn command(&mut self, computer: usize, line: &str) -> String {
+        self.type_keys(computer, &format!("{line}\n"));
+        for _ in 0..1200 {
+            self.run(1);
+            if screen(&self.all[computer]).ends_with("/>\n") {
+                return after(&self.all[computer], line);
+            }
+        }
+        panic!("it does not end:\n{}", screen(&self.all[computer]));
+    }
+}
+
+/// `say CHANNEL MACHINE WORDS` sends each word from any free channel, and `hear CHANNEL COUNT` shows so many
+/// messages and from whom. Then it answers the last one. Machine 9 stands for all the others, and `say` waits
+/// for the answer if the last word is `?`.
+const SAY: &str = r#"
+        .var stream, 2
+        .var to, 2
+        .var channel, 2
+        .var letter, 256
+start:  call take_arguments
+        call next_argument
+        call parse_number
+        stw  [channel], r0
+        mov  r0, #0
+        call ooze_channel
+        call check
+        stw  [stream], r0
+        call next_argument
+        call parse_number
+        cmp  r0, #9
+        jne  @one
+        mov  r0, #TO_ALL
+@one:   stw  [to], r0
+@next:  call next_argument
+        jeq  succeed
+        movp p1, p0
+        call length
+        movp p2, p0
+        ldb  r8, [p1]
+        ldw  r0, [stream]
+        ldw  r1, [to]
+        ldw  r6, [channel]
+        call ooze_send
+        call check
+        cmp  r8, #'?'
+        jne  @next
+        ldw  r0, [stream]
+        mov  r1, #0
+        movp p1, #letter
+        call ooze_receive
+        mov  r0, #0
+        movp p0, #letter
+        call print
+        jmp  @next
+check:  cmpp p0, #0
+        jges @fine
+        movp p1, p0
+        movp p0, #name
+        call complain
+        jmp  fail
+@fine:  ret
+name:   .byte "say", 0
+"#;
+const HEAR: &str = r#"
+        .var letter, 256
+start:  call take_arguments
+        call next_argument
+        call parse_number
+        call ooze_channel
+        mov  r8, r0
+        call next_argument
+        call parse_number
+        mov  r9, r0
+@next:  mov  r0, r8
+        mov  r1, #0
+        movp p1, #letter
+        call ooze_receive
+        mov  r10, r2
+        mov  r11, r3
+        movp p1, #letter
+        addp p1, p0
+        mov  r0, #0
+        stb  [p1], r0
+        ext  p0, r10
+        call print_number
+        mov  r0, #' '
+        call put_char
+        movp p0, #letter
+        call print
+        call new_line
+        sub  r9, #1
+        jne  @next
+        mov  r0, r8
+        mov  r1, r10
+        mov  r6, r11
+        movp p1, #@answer
+        movp p2, #6
+        call ooze_send
+        jmp  succeed
+@answer:
+        .byte "heard\n"
+"#;
+
+#[test]
+fn programs_on_different_computers_send_each_other_messages() {
+    let disk = disk(&[("programs/say", &tool(SAY)), ("programs/hear", &tool(HEAR))]);
+    let mut m = Linked::new([&disk, &disk, &disk]);
+    m.type_keys(1, "hear 5 4\n");
+    m.type_keys(2, "hear 5 3 &\nhear 6 1\n");
+    m.run(30);
+    assert_eq!(m.command(0, "say 5 9 one two ?"), "heard\n");
+    assert_eq!(m.command(0, "say 6 2 other"), "");
+    // Nobody has channel 7, and machine 3 is not there.
+    assert_eq!(m.command(0, "say 7 9 lost; say 5 3 lost; say 5 1 three"), "");
+    m.run(30);
+    assert_eq!(after(&m.all[1], "hear 5 4"), "0 one\n0 two\n0 ?\n0 three\n");
+    let text = screen(&m.all[2]);
+    assert!(text.contains("0 one\n0 two\n") && text.contains("0 other\n"), "{text}");
+}
+
+#[test]
+fn a_computer_sends_itself_messages_even_without_a_network() {
+    let disk = disk(&[("programs/say", &tool(SAY)), ("programs/hear", &tool(HEAR))]);
+    let mut m = station(None);
+    m.plug(NETWORK, None);
+    m.plug(DISK, Some(Device::disk(disk.data().to_vec())));
+    until(&mut m, "/> ");
+    assert_eq!(command(&mut m, "hear 5 1 &"), "[3]\n");
+    let text = command(&mut m, "say 5 0 ?");
+    assert!(text.contains("0 ?\n") && text.contains("heard\n"), "{text}");
+    let text = command(&mut m, "sleep 1; say 5 0 nobody; say 5 1 nobody");
+    assert!(!text.contains("say"), "a message to nobody is no mistake: {text}");
+    assert!(screen(&m).contains("[3] has ended\n"), "{}", screen(&m));
+}
+
+#[test]
+fn a_program_that_waits_for_a_message_can_be_ended() {
+    let mut m = computer(&disk(&[("programs/hear", &tool(HEAR))]));
+    type_keys(&mut m, "hear 5 1\n");
+    run(&mut m, 30);
+    control(&mut m, b'c');
+    until(&mut m, "/> ");
+    // Its channel is free again. So it is after `kill`.
+    let list = command(&mut m, "hear 5 1 & sleep 1; kill 4; sleep 1; hear 5 1 & sleep 1; ps");
+    assert_eq!(list.lines().filter(|line| line.ends_with("waiting  hear")).count(), 1, "{list}");
+    assert!(list.starts_with("[4]\n") && list.contains("hear"), "{list}");
 }

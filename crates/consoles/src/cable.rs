@@ -1,15 +1,14 @@
-//! A network of consoles that one program runs, for tests and for `slime run`.
+//! A network of machines that one program runs, for tests and for `slime run`.
 //!
-//! It takes what each console sent in a frame, and gives it to the others some frames later. That is
+//! It takes what each machine sent in a frame, and gives it to the others some frames later. That is
 //! always the same number, so the same input gives the same results.
 
-use crate::Console;
-use slime_core2::network::{MACHINES, Members, Message, TO_ALL};
+use slime_core2::network::{MACHINES, Members, Message, Network, TO_ALL};
 use std::collections::VecDeque;
 
 pub struct Cable {
     delay: usize,
-    /// What arrives after each of the next frames: the number of a console, and a message for it.
+    /// What arrives after each of the next frames: the number of a machine, and a message for it.
     ahead: VecDeque<Vec<(usize, Message)>>,
 }
 
@@ -21,19 +20,17 @@ impl Cable {
         Cable { delay, ahead: VecDeque::from(vec![Vec::new(); delay]) }
     }
 
-    /// Pass messages on. Call it after every console has run a frame. Their numbers are their places here.
-    /// One without a network adapter is not on the network.
+    /// Pass messages on between the adapters of the machines. Call it after every machine has run a frame.
+    /// Their numbers are their places here. `None` is a machine that is not on the network now.
     ///
     /// # Panics
-    /// If there are more than 4 consoles.
-    pub fn pass(&mut self, consoles: &mut [Console]) {
-        assert!(consoles.len() <= MACHINES.into(), "only {MACHINES} machines can be on a network");
-        let present = (consoles.iter_mut().enumerate())
-            .filter_map(|(number, console)| console.network().map(|_| 1 << number))
-            .sum();
+    /// If there are more than 4.
+    pub fn pass(&mut self, adapters: &mut [Option<&mut Network>]) {
+        assert!(adapters.len() <= MACHINES.into(), "only {MACHINES} machines can be on a network");
+        let present = adapters.iter().enumerate().map(|(number, adapter)| u16::from(adapter.is_some()) << number).sum();
         let mut sent = Vec::new();
-        for (number, console) in consoles.iter_mut().enumerate() {
-            let Some(network) = console.network() else { continue };
+        for (number, adapter) in adapters.iter_mut().enumerate() {
+            let Some(network) = adapter else { continue };
             network.join(Members { number: number as u16, present });
             while let Some(Message { machine: to, bytes }) = network.take_sent() {
                 let is_for = |other: &u16| *other != number as u16 && (u32::from(to) == TO_ALL || *other == to);
@@ -45,7 +42,7 @@ impl Cable {
         self.ahead.push_back(sent);
         while self.ahead.len() > self.delay {
             for (to, message) in self.ahead.pop_front().unwrap_or_default() {
-                if let Some(network) = consoles.get_mut(to).and_then(Console::network) {
+                if let Some(Some(network)) = adapters.get_mut(to) {
                     network.add(message);
                 }
             }
