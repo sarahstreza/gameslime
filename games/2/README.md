@@ -38,17 +38,17 @@ The clubs, people, crests and pitch come from [`scripts/draw-soccer.mjs`](../../
 | ◀ ▶ | Run, roll or skate |
 | A | Jump, higher for longer |
 | ▼ | Be a ball, for as long as it is held. On a rail: drop off |
-| B, on the ground | Put on the blades, with a push. They come off when she stands still |
-| B, in the air | On blades, a trick. Against the way she goes it is a longer one, and with ▲ the longest |
+| B, on the ground | Put on the blades, with a push. Holding it for half a second takes them off, and so does standing still |
+| B, in the air | On blades, a trick. Against the way she goes it is a longer one, and with ▲ the longest. Another trick than the last pays double |
 | START, SELECT | Pause, and back to the start |
 
-The upper bar is her slime and the lower one her speed. Right of its mark she is in flow: the bar turns pink and copies of her trail behind. Tricks that end before she lands give points and speed, and rails and tricks in a row count as a chain.
+The upper bar is her slime and the lower one her speed. Right of its mark she is in flow: the bar turns pink and copies of her trail behind. Tricks give points and speed when she lands, and coming down a little early costs only some speed. A loop works at any speed, and in flow it makes her faster. Rails and tricks in a row count as a chain.
 
 [`miri/DESIGN.md`](miri/DESIGN.md) says what the game will be. Its parts are in [`miri`](miri), and [`scripts/draw-miri.mjs`](../../scripts/draw-miri.mjs) draws its art.
 
 ## `airlines.asm`
 
-*Slime Airlines*, a flight simulator with 30 pictures a second. A Sessile 172 takes off from any of 37 real airports in western Washington, and lands again. The land has the heights, water, forests and cities of the real one. [`airlines/DESIGN.md`](airlines/DESIGN.md) explains the rules and the files that hold the world, and [`airlines/world/README.md`](airlines/world/README.md) how to change that world.
+*Slime Airlines*, a flight simulator with 30 pictures a second. A Sessile 172 takes off from any of 4,504 real airports, and lands again. A map of the whole Earth finds them. It flies by day and by night, in clouds, rain and fog. The land has the heights, water, forests and cities of the real one. [`airlines/DESIGN.md`](airlines/DESIGN.md) explains the rules and the files that hold the world, and [`airlines/world/README.md`](airlines/world/README.md) how to change that world.
 
 ## `wing.asm`
 

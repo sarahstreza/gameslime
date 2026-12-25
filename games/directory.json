@@ -55,18 +55,18 @@
     "about": "Miri the Slime Girl runs, melts into a ball, and skates on rails and through loops. So far this is a room to try out how she moves, with stand-in art, before her game gets its stages. For Game Slime 2.",
     "controls": [
       ["◀ ▶", "Move"], ["A", "Jump"], ["▼", "Be a ball"], ["B", "Blades, or a trick in the air"],
-      ["◀ ▶ + B", "Longer trick, against the way you go"], ["▲ + B", "Flip"], ["START", "Pause"],
+      ["◀ ▶ + B", "Longer trick, against the way you go"], ["▲ + B", "Flip"], ["Hold B", "Blades off"], ["START", "Pause"],
       ["SELECT", "Back to the start"]
     ],
-    "pictureFrame": 2385
+    "pictureFrame": 2178
   },
   {
     "game": "2/airlines",
-    "about": "Fly a small plane anywhere on Earth, from any of 4,500 real airports with their real runways. Take off, look around, and land in one piece. For Game Slime 2. A flight simulator that is still growing.",
+    "about": "Fly a small plane anywhere on Earth, from any of 4,500 real airports with their real runways. Take off, look around, and land in one piece, by day or by night, in sunshine or in fog. For Game Slime 2. A flight simulator that is still growing.",
     "controls": [
       ["Left stick or ◀ ▶ ▲ ▼", "Fly"], ["R2 L2", "Power"], ["L R", "Rudder"], ["A", "Brakes"],
       ["B + stick or cross", "Flaps ◀ ▶, trim ▲ ▼"], ["Right stick", "Look around"],
-      ["SELECT", "Cockpit or outside"], ["START", "Pause"]
+      ["SELECT", "Cockpit or outside"], ["START", "Pause"], ["X", "Map, in the menu and the pause"], ["Y", "Faster time, high up"]
     ],
     "pictureFrame": 330
   },

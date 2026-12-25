@@ -80,9 +80,18 @@ control_side:
         ldw  r0, [p7 + P_CARDS]
         cmp  r0, #2
         jeq  @done
-        ldw  r0, [p7 + P_SLOT]        ; a keeper thinks alone, and looks at the wish
+        ldw  r0, [p7 + P_SLOT]
         test r0, r0
-        jeq  @done
+        jne  @plays
+        ; A keeper thinks alone, and looks at the wish. Only with the ball at the feet the pad plays them.
+        ldw  r0, [ball_held]
+        test r0, r0
+        jne  @done
+        ldw  r0, [p6 + T_CONTROL]
+        ldw  r1, [ball_owner]
+        cmp  r0, r1
+        jne  @done
+@plays:
         call waits_for_kick
         jeq  @done
         call play_person
@@ -342,30 +351,11 @@ play_person:
         mov  r0, #WISH_NONE
         stw  [p6 + T_WISH], r0
         ret
-@chase: ; A pass that comes is met without a stick, or when it points about there.
+@chase: ; A pass that comes is met, wherever the stick points: it most often still points where the pass went.
         call find_number
         ldw  r1, [ball_to]
         cmp  r0, r1
-        jne  @run
-        ldp  p0, [p6 + T_PUSH]
-        cmpf p0, #0.25
-        jlts chase_ball
-        push r9
-        call chase_ball
-        pop  r9
-        ldp  p0, [p7 + P_WANT_X]
-        ldp  p1, [p7 + P_X]
-        subf p0, p1
-        ldp  p1, [p7 + P_WANT_Z]
-        ldp  p2, [p7 + P_Z]
-        subf p1, p2
-        ldp  p2, [p6 + T_STICK_X]
-        mulf p0, p2
-        ldp  p2, [p6 + T_STICK_Z]
-        mulf p1, p2
-        addf p0, p1
-        cmpf p0, #0.5
-        jgts @done
+        jeq  chase_ball
 @run:   ; Where the stick points.
         ldp  p0, [p6 + T_STICK_X]
         mulf p0, #9

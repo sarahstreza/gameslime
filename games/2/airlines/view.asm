@@ -5,7 +5,7 @@
 
 PICTURE   = VIDEO
 SKY_AT    = PICTURE + SCREEN_WIDTH * SCREEN_HEIGHT * 2
-SKY_WIDE  = 8
+SKY_WIDE  = 4
 SKY_ROWS  = 1024                      ; the horizon is in the middle
 LANDS_AT  = SKY_AT + SKY_WIDE * SKY_ROWS * 2
 ONE_LAND  = count(land_water) * 2
@@ -26,6 +26,19 @@ BALL_AT   = NOSE_AT + count(fixed_plane) * 2
 KNOB_AT   = BALL_AT + count(slip_ball) * 2
 SHADE_AT  = KNOB_AT + count(knob) * 2
 LOGO_AT   = SHADE_AT + count(shade) * 2
+CROSS_AT  = LOGO_AT + count(logo) * 2
+RING_AT   = CROSS_AT + count(map_cross) * 2
+OFFICE_NIGHT_AT = RING_AT + count(map_ring) * 2
+SUBURB_NIGHT_AT = OFFICE_NIGHT_AT + count(office_night) * 2
+CITY_NIGHT_AT = SUBURB_NIGHT_AT + count(suburb_night) * 2
+DOWNTOWN_NIGHT_AT = CITY_NIGHT_AT + count(city_night) * 2
+CLOUDS_AT = DOWNTOWN_NIGHT_AT + count(downtown_night) * 2
+SHEET_AT  = CLOUDS_AT + count(clouds) * 2
+BROKEN_AT = SHEET_AT + count(cloud_sheet) * 2
+SUN_AT    = BROKEN_AT + count(cloud_broken) * 2
+MOON_AT   = SUN_AT + count(sun) * 2
+RAIN_AT   = MOON_AT + count(moon) * 2
+; map.asm has 256 KB from $1A0000 on.
 TILES     = VIDEO + $1F0000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
 
@@ -33,7 +46,6 @@ PANEL_TOP  = SCREEN_HEIGHT - height(panel)
 OUTSIDE    = 146                      ; rows of the 3D picture that show above the panel
 OUTSIDE_CENTER = 66
 ZOOM       = 260.0
-VIEW_FAR   = 96000.0                  ; meters. Weather will change it
 
         .var camera, CAMERA_SIZE
         ; Which way right, up and ahead are for the camera, three numbers each.
@@ -43,7 +55,7 @@ VIEW_FAR   = 96000.0                  ; meters. Weather will change it
         .var chase_heading, 4         ; where the camera outside looks, as an angle × 65,536
         .var look_x, 4                ; how far the player looks aside and up, from -1 to 1
         .var look_y, 4
-        .var view_far, 4              ; meters to where the haze hides everything
+        .var view_far, 4              ; meters to where the haze hides everything. sky.asm decides that
         .var across, 4                ; the cosine of the latitude
         .var east_meters, 4           ; meters in one step of longitude
 
@@ -88,6 +100,18 @@ load_art:
         copy_asset knob, KNOB_AT
         copy_asset shade, SHADE_AT
         copy_asset logo, LOGO_AT
+        copy_asset map_cross, CROSS_AT
+        copy_asset map_ring, RING_AT
+        copy_asset office_night, OFFICE_NIGHT_AT
+        copy_asset suburb_night, SUBURB_NIGHT_AT
+        copy_asset city_night, CITY_NIGHT_AT
+        copy_asset downtown_night, DOWNTOWN_NIGHT_AT
+        copy_asset clouds, CLOUDS_AT
+        copy_asset cloud_sheet, SHEET_AT
+        copy_asset cloud_broken, BROKEN_AT
+        copy_asset sun, SUN_AT
+        copy_asset moon, MOON_AT
+        copy_asset rain_drop, RAIN_AT
         jmp  load_letters
 
 set_layers:
@@ -125,124 +149,10 @@ set_layers:
         stw  [LAYER2_ALPHA], r0
         movf p0, #ZOOM
         stp  [camera + CAMERA_ZOOM], p0
-        movf p0, #VIEW_FAR
-        stp  [view_far], p0
         mov  r0, #SCREEN_WIDTH / 2
         stw  [camera + CAMERA_CENTER_X], r0
         ret
 STRIP_ALPHA = 150
-
-; ---- The sky ----
-
-; Colors from below the horizon to straight up: a row of the picture and red, green and blue there. The one
-; at the horizon is also the haze. When there are other times of the day, each will have such a table.
-sky_colors:
-        .word 1024, 196, 214, 228
-        .word 512, 196, 214, 228
-        .word 480, 178, 206, 232
-        .word 420, 138, 182, 228
-        .word 330, 88, 146, 214
-        .word 180, 52, 104, 184
-        .word 0, 36, 78, 156
-HAZE = rgb(196, 214, 228)
-SKY_ENTRY = 8
-
-        .var sky_row, 2
-        .var sky_steps, 12            ; three numbers: how much each channel changes for a row
-        .var sky_now, 12              ; right after them
-
-; Paint the sky, with a fine pattern between the few shades that a color can have.
-make_sky:
-        movp p4, #sky_colors
-        mov  r0, #SKY_ROWS
-        stw  [sky_row], r0
-        movp p6, #SKY_AT + SKY_ROWS * SKY_WIDE * 2
-@band:  ; From this entry to the next one.
-        movp p5, #0
-@channel:
-        movp p0, p4
-        addp p0, p5
-        ldw  r2, [p0 + 2]
-        ldw  r4, [p0 + SKY_ENTRY + 2]
-        ext  p1, r2
-        ext  p2, r4
-        itof p1, p1
-        itof p2, p2
-        subf p2, p1
-        ldw  r6, [p4]
-        ldw  r7, [p4 + SKY_ENTRY]
-        sub  r6, r7
-        ext  p3, r6
-        itof p3, p3
-        divf p2, p3
-        movp p0, p5
-        addp p0, p5
-        addp p0, #sky_steps
-        stp  [p0], p2
-        stp  [p0 + 12], p1            ; in `sky_now`
-        addp p5, #2
-        cmpp p5, #6
-        jne  @channel
-@row:   ldw  r0, [sky_row]
-        sub  r0, #1
-        stw  [sky_row], r0
-        subp p6, #SKY_WIDE * 2
-        mov  r14, #0
-@pixel: ; Where it is in a pattern of 4 x 4, from 0 to 15.
-        mov  r0, r14
-        and  r0, #3
-        ldw  r1, [sky_row]
-        and  r1, #3
-        shl  r1, #2
-        or   r0, r1
-        ext  p0, r0
-        addp p0, #pattern
-        ldb  r15, [p0]
-        mov  r7, #COLOR_SOLID
-        ldp  p0, [sky_now]
-        call sky_shade
-        or   r7, r0
-        ldp  p0, [sky_now + 4]
-        call sky_shade
-        shl  r0, #5
-        or   r7, r0
-        ldp  p0, [sky_now + 8]
-        call sky_shade
-        shl  r0, #10
-        or   r7, r0
-        ext  p0, r14
-        shlp p0, #1
-        addp p0, p6
-        stw  [p0], r7
-        add  r14, #1
-        cmp  r14, #SKY_WIDE
-        jne  @pixel
-        movp p5, #0
-@move:  movp p0, p5
-        addp p0, #sky_steps
-        ldp  p1, [p0 + 12]
-        ldp  p2, [p0]
-        addf p1, p2
-        stp  [p0 + 12], p1
-        addp p5, #4
-        cmpp p5, #12
-        jne  @move
-        ldw  r0, [sky_row]
-        ldw  r1, [p4 + SKY_ENTRY]
-        cmp  r0, r1
-        jne  @row
-        addp p4, #SKY_ENTRY
-        test r0, r0
-        jne  @band
-        ret
-; In: p0 = a channel from 0 to 255, r15 = the place in the pattern. Out: r0 = 0 to 31.
-sky_shade:
-        mulf p0, #31.0 * 16 / 255
-        ftoi p0, p0
-        add  r0, r15
-        shr  r0, #4
-        ret
-pattern: .byte 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5
 
 ; ---- Paints ----
 
@@ -252,11 +162,16 @@ SOFT_PAINT      = 1
 DISC_PAINT      = 2
 SHADOW_PAINT    = 3
 STRIP_PAINT     = 4
+CLOUD_PAINT     = 5
 DIGIT_PAINT     = 6
 CONCRETE_PAINT  = 7
+SUN_PAINT       = 8
 TREE_PAINT      = 9
 OFFICE_PAINT    = 10
 LAMP_PAINT      = 11
+MOON_PAINT      = 12
+STAR_PAINT      = 13
+SHEET_PAINT     = 14
 LAND_PAINT      = 16                  ; and one for each kind of land
 PAINTS          = LAND_PAINT + KINDS
 
@@ -270,25 +185,31 @@ PAINTS          = LAND_PAINT + KINDS
         .long \image
         .word width(\asset), height(\asset), levels(\asset), 0, $FFFF, 0
         .endm
+        .macro shining mode, image, asset
+        .word MODE_DIRECT | \mode, 0
+        .long \image
+        .word width(\asset), height(\asset), levels(\asset), 0, $FFFF, 256
+        .endm
         .macro ground kind
         texture MATERIAL_SMOOTH, LANDS_AT + \kind * ONE_LAND, land_water
         .endm
 
+; This is how they are by day. `light_day` makes those of now from them.
 paints: plain MATERIAL_FLAT, 0, 0
         plain 0, 0, 0
         plain BLEND_MIX | MATERIAL_BOTH_SIDES, 60, 128
         plain BLEND_MIX | MATERIAL_BOTH_SIDES, 120, 0
         texture MATERIAL_SMOOTH, STRIP_AT, strip
-        plain 0, 0, 0
+        shining 0, CLOUDS_AT, clouds
         texture 0, DIGITS_AT, runway_digits
         texture MATERIAL_SMOOTH, STONE_AT, concrete
-        plain 0, 0, 0
+        shining 0, SUN_AT, sun
         texture MATERIAL_BOTH_SIDES, TREES_AT, trees
         texture MATERIAL_FLAT, OFFICE_AT, office
         plain 0, 0, 256
-        plain 0, 0, 0
-        plain 0, 0, 0
-        plain 0, 0, 0
+        shining 0, MOON_AT, moon
+        plain 0, 0, 256
+        shining MATERIAL_SMOOTH | MATERIAL_BOTH_SIDES, SHEET_AT, cloud_sheet
         plain 0, 0, 0
         ground 0
         ground 1
@@ -310,21 +231,12 @@ paints: plain MATERIAL_FLAT, 0, 0
 ; ---- The list for the 3D unit ----
 
 MOST_COMMANDS = 420
-MOST_PLACES   = 420
+MOST_PLACES   = 1100
         .var list, (MOST_COMMANDS + 1) * COMMAND_SIZE
         .var list_end, 4
-        .var places, MOST_PLACES * PLACE_SIZE
+        .var places, (MOST_PLACES + 1) * PLACE_SIZE ; the last one is for all that comes when there are no more
         .var next_place, 4
         .var picture_record, PICTURE_SIZE
-
-lights: .word LIGHT_BASE, rgb(118, 126, 146)
-        .float 0.0, 0.0, 0.0, 0.0
-        .word LIGHT_SUN, rgb(196, 184, 160)
-        .float SUN_X, SUN_Y, SUN_Z, 0.0
-; The direction to the sun, from the southwest and not yet low.
-SUN_X = -0.52
-SUN_Y = 0.62
-SUN_Z = -0.59
 
         .var haze, FOG_SIZE
 
@@ -373,6 +285,7 @@ make_picture:
         call measure_place
         call aim_camera
         call find_airports
+        call make_day
         movp p0, #list
         stp  [list_end], p0
         movp p0, #places
@@ -398,13 +311,14 @@ make_picture:
         stw  [camera + CAMERA_CENTER_Y], r1
         command SCENE_PICTURE, 1, picture_record
         command SCENE_CAMERA, 1, camera
-        command SCENE_LIGHTS, 2, lights
-        command SCENE_MATERIALS, PAINTS, paints
+        command SCENE_LIGHTS, 2, day_lights
+        command SCENE_MATERIALS, PAINTS, day_paints
+        call draw_heaven
         ldp  p0, [view_far]
         stp  [haze + FOG_FULL], p0
         mulf p0, #0.12
         stp  [haze + FOG_START], p0
-        mov  r0, #HAZE
+        ldw  r0, [haze_color]
         stw  [haze + FOG_COLOR], r0
         command SCENE_FOG, 1, haze
         call spare_time
@@ -414,12 +328,21 @@ make_picture:
         call draw_airports
         call draw_landmarks
         call draw_scenery
+        call draw_clouds
         call draw_plane
         call draw_horizon
         ldp  p2, [list_end]
         mov  r6, #SCENE_END
         stw  [p2], r6
+        call draw_rain
         jmp  make_signs
+
+; A sprite, at the size of its image.
+        .macro sign image, x, y, wide, high, mode
+        .word \x, \y
+        .long \image
+        .word \wide, \high, \mode, 0, 0, 256, 256, 0, 256, 0, 0, 0
+        .endm
 
 ; What depends on where the plane is on the Earth.
 measure_place:
@@ -739,7 +662,7 @@ draw_horizon:
         jeq  @done
         command SCENE_PICTURE, 1, horizon_picture
         command SCENE_CAMERA, 1, horizon_camera
-        command SCENE_LIGHTS, 0, lights
+        command SCENE_LIGHTS, 0, day_lights
         command SCENE_FOG, 0, no_haze
         call new_place
         ldw  r8, [plane_angles + 4]
@@ -784,7 +707,13 @@ FRONT_STRIP  = 2
 
 ; Start the list that is ready.
 start_picture:
-        movp p0, #list
+        ldw  r0, [FRAME]
+        stw  [picture_time], r0
+        ldw  r0, [map_open]
+        test r0, r0
+        jeq  @scene
+        ret
+@scene: movp p0, #list
         stp  [SCENE], p0
         ldw  r2, [SCENE_TIME]
         ldw  r0, [longest_list]
@@ -795,8 +724,6 @@ start_picture:
         copy_bytes show, show_later, SHOW_SIZE
         mov  r0, #1
         stw  [show_waits], r0
-        ldw  r0, [FRAME]
-        stw  [picture_time], r0
         ldw  r0, [pictures]
         add  r0, #1
         stw  [pictures], r0

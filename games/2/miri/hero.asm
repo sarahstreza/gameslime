@@ -37,6 +37,8 @@ ON_BLADES  = 2
         .var push_rest, 2             ; until she can push again
         .var rail_rest, 2             ; until she can catch a rail
         .var still, 2                 ; that she has stood still on her blades
+        .var off_held, 2              ; that B has been held on the ground, on her blades
+        .var flourish, 2              ; that she stays on her hands
 
         .var jump_rising, 2           ; 1 while letting go of A would cut the jump short
         .var refuse_grate, 2          ; 1 until down is let go, after flowing up through one
@@ -52,25 +54,29 @@ ON_BLADES  = 2
         .var step_x, 4
         .var step_y, 4
 
-STILL_TIME  = 45                      ; on her blades, before they go away
+STILL_TIME  = 90                      ; on her blades, before she stands on her hands
+KICK_TIME   = 14                      ; and then until the blades fly off
+FLOURISH    = 44                      ; how long she stays like that
+OFF_TIME    = 30                      ; that B is held to take them off
 COYOTE      = 6
 JUMP_BUFFER = 7
 TRICK_BUFFER = 8
 
 RUN_SPEED   = 2.25
-RUN_PUSH    = 0.2                     ; changes of speed per frame
-RUN_STOP    = 0.3
+RUN_PUSH    = 0.35                    ; changes of speed per frame
+RUN_STOP    = 0.45
 SKATE_SPEED = 4.0                     ; what skating alone gets her to
-SKATE_PUSH  = 0.08
+SKATE_PUSH  = 0.13
 SKATE_LOSS  = 0.02                    ; when she is faster than that
-SKATE_REST  = 0.03                    ; when no direction is held
-SKATE_BRAKE = 0.22
+SKATE_REST  = 0.045                   ; when no direction is held
+SKATE_BRAKE = 0.34
+PUSH_SPEED  = 3.4                     ; what putting on the blades gives her at once
 FLOW_SPEED  = 5.0
 TOP_SPEED   = 8.0
 ROLL_SPEED  = 1.8
-ROLL_PUSH   = 0.1
+ROLL_PUSH   = 0.15
 ROLL_LOSS   = 0.012
-ROLL_BRAKE  = 0.12
+ROLL_BRAKE  = 0.2
 KEEP_ROLLING = 2.5                    ; a ball this fast stands up on her blades
 
 SKATE_SLOPE = 0.11                    ; what a slope that goes straight down would add
@@ -78,6 +84,9 @@ ROLL_DOWN   = 0.18
 ROLL_UP     = 0.07
 RAIL_SLOPE  = 0.10
 RAIL_LOSS   = 0.004
+LOOP_SLOPE  = 0.03                    ; gentler than a rail, so that a loop at a skating pace works
+LOOP_LEAST  = 2.2                     ; never slower than this in one, while she holds the way
+LOOP_PUSH   = 0.08                    ; in flow it makes her faster all the way around
 RAMP_SPEED  = 4.0                     ; the least that makes her fly off the end of a steep slope
 
 GRAVITY     = 0.25
@@ -143,6 +152,8 @@ run_hero:
         count_down safe
         count_down push_rest
         count_down rail_rest
+        count_down flourish
+        count_down stumble
         ldw  r1, [pressed]
         ldw  r2, [held]
         ; Nothing on the pad counts while she lies there.
@@ -159,6 +170,16 @@ run_hero:
 @b:     test r1, #PAD_B
         jeq  @way
         set  trick_wanted, TRICK_BUFFER
+        ; Holding it takes the blades off, if it was pressed with them on.
+        mov  r0, #0
+        ldw  r3, [hero_form]
+        cmp  r3, #ON_BLADES
+        jne  @held
+        ldw  r3, [hero_state]
+        cmp  r3, #ON_GROUND
+        jne  @held
+        mov  r0, #1
+@held:  stw  [off_held], r0
 @way:   mov  r0, #0
         test r2, #PAD_RIGHT
         jeq  @left
@@ -170,7 +191,10 @@ run_hero:
         test r2, #PAD_DOWN
         jne  @run
         set  refuse_grate, 0
-@run:   ldw  r0, [hero_state]
+@run:   test r2, r2
+        jeq  @calm
+        set  flourish, 0
+@calm:   ldw  r0, [hero_state]
         ext  p1, r0
         shlp p1, #2
         addp p1, #@states
@@ -256,24 +280,34 @@ choose_form:
 @done:  popp p4
         ret
 
+; Back on foot. The blades fly off.
+blades_off:
+        set  hero_form, ON_FOOT
+        set  off_held, 0
+        set  still, 0
+        set  trick_wanted, 0
+        effect sound_melt
+        jmp  throw_blades
+
 ; Put on the blades, with a push. In: p0 = her speed. Out: p0 = the new one.
 put_on_blades:
         pushp p4
         movp p4, p0
         set  hero_form, ON_BLADES
         set  still, 0
+        set  off_held, 0
         set  trick_wanted, 0
         set  push_rest, 20
         set  squash, 300
         effect sound_push
         movp p0, p4
         absf p0
-        cmpf p0, #SKATE_SPEED - 0.8
+        cmpf p0, #PUSH_SPEED
         jges @keep
         ldw  r0, [facing]
         exts p4, r0
         itof p4, p4
-        mulf p4, #SKATE_SPEED - 0.8
+        mulf p4, #PUSH_SPEED
 @keep:  movp p0, p4
         popp p4
         ret
@@ -381,7 +415,22 @@ run_ground:
         call limit_speed
         stp  [hero_speed], p0
         call turn_around
-        ; B gives a push when she is slow.
+        ; B, held, takes the blades off.
+        ldw  r0, [off_held]
+        test r0, r0
+        jeq  @push
+        ldw  r1, [held]
+        test r1, #PAD_B
+        jeq  @let_go
+        add  r0, #1
+        stw  [off_held], r0
+        cmp  r0, #OFF_TIME
+        jltu @push
+        call blades_off
+        jmp  @moved
+@let_go:
+        set  off_held, 0
+@push:  ; And pressed, it gives a push when she is slow.
         ldw  r0, [trick_wanted]
         test r0, r0
         jeq  @stand
@@ -390,7 +439,7 @@ run_ground:
         jne  @stand
         ldp  p0, [hero_speed]
         absf p0
-        cmpf p0, #SKATE_SPEED - 0.5
+        cmpf p0, #PUSH_SPEED
         jgts @stand
         addf p0, #1
         ldw  r2, [facing]
@@ -412,9 +461,10 @@ run_ground:
         ldw  r0, [still]
         add  r0, #1
         stw  [still], r0
-        cmp  r0, #STILL_TIME
+        cmp  r0, #STILL_TIME + KICK_TIME
         jltu @moved
-        set  hero_form, ON_FOOT
+        set  flourish, FLOURISH
+        call blades_off
         jmp  @moved
 @rolls: set  still, 0
 
@@ -545,7 +595,7 @@ in_the_way:
 meet_wall:
         cmp  r0, #CRATE
         jne  @hard
-        ; Fast balls and blades in flow go through crates.
+        ; Balls and blades go through crates, unless they are almost still.
         push r4
         pushp p1
         call pace_across
@@ -557,8 +607,17 @@ meet_wall:
         jeq  @ball
         cmp  r5, #ON_BLADES
         jne  @stop
-        cmpf p0, #FLOW_SPEED - 0.3
+        cmpf p0, #KEEP_ROLLING
         jlts @stop
+        cmpf p0, #FLOW_SPEED - 0.3
+        jges @break
+        ; Without flow it costs her a little.
+        ldp  p0, [hero_speed]
+        mulf p0, #0.92
+        stp  [hero_speed], p0
+        ldp  p0, [hero_vx]
+        mulf p0, #0.92
+        stp  [hero_vx], p0
         jmp  @break
 @ball:  cmpf p0, #KEEP_ROLLING
         jlts @stop
@@ -864,7 +923,7 @@ run_air:
 @look:  exts p1, r2
         itof p1, p1
         movf p2, #RUN_SPEED
-        movf p3, #0.15
+        movf p3, #0.22
         cmp  r0, #ON_FOOT
         jeq  @push
         movf p2, #ROLL_SPEED
@@ -872,7 +931,7 @@ run_air:
         cmp  r0, #AS_BALL
         jeq  @push
         movf p2, #SKATE_SPEED
-        movf p3, #0.08
+        movf p3, #0.12
 @push:  ; Nothing to do if she is that fast already.
         ldp  p0, [hero_vx]
         mulf p0, p1
@@ -1062,7 +1121,7 @@ land:   ldw  r7, [ground_angle]
         set  jump_rising, 0
         ldp  p0, [hero_vy]
         ftoi p0, p0
-        shl  r0, #4
+        shl  r0, #3
         neg  r0
         add  r0, #240
         stw  [squash], r0             ; flatter after a longer fall
@@ -1123,6 +1182,7 @@ get_on_rail:
         stp  [hero_along], p0
         set  hero_state, ON_RAIL
         set  jump_rising, 0
+        set  loop_way, 0
         effect sound_rail
         jmp  place_on_rail
 
@@ -1145,8 +1205,11 @@ place_on_rail:
         ret
 
 run_rail:
-        ; The slope and a little loss. Holding the way she goes keeps her at the speed of skating, but
-        ; not where the rail is steep, so a loop needs flow.
+        ldp  p3, [hero_part]
+        ldw  r0, [p3 + PART_BEND]
+        cmp  r0, #-LOOP_BEND
+        jlts @loop
+        ; The slope and a little loss. Holding the way she goes keeps her at the speed of skating.
         ldw  r7, [hero_angle]
         sin  p0, r7
         mulf p0, #RAIL_SLOPE
@@ -1157,11 +1220,7 @@ run_rail:
         ldw  r6, [way]
         test r6, r6
         jeq  @slide
-        cos  p2, r7
-        cmpf p2, #0.75
-        movf p2, #RAIL_LOSS
-        jlts @slide
-        exts p3, r6                   ; the angle was in here
+        exts p3, r6
         itof p3, p3
         movp p2, p0
         mulf p2, p3                   ; her speed, the way that she wants
@@ -1175,7 +1234,47 @@ run_rail:
         jmp  @slide
 @fast:  movf p2, #RAIL_LOSS
 @slide: call approach
-        call limit_speed
+        jmp  @go
+
+@loop:  ; A loop is a thrill and not a test. In flow it speeds her up. Slower, she feels how steep it is,
+        ; but gets around as long as she holds the way.
+        ldp  p0, [hero_speed]
+        ldw  r6, [way]
+        exts p3, r6
+        itof p3, p3
+        movp p2, p0
+        mulf p2, p3
+        cmpf p2, #FLOW_SPEED - 0.2
+        jlts @slow
+        movp p1, p3
+        mulf p1, #LOOP_PUSH
+        addf p0, p1
+        jmp  @round
+@slow:  ldw  r4, [hero_angle]
+        sin  p1, r4
+        mulf p1, #LOOP_SLOPE
+        addf p0, p1
+        cmpf p3, #0
+        jeq  @round
+        movp p2, p0
+        mulf p2, p3
+        cmpf p2, #LOOP_LEAST
+        jges @round
+        movp p1, p3
+        mulf p1, #LOOP_LEAST
+        movf p2, #0.3
+        call approach
+@round: ; Upside down, remember which way she goes around.
+        ldp  p3, [hero_part]
+        ldp  p1, [p3 + PART_ACROSS]
+        cmpf p1, #-0.9
+        jgts @go
+        mov  r4, #1
+        cmpf p0, #0
+        jgts @over
+        mov  r4, #-1
+@over:  stw  [loop_way], r4
+@go:    call limit_speed
         stp  [hero_speed], p0
         set  facing, 1
         ldp  p0, [hero_speed]
@@ -1216,6 +1315,13 @@ run_rail:
         stp  [hero_part], p2
         jmp  @part
 @there: stp  [hero_along], p0
+        ldw  r4, [loop_way]
+        test r4, r4
+        jeq  place_on_rail
+        ldw  r0, [p3 + PART_BEND]
+        cmp  r0, #-LOOP_BEND
+        jlts place_on_rail
+        call end_loop
         jmp  place_on_rail
 
 @off:   ; Past its end.
@@ -1234,6 +1340,29 @@ run_rail:
         jges jump_off
         set  jump_wanted, 0
         ret
+
+; Out of the loop. If she went all the way around it counts like a trick, and in flow it throws her out.
+; In: r4 = the way she went at the top.
+end_loop:
+        set  loop_way, 0
+        exts p0, r4
+        itof p0, p0
+        ldp  p1, [hero_speed]
+        mulf p0, p1
+        cmpf p0, #0
+        jlts @done                    ; she slid back
+        mov  r4, #200
+        movf p3, #0
+        cmpf p0, #FLOW_SPEED - 0.2
+        jlts @pay
+        mov  r4, #500
+        movf p3, #1.2
+@pay:   call keep
+        set  rail_pays, 1
+        call sparkle
+        call sparkle
+@done:  ret
+        .var loop_way, 2              ; 1 or -1 once she has been upside down in one, or 0
 
 leave_rail:
         ldp  p3, [hero_part]

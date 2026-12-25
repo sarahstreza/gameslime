@@ -21,6 +21,16 @@
         .asset concrete, direct, file="art/concrete.png", levels=6
         .asset trees, direct, file="art/trees.png", levels=4
         .asset office, direct, file="art/office.png", levels=5
+        .asset office_night, direct, file="art/office_night.png", levels=5
+        .asset suburb_night, direct, file="art/suburb_night.png", levels=7
+        .asset city_night, direct, file="art/city_night.png", levels=7
+        .asset downtown_night, direct, file="art/downtown_night.png", levels=7
+        .asset clouds, direct, file="art/clouds.png", levels=5
+        .asset cloud_sheet, direct, file="art/cloud_sheet.png", levels=7
+        .asset cloud_broken, direct, file="art/cloud_broken.png", levels=7
+        .asset sun, direct, file="art/sun.png"
+        .asset moon, direct, file="art/moon.png"
+        .asset rain_drop, direct, file="art/rain_drop.png"
         .asset glow, direct, file="art/glow.png"
         .asset panel, direct, file="art/panel.png"
         .asset compass_card, direct, file="art/compass_card.png"
@@ -33,6 +43,8 @@
         .asset knob, direct, file="art/knob.png"
         .asset shade, direct, file="art/shade.png"
         .asset logo, direct, file="art/logo.png"
+        .asset map_cross, direct, file="art/map_cross.png"
+        .asset map_ring, direct, file="art/map_ring.png"
 
         .asset conifers, mesh, file="art/conifers.obj"
         .asset round_trees, mesh, file="art/round_trees.obj"
@@ -50,6 +62,15 @@
         .asset horizon, mesh, file="art/horizon.obj"
         .asset white_lamp, mesh, file="art/white_lamp.obj"
         .asset red_lamp, mesh, file="art/red_lamp.obj"
+        .asset green_lamp, mesh, file="art/green_lamp.obj"
+        .asset sun_board, mesh, file="art/sun_board.obj"
+        .asset moon_board, mesh, file="art/moon_board.obj"
+        .asset cloud_0, mesh, file="art/cloud_0.obj"
+        .asset cloud_1, mesh, file="art/cloud_1.obj"
+        .asset cloud_2, mesh, file="art/cloud_2.obj"
+        .asset cloud_3, mesh, file="art/cloud_3.obj"
+        .asset stars, mesh, file="art/stars.obj"
+        .asset sheet, mesh, file="art/sheet.obj"
         .asset strip_mesh, mesh, file="art/strip_mesh.obj"
         .asset strip_end_mesh, mesh, file="art/strip_end_mesh.obj"
         .asset far_strip_mesh, mesh, file="art/far_strip_mesh.obj"

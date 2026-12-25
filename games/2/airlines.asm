@@ -13,6 +13,7 @@
         .include "shared/letters.asm"
         .include "airlines/sounds.asm"
         .include "airlines/view.asm"
+        .include "airlines/sky.asm"
         .include "airlines/kinds.asm"
         .include "airlines/ground.asm"
         .include "airlines/land.asm"
@@ -21,6 +22,7 @@
         .include "airlines/input.asm"
         .include "airlines/flight.asm"
         .include "airlines/landing.asm"
+        .include "airlines/map.asm"
         .include "airlines/menu.asm"
         .include "airlines/planes.asm"
 
@@ -42,7 +44,6 @@ start:  mov  r0, #1
         stw  [helped], r0
         call load_packs
         call load_art
-        call make_sky
         call make_slots
         call set_layers
         call set_sound
@@ -77,6 +78,9 @@ start:  mov  r0, #1
         jleu @steps
         mov  r0, #6
 @steps: stw  [steps], r0
+        mov  r0, #0
+        stw  [flown], r0
+        stw  [chunks_new], r0
         call start_picture
         call read_pad
         ldw  r0, [stage_time]
@@ -103,6 +107,9 @@ SCREEN_LINES = 320                    ; with those in the vertical blank
 
 ; Changes everything.
 draw_next:
+        ldw  r0, [map_open]
+        test r0, r0
+        jne  paint_map
         call make_picture
         ldw  r0, [numbers_shown]
         test r0, r0
@@ -134,8 +141,22 @@ go_to:  mov  r2, #0
         stw  [stage_time], r2
         jmp  p0
 
-; Fly on for as long as the last picture took.
+; Fly on for as long as the last picture took. The clock can be faster than that.
 fly_on: ldw  r0, [steps]
+        ldw  r1, [time_rate]
+        mul  p1, r0, r1
+        stw  [flown], r2
+        mov  r1, #CLOCK_STEP
+        mul  p0, r2, r1
+        ldp  p1, [clock]
+        addp p0, p1
+        stp  [clock], p0
+        ldw  r1, [time_rate]
+        ext  p0, r1
+        itof p0, p0
+        mulf p0, #STEP
+        stp  [place_step], p0
+        ldw  r0, [steps]
 @step:  push r0
         call fly_step
         call watch_wheels
@@ -145,6 +166,109 @@ fly_on: ldw  r0, [steps]
         jne  @done
         sub  r0, #1
         jne  @step
+@done:  ret
+        .var flown, 2                 ; how much time that was, in 1/60 of a second
+        .var time_rate, 2             ; how many times faster the clock is: 1, 2, 4, 8 or 16
+
+; ---- Faster time ----
+
+FASTEST   = 16
+FAST_ROOM = 300.0                     ; meters over the ground. Lower than this, time is as always
+FAST_TEXT = TEXT + (16 * 64 + 34) * 4
+        .var fast_height, 4           ; what it holds meanwhile, or 0 if it climbs
+
+; Y makes time faster, and then as always again. So does everything that needs a pilot. Changes everything.
+choose_rate:
+        ldw  r8, [time_rate]
+        ldw  r0, [pressed]
+        test r0, #PAD_Y
+        jeq  @check
+        shl  r8, #1
+        cmp  r8, #FASTEST
+        jleu @faster
+        mov  r8, #1
+@faster:
+        push r8
+        effect sound_click
+        pop  r8
+        ; It stays as high as it is now, unless it is on its way up or down.
+        movf p0, #0
+        ldp  p1, [speed_y]
+        absf p1
+        cmpf p1, #1.5
+        jgts @height
+        ldp  p0, [plane_y]
+@height:
+        stp  [fast_height], p0
+        ldp  p0, [above_ground]
+        cmpf p0, #FAST_ROOM
+        jges @check
+        mov  r0, #100
+        stw  [too_low], r0
+@check: cmp  r8, #1
+        jeq  @set
+        ldp  p0, [above_ground]
+        cmpf p0, #FAST_ROOM
+        jlts @slow
+        ldp  p0, [stick_x]
+        absf p0
+        ldp  p1, [stick_y]
+        absf p1
+        addf p0, p1
+        ldp  p1, [want_yaw]
+        absf p1
+        addf p0, p1
+        cmpf p0, #0.25
+        jgts @slow
+        ldp  p0, [stalling]
+        cmpf p0, #0
+        jgts @slow
+        ldp  p0, [body_right + 4]
+        absf p0
+        cmpf p0, #0.35                ; 20 degrees
+        jgts @slow
+        ; With help it also holds its height. A real pilot would trim it.
+        ldw  r0, [helped]
+        test r0, r0
+        jeq  @set
+        movf p0, #0
+        stp  [hold_roll], p0
+        ldp  p0, [fast_height]
+        cmpf p0, #0
+        jeq  @set
+        ldp  p1, [plane_y]
+        subf p0, p1
+        mulf p0, #0.0004
+        limit p0, -0.02, 0.02
+        ldp  p1, [speed_y]
+        mulf p1, #0.004
+        subf p0, p1
+        mulf p0, #0.06
+        ldp  p1, [hold_pitch]
+        addf p0, p1
+        limit p0, -0.15, 0.2
+        stp  [hold_pitch], p0
+        jmp  @set
+@slow:  mov  r8, #1
+@set:   ldw  r0, [time_rate]
+        stw  [time_rate], r8
+        cmp  r0, r8
+        jne  show_rate
+        ret
+
+; Show it over the panel.
+show_rate:
+        fill_bytes 0, FAST_TEXT, 5 * 4
+        ldw  r0, [time_rate]
+        cmp  r0, #1
+        jeq  @done
+        ext  p0, r0
+        movp p1, #FAST_TEXT
+        mov  r8, #3
+        call print_value
+        mov  r6, #'X'
+        mov  r7, #GOLD_TEXT
+        stp  [FAST_TEXT + 3 * 4], p3
 @done:  ret
 
 ; ---- Flying ----
@@ -156,8 +280,11 @@ play_begins:
         stw  [logo_shown], r0
         stw  [paused], r0
         stw  [view], r0
+        mov  r0, #1
+        stw  [time_rate], r0
         call begin_landing
         call take_place
+        call begin_day
         movp p0, #0
         call play_tune
         mov  r0, #1
@@ -189,6 +316,7 @@ play:   ldw  r0, [pressed]
         ldw  r1, [plane_angles + 2]
         stw  [chase_heading + 2], r1
 @fly:   call fly_by_hand
+        call choose_rate
         call fly_on
         call hear_plane
         ldp  p0, [broken]
@@ -202,6 +330,8 @@ play:   ldw  r0, [pressed]
         ldw  r0, [pressed]
         test r0, #PAD_A
         jne  @again
+        test r0, #PAD_X
+        jne  @map
         test r0, #PAD_B
         jeq  @done
         movp p0, #title_begins
@@ -213,31 +343,44 @@ play:   ldw  r0, [pressed]
         popp p0
         jmp  go_to
 @done:  ret
+@map:   effect sound_click
+        mov  r0, #1
+        jmp  open_map
 
 ; In: r0 = whether the game is paused.
 show_pause:
         test r0, r0
         jeq  @hide
         call clear_message
-        print_at pause_text, 17, 8, GOLD_TEXT
-        print_at pause_start, 9, 10, WHITE_TEXT
+        print_at pause_text, 17, 6, GOLD_TEXT
+        print_at pause_start, 9, 8, WHITE_TEXT
+        print_at pause_map, 9, 10, WHITE_TEXT
         print_at pause_again, 9, 12, WHITE_TEXT
         print_at pause_menu, 9, 14, WHITE_TEXT
-        ret
-@hide:  jmp  clear_message
+        print_at pause_levers, 9, 16, GREEN_TEXT
+        ; What time is it here?
+        movp p1, #TEXT + (6 * 64 + 26) * 4
+        jmp  show_clock
+@hide:  call clear_message
+        jmp  show_rate
 pause_text:  .byte "PAUSE", 0
 pause_start: .byte "START: FLY ON", 0
+pause_map:   .byte "X: MAP", 0
+pause_levers: .byte "B + STICK: FLAPS, TRIM", 0
 pause_again: .byte "A: FROM THE START AGAIN", 0
 pause_menu:  .byte "B: BACK TO THE MENU", 0
 
 ; The middle of the screen has messages of several rows.
 clear_message:
-        fill_bytes 0, TEXT + 4 * 64 * 4, 11 * 64 * 4
+        fill_bytes 0, TEXT + 4 * 64 * 4, 15 * 64 * 4
         ret
 
 ; ---- After a crash ----
 
 crash_begins:
+        mov  r0, #1
+        stw  [time_rate], r0
+        call show_rate
         call hush_plane
         effect sound_crash
         movp p0, #0

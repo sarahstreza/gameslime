@@ -395,6 +395,9 @@ draw_strip:
         addf p4, p5
         subp p6, #1
         jne  @piece
+        pushp p7
+        call light_edges
+        popp p7
         ; Both ends, seen by who lands there.
         movp p6, p7
         addp p6, #STRIP_NAMES
@@ -568,6 +571,161 @@ draw_end:
 digit_meshes:
         .long digit_0, digit_1, digit_2, digit_3, digit_4, digit_5, digit_6, digit_7, digit_8, digit_9
 
+; In the dark and in fog there are lamps along both edges, one each 61 m, and fewer of them far away. Across
+; its ends they are green for who comes in there, and red for who has the whole runway behind them.
+EDGE_LAMPS  = 61.0
+
+; Changes everything.
+light_edges:
+        ldw  r0, [lamps_on]
+        test r0, r0
+        jeq  @none
+        ldp  p0, [port_away]
+        cmpf p0, #NEAR_REACH
+        jgts @none
+        ldp  p6, [strip_long]
+        negf p6
+@next:  movp p0, p6
+        ldp  p1, [strip_wide]
+        addf p1, #2
+        movp p7, #white_lamp
+        call put_lamp
+        ; How far away was that? The next one is farther off, the farther away it is.
+        movp p7, p0
+        movp p0, p6
+        ldp  p1, [strip_wide]
+        addf p1, #2
+        negf p1
+        pushp p7
+        movp p7, #white_lamp
+        call put_lamp
+        popp p7
+        movf p0, #EDGE_LAMPS
+        cmpf p7, #1500
+        jlts @step
+        movf p0, #EDGE_LAMPS * 2
+        cmpf p7, #4000
+        jlts @step
+        movf p0, #EDGE_LAMPS * 4
+@step:  addf p6, p0
+        ldp  p0, [strip_long]
+        cmpf p6, p0
+        jles @next
+        ; Its ends.
+        movf p0, #-1
+        call @end
+        movf p0, #1
+; In: p0 = -1 for the end behind and 1 for the one ahead.
+@end:   ldp  p6, [strip_long]
+        addf p6, #3
+        mulf p6, p0
+        ; Is the camera past it?
+        ldp  p1, [strip_x]
+        ldp  p2, [strip_sin]
+        mulf p1, p2
+        ldp  p2, [strip_z]
+        ldp  p3, [strip_cos]
+        mulf p2, p3
+        addf p1, p2
+        addf p1, p6                   ; how far it is ahead of the plane, along the runway
+        mulf p1, p0
+        movp p7, #red_lamp
+        cmpf p1, #0
+        jgts @color
+        movp p7, #green_lamp
+@color: ldp  p5, [strip_wide]
+        negf p5
+@lamp:  movp p0, p6
+        movp p1, p5
+        pushp p5
+        call put_lamp
+        popp p5
+        ldp  p0, [strip_wide]
+        mulf p0, #0.3333
+        addf p5, p0
+        ldp  p0, [strip_wide]
+        addf p0, #1
+        cmpf p5, p0
+        jles @lamp
+@none:  ret
+
+LAMP_PLACES = MOST_PLACES - 300      ; the rest is for what is drawn after the lamps
+
+; In: p0 and p1 = how far it is ahead of the middle of the runway and to the right, p7 = its mesh.
+; Out: p0 = how far away it is. Changes p1 to p5.
+put_lamp:
+        pushp p6
+        ldp  p2, [strip_sin]
+        ldp  p3, [strip_cos]
+        movp p4, p0
+        mulf p4, p2
+        mulf p0, p3
+        mulf p3, p1
+        addf p4, p3
+        mulf p1, p2
+        subf p0, p1
+        ldp  p1, [strip_x]
+        addf p4, p1                   ; to the east
+        ldp  p1, [strip_z]
+        addf p0, p1
+        movp p6, p0                   ; and to the north
+        ; Behind the camera there is none.
+        ldp  p2, [camera_ahead]
+        mulf p2, p4
+        ldp  p3, [camera_ahead + 8]
+        mulf p3, p6
+        addf p2, p3
+        movp p0, p4
+        mulf p0, p0
+        movp p1, p6
+        mulf p1, p1
+        addf p0, p1
+        sqrt p0, p0
+        cmpf p2, #-20
+        jlts @done
+        ldp  p2, [next_place]
+        cmpp p2, #places + LAMP_PLACES * PLACE_SIZE
+        jgeu @done
+        pushp p0
+        call new_place
+        stp  [p5 + PLACE_X], p4
+        stp  [p5 + PLACE_Z], p6
+        popp p0
+        movp p1, p0
+        mulf p1, #0.0045
+        limit p1, 0.5, 40.0
+        stp  [p5 + PLACE_SCALE_X], p1
+        stp  [p5 + PLACE_SCALE_Y], p1
+        stp  [p5 + PLACE_SCALE_Z], p1
+        mulf p1, #0.5
+        ldp  p2, [port_height]
+        addf p1, p2
+        ldp  p2, [lift]
+        addf p1, p2
+        stp  [p5 + PLACE_Y], p1
+        pushp p0
+        movp p0, p7
+        ; One command draws all that follow each other and look the same.
+        ldp  p2, [list_end]
+        ldp  p1, [p2 + COMMAND_RECORD - COMMAND_SIZE]
+        cmpp p1, p0
+        jne  @first
+        ldp  p1, [p2 + COMMAND_PLACES - COMMAND_SIZE]
+        ldw  r8, [p2 + COMMAND_COUNT - COMMAND_SIZE]
+        ext  p0, r8
+        shlp p0, #5
+        addp p1, p0
+        cmpp p1, p5
+        movp p0, p7
+        jne  @first
+        add  r8, #1
+        stw  [p2 + COMMAND_COUNT - COMMAND_SIZE], r8
+        jmp  @drawn
+@first: call add_mesh
+@drawn: popp p0
+@done:  popp p6
+        ret
+
 ; Four lamps on the left say how high one comes in: two red and two white is right, more red is too low,
 ; and more white too high.
 draw_lamps:
@@ -667,6 +825,7 @@ HEAVY         = 575                   ; lines for a picture, of the 640 that it 
 MOST_DETAIL  = 2.1                    ; how many times its half side away a chunk of land is split
 LEAST_DETAIL = 1.3
 FIRST_DETAIL = 1.7
+FIRST_DARK_DETAIL = 1.45              ; with lamps to draw as well
         .var land_detail, 4
 
 ; Look at how long the last picture took. If it was too long, the next one has less scenery, and then

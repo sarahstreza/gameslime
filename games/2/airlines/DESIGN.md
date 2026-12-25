@@ -15,7 +15,7 @@ Each stage is a whole game that can be played on the page.
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | The Sessile 172 over western Washington, from inside and outside: dials, takeoff, landing, a logbook | Built |
-| 2 | The whole planet and its airports, a map, time of day, weather, faster time | The planet is built |
+| 2 | The whole planet and its airports, a map, time of day, weather, faster time | Built |
 | 3 | Air traffic control, with real phrases and frequencies to tune, and flying by sight | Planned |
 | 4 | Flying by instruments: beacons, ILS, clouds that hide everything, an autopilot | Planned |
 | 5 | More planes: the Beachcomber with two engines, the Learnt 45, the Boring 737 and the Boring 747 | Planned |
@@ -24,8 +24,7 @@ What was decided for the later ones:
 
 - **Small planes have round dials, and jets have glass screens.**
 - **Controllers talk as real ones do**, and only on the frequency that is set. The words are on the screen, and chirps through a bad radio stand for the voice. The pilot answers from a short menu.
-- **Time runs up to 16 times faster** in cruise.
-- **X is the radio.** Until stage 3 it does nothing.
+- **X is the radio** during a flight. Until stage 3 it does nothing there.
 
 ## Flying
 
@@ -36,6 +35,7 @@ What was decided for the later ones:
 - **A crash is short.** One line says what went wrong, and A flies the same start again.
 - **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway. The logbook keeps how many there were, and the softest.
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
+- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it holds its height and heading meanwhile. It ends by itself close to the ground, in a steep turn, before a stall, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
 
 ## Pictures
@@ -43,10 +43,30 @@ What was decided for the later ones:
 - **30 a second, with two frames for each.** That gives twice the triangles. The flight itself still has 60 steps a second, and the sound and the pad are read each frame. If a picture is late, the flight catches up.
 - **A list must stay below the 640 lines of two frames.** The scenery makes room by itself: with more than `HEAVY` lines there are fewer trees and houses, and then the land gets coarser. The tests allow 625, at every runway.
 - **Land is made of chunks**, meshes of 8 × 8 cells that the CPU makes in work RAM when they are needed, and keeps. Far away their cells are up to 16 times larger. A skirt around each one hides the seams.
-- **A picture makes only a few new chunks.** Where one is still missing, the larger one around it stands in for it, so land gets finer over a few pictures instead of making one late. Only the first picture of a flight takes the time it needs.
+- **A picture makes only a few new chunks.** Where one is still missing, the larger one around it stands in for all four of its parts, so land gets finer over a few pictures instead of making one late. Only the first picture of a flight takes the time it needs.
 - **What stands on the land follows from its kind.** Each cell has dice of its own, so the same trees are always in the same place, and none of them is stored. [`kinds.asm`](kinds.asm) says what grows where.
 - **Text and dials are flat pixels**, over the 3D picture. Only the ground in 3D is smoothed.
 - **What is painted on a runway is made of shapes**, not of a texture. A smoothed texture seen at such a flat angle turns lines into mud.
+
+## The sky
+
+[`sky.asm`](sky.asm) has all of it, with a table for the colors of the day and one for the weather.
+
+- **The sun goes where it really would**, for the place and the time, on a day in late April. TIME in the menu is that of the sun, so sunset in Seattle and in Singapore both look like one. The clock then runs on during the flight. The moon is always full, and across from the sun.
+- **The height of the sun decides every color**: the sky, the haze, the light on the land and the clouds. The sky is repainted a few rows at a time.
+- **At night towns glow**, with textures of their own that need no light, and runways have lamps along their edges: white at the sides, green where one comes in, and red at the far end. In fog they are on as well.
+- **There are five weathers, and CHANGING**, which goes from one to another every seven minutes or so, over about two. They change what one sees, how gray it is, the wind and its gusts.
+- **A few clouds are pictures that face the camera**, one at most in each square of 4.9 km, always the same ones. An overcast is one sheet. Inside of either one sees almost nothing, and over the sheet the sun shines. Fog is such a sheet on the ground, that lets one see 1.8 km.
+- **The wind comes from about ahead of the runway that was chosen**, as at a real airport, and it is stronger higher up.
+- **Soft edges in the sky are dots.** The sky is a layer behind the 3D picture, so there is nothing for a cloud to be mixed with.
+
+## The map
+
+- **It shows the land that the flight has**, from the same packs and the same hills, seen from above with the light from the west. From the closest zoom to the whole Earth, one pixel is 611 m to 156 km.
+- **It is a picture that repeats**, of 16 × 8 tiles in video RAM. A tile takes a while, so it gets a few large pixels first, and all of them later. Those in the middle come first.
+- **The cross takes the closest airport by itself**, because a stick is not a mouse. From far away only the larger airports have a dot.
+- **From the menu it chooses where a flight starts. From the pause it chooses where the panel leads to**, along the shortest way around the Earth. Such a place is green on the panel, and the closest airport, which it shows otherwise, is gold.
+- **The 3D unit rests while it is open**, and the flight waits.
 
 ## Sound
 

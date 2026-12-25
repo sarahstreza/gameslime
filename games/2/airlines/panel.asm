@@ -25,11 +25,6 @@ SIGN_FLAPS   = 11
 SIGN_TRIM    = 12
 PANEL_SIGNS  = 13
 
-        .macro sign image, x, y, wide, high, mode
-        .word \x, \y
-        .long \image
-        .word \wide, \high, \mode, 0, 0, 256, 256, 0, 256, 0, 0, 0
-        .endm
 STILL = MODE_DIRECT | SPRITE_LAYER2
 TURNS = MODE_DIRECT | SPRITE_LAYER2 | MODE_TRANSFORM
 
@@ -291,9 +286,78 @@ degrees_of:
 
 nothing_near: .byte "NO AIRPORT CLOSE ", 0
 
+; The way to the airport that was chosen on the map, along the shortest line on the round Earth.
+; In: p6 = its record, p7 = where it goes. Changes p0 to p6.
+show_goal:
+        movp p0, p6
+        addp p0, #AIRPORT_CODE
+        movp p1, p7
+        mov  r4, #GREEN_TEXT
+        call print
+        pushp p7
+        ldw  r8, [lat + 2]
+        ldw  r9, [p6 + AIRPORT_LAT + 2]
+        ldp  p0, [p6 + AIRPORT_LON]
+        ldp  p1, [lon]
+        subp p0, p1
+        mov  r10, r1                  ; how far around
+        sin  p0, r10
+        cos  p1, r9
+        mulf p0, p1                   ; to the east
+        cos  p2, r8
+        sin  p3, r9
+        mulf p2, p3
+        sin  p3, r8
+        mulf p3, p1
+        cos  p7, r10
+        mulf p3, p7
+        subf p2, p3                   ; and to the north
+        atan2 r11, p0, p2
+        ; How long is that, as an angle?
+        mulf p0, p0
+        mulf p2, p2
+        addf p0, p2
+        sqrt p0, p0
+        sin  p2, r8
+        sin  p3, r9
+        mulf p2, p3
+        cos  p3, r8
+        mulf p3, p1
+        mulf p3, p7
+        addf p2, p3
+        atan2 r9, p0, p2
+        popp p7
+        push r11
+        ext  p0, r9
+        itof p0, p0
+        mulf p0, #CELL_METERS
+        ; That is only good to 600 m, so close by the map is flat.
+        cmpf p0, #100000
+        jges @far
+        pushp p7
+        pushp p6
+        movp p7, p6
+        call from_plane
+        mulf p0, p0
+        mulf p1, p1
+        addf p0, p1
+        sqrt p0, p0
+        popp p6
+        popp p7
+@far:   pop  r11
+        ldw  r9, [p6 + AIRPORT_NORTH]
+        sub  r11, r9
+        push r11
+        call show_miles
+        pop  r0
+        jmp  show_bearing
+
 ; Which airport is the closest, how far away in nautical miles, and where from here.
 ; In: p7 = where it goes. Changes p0 to p6.
 show_nearest:
+        ldp  p6, [goal]
+        cmpp p6, #0
+        jne  show_goal
         ldp  p6, [near_ports + NEAR_PORT]
         cmpp p6, #0
         jne  @there
@@ -307,6 +371,30 @@ show_nearest:
         mov  r4, #GOLD_TEXT
         call print
         ldp  p0, [near_ports + NEAR_AWAY]
+        call show_miles
+        ldp  p0, [near_ports + NEAR_X]
+        ldp  p1, [near_ports + NEAR_Z]
+        atan2 r0, p0, p1
+        ldw  r1, [p6 + AIRPORT_NORTH]
+        sub  r0, r1
+; In: r0 = a heading, p7 = where the line begins.
+show_bearing:
+        call degrees_of
+        movp p1, p7
+        addp p1, #14 * 4
+        mov  r8, #3
+        jmp  print_float
+
+; In: p0 = meters, p7 = where the line begins. Changes p0 to p5.
+show_miles:
+        cmpf p0, #1849000
+        jlts @tenths
+        divf p0, #1852
+        movp p1, p7
+        addp p1, #5 * 4
+        mov  r8, #5
+        jmp  print_float
+@tenths:
         mulf p0, #10.0 / 1852
         limit p0, 0.0, 9999.0
         ftoi p0, p0
@@ -325,16 +413,7 @@ show_nearest:
         pop  r6
         add  r6, #'0'
         stp  [p7 + 9 * 4], p3
-        ldp  p0, [near_ports + NEAR_X]
-        ldp  p1, [near_ports + NEAR_Z]
-        atan2 r0, p0, p1
-        ldw  r1, [p6 + AIRPORT_NORTH]
-        sub  r0, r1
-        call degrees_of
-        movp p1, p7
-        addp p1, #14 * 4
-        mov  r8, #3
-        jmp  print_float
+        ret
 
 ; In: p0 = a floating-point number, p1 = where it goes in the map, r8 = how many digits.
 print_float:

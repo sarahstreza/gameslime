@@ -50,7 +50,8 @@ direct_camera:
         jmp  taker_camera
 @done:  ret
 
-; Follow the ball from the side, a little ahead of it.
+; Follow the ball from the side, a little ahead of it. While somebody runs with it, follow them: the ball jumps
+; ahead of their feet and waits for them again with every other step, and the camera would lurch with it.
 play_camera:
         ldw  r0, [set_camera]
         mov  r1, #12
@@ -76,13 +77,21 @@ play_camera:
         mov  r1, #$C000
 @turned:
         stw  [look_want + LOOK_TURN], r1
-        ldp  p4, [ball_x]
-        ldp  p0, [ball_speed_x]
+        movp p6, #ball_x
+        movp p7, #ball_speed_x
+        ldw  r0, [ball_owner]
+        cmp  r0, #NOBODY
+        jeq  @free
+        person_at p6, r0
+        movp p7, p6
+        addp p7, #P_SPEED_X
+@free:  ldp  p4, [p6]
+        ldp  p0, [p7]
         mulf p0, #0.32
         limit p0, -5.0, 5.0
         addf p4, p0
-        ldp  p5, [ball_z]
-        ldp  p0, [ball_speed_z]
+        ldp  p5, [p6 + P_Z]           ; the ball has its numbers in the same order as a person
+        ldp  p0, [p7 + P_SPEED_Z - P_SPEED_X]
         mulf p0, #0.2
         limit p0, -3.0, 3.0
         addf p5, p0
