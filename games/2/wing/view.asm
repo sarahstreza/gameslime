@@ -4,14 +4,15 @@
 
 PICTURE   = VIDEO
 GROUND_AT = PICTURE + SCREEN_WIDTH * SCREEN_HEIGHT * 2
-AROUND_AT = GROUND_AT + count(ground_art) * 2
+LAND_AT   = GROUND_AT + count(ground_art) * 2
+AROUND_AT = LAND_AT + count(land_art) * 2
 GLOW_AT   = AROUND_AT + count(flats_around) * 2
 SKY_AT    = GLOW_AT + count(glow_art) * 2
 SUN_AT    = SKY_AT + count(flats_sky) * 2
 LOGO_AT   = SUN_AT + count(sun_art) * 2
 FACES_AT  = LOGO_AT + count(logo_art) * 2
 FACE_SIZE = count(mama_face_0) * 2
-SHIELD_AT = FACES_AT + 8 * FACE_SIZE
+SHIELD_AT = FACES_AT + 10 * FACE_SIZE
 STRIP_SIZE = count(shield_strip) * 2
 HULL_AT   = SHIELD_AT + STRIP_SIZE
 LOW_AT    = HULL_AT + STRIP_SIZE
@@ -20,12 +21,17 @@ FRAME_AT  = BOOST_AT + STRIP_SIZE
 NEAR_AT   = FRAME_AT + count(frame_strip) * 2
 FAR_AT    = NEAR_AT + count(near_sight) * 2
 LOCK_AT   = FAR_AT + count(far_sight) * 2
-ROCKET_AT = LOCK_AT + count(lock_sight) * 2
+MARK_AT   = LOCK_AT + count(lock_sight) * 2
+ROCKET_AT = MARK_AT + count(mark_sight) * 2
 SIGNS_AT  = ROCKET_AT + count(missile_sign) * 2
 SIGN_AREA = count(shield_sign) * 2
 DOT_AT    = SIGNS_AT + 3 * SIGN_AREA
 NIGHT_AT  = DOT_AT + count(red_dot) * 2
-COCKPIT_AT = NIGHT_AT + count(night_dot) * 2
+RADAR_AT  = NIGHT_AT + count(night_dot) * 2
+WAY_AT    = RADAR_AT + count(radar_art) * 2
+DOTS_AT   = WAY_AT + count(way_sign) * 2
+DOT_SIZE  = count(goal_dot) * 2
+COCKPIT_AT = DOTS_AT + 3 * DOT_SIZE
 TILES     = VIDEO + $180000           ; the letters
 TEXT      = TILES + $4000             ; and the map that shows them
 
@@ -43,7 +49,9 @@ load_art:
         copy_bytes still, peaks_place, PLACE_SIZE
         copy_bytes still, sky_spot, PLACE_SIZE
         copy_bytes still, sun_place, PLACE_SIZE
-        copy_asset ground_art, GROUND_AT
+        copy_rows still, tunnel_places, PLACE_SIZE, TUNNEL_PIECES, 0, PLACE_SIZE
+        copy_bytes still, land_place, PLACE_SIZE
+        copy_asset land_art, LAND_AT
         copy_asset glow_art, GLOW_AT
         copy_asset sun_art, SUN_AT
         copy_asset logo_art, LOGO_AT
@@ -55,6 +63,8 @@ load_art:
         copy_asset dollop_face_1, FACES_AT + 5 * FACE_SIZE
         copy_asset grinder_face_0, FACES_AT + 6 * FACE_SIZE
         copy_asset grinder_face_1, FACES_AT + 7 * FACE_SIZE
+        copy_asset drain_face_0, FACES_AT + 8 * FACE_SIZE
+        copy_asset drain_face_1, FACES_AT + 9 * FACE_SIZE
         copy_asset shield_strip, SHIELD_AT
         copy_asset hull_strip, HULL_AT
         copy_asset low_strip, LOW_AT
@@ -63,12 +73,18 @@ load_art:
         copy_asset near_sight, NEAR_AT
         copy_asset far_sight, FAR_AT
         copy_asset lock_sight, LOCK_AT
+        copy_asset mark_sight, MARK_AT
         copy_asset missile_sign, ROCKET_AT
         copy_asset shield_sign, SIGNS_AT
         copy_asset hull_sign, SIGNS_AT + SIGN_AREA
         copy_asset boost_sign, SIGNS_AT + 2 * SIGN_AREA
         copy_asset red_dot, DOT_AT
         copy_asset night_dot, NIGHT_AT
+        copy_asset radar_art, RADAR_AT
+        copy_asset way_sign, WAY_AT
+        copy_asset goal_dot, DOTS_AT
+        copy_asset foe_dot, DOTS_AT + DOT_SIZE
+        copy_asset home_dot, DOTS_AT + 2 * DOT_SIZE
         copy_asset cockpit_art, COCKPIT_AT
         jmp  load_letters
 
@@ -247,6 +263,8 @@ SUN_SIZE = 190.0
         .var list, MOST_COMMANDS * COMMAND_SIZE
         .var list_end, 4
         .var ground_place, PLACE_SIZE
+TUNNEL_PIECES = 7
+        .var tunnel_places, TUNNEL_PIECES * PLACE_SIZE
         .var peaks_place, PLACE_SIZE
         .var sky_spot, PLACE_SIZE
         .var sun_place, PLACE_SIZE
@@ -294,6 +312,9 @@ make_picture:
         ldp  p0, [p5 + LEVEL_LIGHTS]
         add_command SCENE_LIGHTS, 3, p0, #0
         add_command SCENE_MATERIALS, PAINTS, #paints, #0
+        ldw  r0, [p5 + LEVEL_LAND]
+        cmp  r0, #LAND_TUNNEL
+        jeq  @tunnel
         ; The sky is always around the camera, and the sun far away in front of it.
         copy_bytes camera + CAMERA_X, sky_spot + PLACE_X, 12
         add_command SCENE_MESH, 1, #sky_mesh, #sky_spot
@@ -327,6 +348,7 @@ make_picture:
         jeq  @no_ground
         add_command SCENE_MESH, 1, #ground_mesh, #ground_place
 @no_ground:
+        call draw_land
         call draw_ship
         call draw_wingmates
         call draw_things
@@ -335,6 +357,24 @@ make_picture:
         mov  r6, #SCENE_END
         stw  [p2], r6
         jmp  place_signs
+
+@tunnel:
+        movp p0, p5
+        addp p0, #LEVEL_FOG
+        add_command SCENE_FOG, 1, p0, #0
+        ; Pieces of the tunnel from just behind the camera on.
+        movp p7, #tunnel_places
+        ldp  p0, [camera + CAMERA_Z]
+        call whole_cells
+        subf p0, #CELL
+        mov  r8, #TUNNEL_PIECES
+@piece: stp  [p7 + PLACE_Z], p0
+        addf p0, #CELL
+        addp p7, #PLACE_SIZE
+        sub  r8, #1
+        jne  @piece
+        add_command SCENE_MESH, TUNNEL_PIECES, #tunnel_mesh, #tunnel_places
+        jmp  @no_ground
 
 ; In: p0 = a coordinate. Out: p0 = that of the nearest cell of the ground. Changes p1.
 CELL = 64.0

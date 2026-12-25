@@ -11,13 +11,13 @@ cargo run --release -p slime-cli -- run games/2/islands.slime --frames 420 --png
 
 ## `wing.asm`
 
-*Slime Wing*, a space shooter in 3D. The slime in the jam jar flies low over salt flats, between pillars and through arches, with a wingmate on each side and a pepper mill of chrome at the end. This is the first of five missions, and each is a file of its own. [`wing/DESIGN.md`](wing/DESIGN.md) explains the rules and how to write a mission.
+*Slime Wing*, a space shooter in 3D. The slime in the jam jar flies low over salt flats, between pillars and through arches, with a wingmate on each side and a pepper mill of chrome at the end. The second mission is an open map: hills around a lake, five pumps to shoot in any order, dogfights, a carrier for repairs, and a tunnel at the end. Those are two of five missions, and each is a file of its own. [`wing/DESIGN.md`](wing/DESIGN.md) explains the rules and how to write a mission.
 
 | Button | Does |
 |---|---|
 | Left stick or cross | Fly |
-| A | Fire |
-| B | Shoot a missile at the red sight |
+| A | Fire. The sight turns red when it locks on a target |
+| B | Shoot a missile at what is marked |
 | L, R | Roll, which throws shots back |
 | R2, L2 | Afterburner and brake |
 | X | See from the cockpit |

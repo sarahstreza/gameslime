@@ -71,6 +71,8 @@ any_way:
         divf p0, #32768
         ret
 
+MOST_GLOW = 0.45                      ; how large a flash can be, for each unit of distance
+
 ; From white over orange to a dark red.
 move_flash:
         ldw  r2, [p7 + THING_AGE]
@@ -90,7 +92,24 @@ move_flash:
         addf p0, #0.8
         ldp  p1, [p7 + THING_VALUE]
         mulf p0, p1
-        call resize
+        ; Not so large that it covers the screen when it is close, because mixing so many pixels is slow.
+        pushp p0
+        ldp  p0, [p7 + PLACE_X]
+        ldp  p3, [camera + CAMERA_X]
+        subf p0, p3
+        ldp  p1, [p7 + PLACE_Y]
+        ldp  p3, [camera + CAMERA_Y]
+        subf p1, p3
+        ldp  p2, [p7 + PLACE_Z]
+        ldp  p3, [camera + CAMERA_Z]
+        subf p2, p3
+        call to_length
+        mulf p3, #MOST_GLOW
+        popp p0
+        cmpf p0, p3
+        jles @fits
+        movp p0, p3
+@fits:  call resize
         jmp  move_on
 
 move_piece:

@@ -8,6 +8,9 @@ SCRIPT_CLEAR = 8
 SCRIPT_MATES = 10
 SCRIPT_PLAY  = 12
 SCRIPT_WIN   = 14
+SCRIPT_PLACE = 16
+SCRIPT_GOALS = 18
+SCRIPT_ENTER = 20
 
 ; Wait until the ship has flown this far since the start.
         .macro at distance
@@ -30,6 +33,21 @@ SCRIPT_WIN   = 14
         .word SCRIPT_SAY, \who
         .long \text
         .endm
+; Make a thing in an open mission. x and z are places on the map, and y is up from the ground there.
+        .macro place what, x, y, z, value=0.0
+        .word SCRIPT_PLACE
+        .long \what
+        .float \x, \y, \z, \value
+        .endm
+; Wait until no more than this many goals are left.
+        .macro goals_left most
+        .word SCRIPT_GOALS, \most
+        .endm
+; Wait until the ship flies into the shaft, and go on with another part of the mission.
+        .macro enter part
+        .word SCRIPT_ENTER
+        .long \part
+        .endm
 ; Wait until no foes are left that fly.
         .macro clear
         .word SCRIPT_CLEAR
@@ -47,7 +65,7 @@ SCRIPT_WIN   = 14
         .word SCRIPT_WIN
         .endm
 
-; What a mission is, in the order of the macro `mission_record`.
+; What a part of a mission is.
 LEVEL_NAME   = 0
 LEVEL_BRIEF  = 4
 LEVEL_SCRIPT = 8
@@ -60,12 +78,20 @@ LEVEL_SUN    = LEVEL_FOG + FOG_SIZE   ; the direction to the sun, three numbers
 LEVEL_WIDE   = LEVEL_SUN + 12         ; how far the ship can fly to both sides
 LEVEL_LOW    = LEVEL_WIDE + 4
 LEVEL_HIGH   = LEVEL_LOW + 4
-LEVEL_LAND   = LEVEL_HIGH + 4         ; 1 if there is ground
+LEVEL_LAND   = LEVEL_HIGH + 4         ; one of those below
+LEVEL_OPEN   = LEVEL_LAND + 2         ; 1 to fly freely, or 0 along a rail
+LEVEL_GROUND = LEVEL_OPEN + 2         ; the texture of flat ground
+LEVEL_TERRAIN = LEVEL_GROUND + 4      ; hills, or 0
+
+LAND_NONE   = 0
+LAND_FLAT   = 1                       ; ground or water, and mountains around it
+LAND_TUNNEL = 2
 
         .var level, 4                 ; the address of the mission's record
         .var script, 4                ; the next command
         .var script_wait, 2
         .var won, 2
+        .var open, 2                  ; 1 in an open mission
 
         .var block, COPY_TO_STRIDE + 2
 
@@ -76,7 +102,17 @@ load_mission:
         ext  p1, r0
         addp p1, #missions
         ldp  p5, [p1]
+; The same for one part. In: p5 = its record.
+load_part:
         stp  [level], p5
+        ldw  r0, [p5 + LEVEL_OPEN]
+        stw  [open], r0
+        ldp  p0, [p5 + LEVEL_TERRAIN]
+        stp  [terrain], p0
+        ldp  p0, [p5 + LEVEL_GROUND]
+        movp p1, #GROUND_AT
+        movp p2, #count(ground_art) * 2
+        call copy_block
         ldp  p0, [p5 + LEVEL_SKY]
         movp p1, #SKY_AT
         movp p2, #count(flats_sky) * 2
@@ -104,6 +140,7 @@ begin_script:
         mov  r0, #0
         stw  [script_wait], r0
         stw  [won], r0
+        stw  [entered], r0
         ret
 
 run_script:
@@ -125,7 +162,7 @@ run_script:
         ret
 @commands:
         .long script_at, script_after, script_spawn, script_say, script_clear, script_mates
-        .long script_play, script_win
+        .long script_play, script_win, script_place, script_goals, script_enter
 
 ; End a command that has this size, and go on with the next one.
         .macro next_command size
@@ -170,6 +207,61 @@ script_spawn:
         stw  [p6 + THING_WAIT], r0
 @full:  next_command 22
 
+script_place:
+        ldp  p0, [p5 + 2]
+        pushp p5
+        call new_foe
+        popp p5
+        jeq  @full
+        ldp  p0, [p5 + 6]
+        stp  [p6 + PLACE_X], p0
+        ldp  p2, [p5 + 14]
+        stp  [p6 + PLACE_Z], p2
+        call ground_height
+        ldp  p1, [p5 + 10]
+        addf p0, p1
+        stp  [p6 + PLACE_Y], p0
+        ldp  p0, [p5 + 18]
+        stp  [p6 + THING_VALUE], p0
+        ldw  r0, [RANDOM]
+        and  r0, #127
+        stw  [p6 + THING_WAIT], r0
+@full:  next_command 22
+
+script_goals:
+        call count_goals
+        ldp  p5, [script]
+        ldw  r0, [goals]
+        ldw  r1, [p5 + 2]
+        cmp  r0, r1
+        jgtu @wait
+        next_command 4
+@wait:  ret
+
+script_enter:
+        ldw  r0, [entered]
+        test r0, r0
+        jeq  @wait
+        ldp  p5, [p5 + 2]
+        call load_part
+        ldp  p0, [score]
+        stp  [first_score], p0        ; who loses begins here again
+        call clear_things
+        call launch
+        call call_wingmates
+        call begin_script
+        effect sound_blast
+        mov  r0, #12
+        stw  [flash_time], r0
+        mov  r0, #24
+        stw  [shake], r0
+        ldp  p5, [level]
+        ldp  p0, [p5 + LEVEL_SONG]
+        call play_tune
+@wait:  mov  r0, #1
+        test r0, r0
+        ret
+
 script_say:
         ldw  r2, [p5 + 2]
         ldp  p0, [p5 + 4]
@@ -209,6 +301,7 @@ WHO_MAMA    = 0
 WHO_PIP     = 1
 WHO_DOLLOP  = 2
 WHO_GRINDER = 3
+WHO_DRAIN   = 4
 
 RADIO_ROW   = 24
 RADIO_FIRST = TEXT + (RADIO_ROW * 64 + 8) * 4
@@ -243,11 +336,12 @@ radio:  stw  [radio_who], r2
         call print
         popp p4
         jmp  show_face
-@names: .long mama_text, pip_text, dollop_text, grinder_text
+@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text
 mama_text:    .byte "MAMA", 0
 pip_text:     .byte "PIP", 0
 dollop_text:  .byte "DOLLOP", 0
 grinder_text: .byte "GRINDER", 0
+drain_text:   .byte "DRAIN", 0
 
 ; Clear it. Changes p0.
 hush_radio:
@@ -255,19 +349,20 @@ hush_radio:
         movp p0, #0
         stp  [radio_text], p0
         stw  [radio_stays], r0
+        call hush_voice
         show_sign SIGN_FACE, 0
         show_sign SIGN_PANEL, 0
         ret
 
-; The face of who talks, whose mouth moves while letters come. Changes p0 and p1.
+; The face of who talks, whose mouth is open while the voice sounds. Changes p0 and p1.
 show_face:
         ldw  r0, [radio_who]
         shl  r0, #1
         ldp  p1, [radio_text]
         cmpp p1, #0
         jeq  @quiet
-        ldw  r2, [stage_time]
-        test r2, #4
+        ldw  r2, [voice_left]
+        test r2, r2
         jeq  @quiet
         add  r0, #1
 @quiet: mov  r1, #FACE_SIZE
@@ -279,16 +374,20 @@ show_face:
         ret
 
 update_radio:
+        call update_voice
         ldp  p0, [radio_text]
         cmpp p0, #0
         jeq  @waits
-        call next_letter
-        call show_face
+        ; A letter every two frames, which is how fast they talk.
         ldw  r0, [stage_time]
-        and  r0, #3
-        jne  @done
-        effect sound_talk
-        ret
+        test r0, #1
+        jne  show_face
+        ldp  p0, [radio_text]
+        ldb  r4, [p0]
+        call say_letter
+        ldp  p0, [radio_text]
+        call next_letter
+        jmp  show_face
 @waits: ldw  r0, [radio_stays]
         test r0, r0
         jeq  @done

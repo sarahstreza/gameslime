@@ -96,8 +96,13 @@ hush:   fill_bytes 0, MESSAGE, 64 * 4
 
 ; Seven digits. In: p0 = the number, p1 = where the first one goes.
 print_score:
-        addp p1, #6 * 4
         mov  r8, #7
+; The same with r8 digits.
+print_number:
+        ext  p3, r8
+        shlp p3, #2
+        addp p1, p3
+        subp p1, #4
         mov  r9, #10
         mov  r7, #WHITE_TEXT
 @digit: mod  r6, p0, r9

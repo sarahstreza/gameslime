@@ -3,6 +3,8 @@
 
 missions:
         .long salt_flats
+        .long brine_lake
         .long 0                       ; the end
 
         .include "levels/salt_flats.asm"
+        .include "levels/brine_lake.asm"

@@ -35,10 +35,12 @@ const BRIGHT = {
 };
 /** A color, its mode, how much of it covers what is behind, and its texture. */
 const SPECIAL = {
+  BEAM: ["#80ffc0", "BLEND_ADD", 70, 256],
   GLASS: ["#a8dcff", "BLEND_MIX | MATERIAL_FLAT", 64, 120], SHADOW: ["#100818", "BLEND_MIX", 130, 0],
   GLOW_HOT: ["#fff0b0", "GLOW", 256, 256], GLOW_WARM: ["#ff9030", "GLOW", 230, 256], GLOW_DIM: ["#a03018", "GLOW", 200, 256],
   GLOW_GOO: ["#80ff40", "GLOW", 200, 256], GLOW_SALT: ["#ff80d0", "GLOW", 220, 256],
   CHROME: ["#ffffff", "CHROME", 0, 210], GROUND: ["#ffffff", "GROUND", 0, 256],
+  SAND: ["#f4dcae", "LAND", 0, 0], SAND_2: ["#dcbc88", "LAND", 0, 0], GRASS: ["#84c06c", "LAND", 0, 0], GRASS_2: ["#64a05c", "LAND", 0, 0], CLIFF: ["#b090b8", "LAND", 0, 0], CLIFF_2: ["#8c70a0", "LAND", 0, 0], CREST: ["#f0f0ff", "LAND", 0, 0],
   SKY: ["#ffffff", "SKY", 0, 256], SUN: ["#ffffff", "SUN", 256, 256],
 };
 const PAINTS = [...Object.keys(PLAIN), ...Object.keys(BRIGHT), ...Object.keys(SPECIAL)];
@@ -258,6 +260,88 @@ model("refinery", (s) => {
   }
   s.box("LAMP", [-4, 3, -4.1], [4, 4, -4.05], { ends: [false, false] });
 });
+model("pump", (s) => {
+  // It drinks the lake and leaves the salt: a tank, a tower, and a pipe into the water.
+  // It is 26 high, and 0 is in its middle.
+  s.upright(["WHITE", "STEEL"], [[-13, 6], [-6, 6], [-4, 4.4]], 10, { ends: [false, true], endPaint: "DARK" });
+  s.upright("LID", [[-8.4, 6.1], [-7.2, 6.1]], 10, { ends: [false, false] });
+  s.upright(["STEEL", "DARK"], [[-5, 2], [7, 1.3]], 6, { ends: [false, false] });
+  s.upright(["SALT", "SALT_SHADE"], [[6, 1.6], [8, 3.6], [11, 2.6], [13, 0]], 8, { ends: [true, false] });
+  s.upright("LAMP", [[8, 3.7], [8.9, 3.4]], 8, { ends: [false, false] });
+  pair((side) => s.box(["STEEL", "DARK"], [side > 0 ? 5 : -16, -11.4, -1], [side > 0 ? 16 : -5, -9.4, 1]));
+  pair((side) => s.box(["DARK"], [side * 15 - 1.2, -14, -1.2], [side * 15 + 1.2, -9, 1.2], { ends: [false, true] }));
+});
+model("carrier", (s) => {
+  // The Pantry: a kitchen cupboard that flies, with jars for engines.
+  const ring = (z, wide, low, high) => [[-wide, low, z], [wide, low, z], [wide + 1, (low + high) / 2, z], [wide, high, z], [-wide, high, z], [-wide - 1, (low + high) / 2, z]];
+  s.solid(["CRUST_DARK", "CRACKER", "CRACKER", "CRUST", "CRACKER", "CRACKER"], [ring(-26, 9, -4, 7), ring(12, 9, -4, 7), ring(30, 5, -1, 4)], { endPaint: "CRUST_DARK" });
+  // Shelves, with light behind the doors.
+  pair((side) => {
+    for (const z of [-20, -9, 2]) {
+      s.box("WHITE", [side * 9.9 - 0.4, 0.4, z], [side * 9.9 + 0.4, 5.2, z + 8]);
+      s.box("FLAME_CORE", [side * 10 - 0.5, 1.4, z + 1.2], [side * 10 + 0.5, 4.2, z + 6.8]);
+    }
+    s.plate("LID", [[side * 9, 2, -4], [side * 24, 0, -16], [side * 24, 0, -24], [side * 9, 2, -20]], 1.4, "NOSE");
+    s.along(["SALT_SHADE", "WHITE"], [[-30, 3.2], [-12, 3.6]], 8, { at: [side * 24, 0, 0], endPaint: "GOLD" });
+    s.along("FLAME", [[-30.2, 2.5], [-30.1, 2.5]], 8, { at: [side * 24, 0, 0], ends: [true, false] });
+  });
+  // The bridge.
+  s.solid(["WHITE", "SALT_SHADE"], [[[-4, 7, -18], [4, 7, -18], [4, 7, -6], [-4, 7, -6]], [[-3, 11.5, -16], [3, 11.5, -16], [3, 11.5, -10], [-3, 11.5, -10]]], { ends: [false, true], endPaint: "LID" });
+  s.box("BLUE_LIGHT", [-3.4, 8.8, -9.4], [3.4, 10.2, -7.6]);
+  // The light that comes out of its belly.
+  s.upright("LAMP", [[-5, 4], [-4, 5]], 8, { at: [0, 0, -4], ends: [true, false], endPaint: "FLAME_CORE" });
+});
+model("shaft", (s) => {
+  // The way down, in the floor of a crater.
+  s.upright(["STEEL", "DARK"], [[-1, 15], [2.5, 13]], 10, { ends: [false, false] });
+  s.paint("BLACK").outward(Array.from({ length: 10 }, (_, k) => [cos(((k + 0.5) / 10) * TURN) * 13, 1.6, sin(((k + 0.5) / 10) * TURN) * 13]), [0, 0, 0]);
+  for (let k = 0; k < 5; k++) {
+    const [c, d] = [cos((k / 5) * TURN), sin((k / 5) * TURN)];
+    s.upright("LAMP", [[1, 1], [6, 0.8], [7, 0]], 4, { at: [c * 15, 0, d * 15], ends: [false, false] });
+  }
+});
+model("tunnel", (s) => {
+  // 64 of a tube that repeats, seen from inside. Its middle is at 14.
+  const ring = (z, radius) => Array.from({ length: 8 }, (_, k) => [cos(((k + 0.5) / 8) * TURN) * radius, 14 + sin(((k + 0.5) / 8) * TURN) * radius, z]);
+  const wall = (paints, a, b) => {
+    const corners = [a, b].map((points) => points.map((point) => s.corner(point)));
+    for (const paint of [...new Set(paints)].sort()) for (let k = 0; k < 8; k++) if (paints[k % paints.length] === paint) {
+      const [m, n] = [k, (k + 1) % 8];
+      const points = [a[m], a[n], b[n], b[m]];
+      // The side that is seen is the one to the middle.
+      const mid = middle(points);
+      s.paint(paint).outward(points, mid.map((x, i) => (i === 2 ? x : i === 1 ? 14 + (x - 14) * 9 : x * 9)), [corners[0][m], corners[0][n], corners[1][n], corners[1][m]]);
+    }
+  };
+  wall(["PEAK_DARK", "PEAK"], ring(0, 18), ring(26, 18));
+  wall(["DARK"], ring(26, 18), ring(28, 16.5));
+  wall(["STEEL", "DARK"], ring(28, 16.5), ring(34, 16.5));
+  wall(["DARK"], ring(34, 16.5), ring(36, 18));
+  wall(["PEAK_DARK", "PEAK"], ring(36, 18), ring(64, 18));
+  pair((side) => s.box("FLAME_CORE", [side * 16.2 - 0.3, 13, 4], [side * 16.2 + 0.3, 15, 22], { ends: [false, false] }));
+});
+model("slab", (s) => {
+  s.box(["STEEL", "DARK"], [-15, -3, -1.5], [15, 3, 1.5], { endPaint: "STEEL" });
+  for (let k = -2; k <= 2; k++) s.box("LAMP", [k * 6 - 1.6, -0.7, -1.6], [k * 6 + 1.6, 0.7, 1.6], { ends: [false, false] });
+});
+model("post", (s) => {
+  s.box(["STEEL", "DARK"], [-3, -15, -1.5], [3, 15, 1.5]);
+  for (let k = -2; k <= 2; k++) s.box("COIN", [-0.7, k * 6 - 1.6, -1.6], [0.7, k * 6 + 1.6, 1.6], { ends: [false, false] });
+});
+model("drain", (s) => {
+  // The plug that all of the water goes into: a wheel with teeth around an eye.
+  s.along(["STEEL", "PEAK_DARK"], [[-1.5, 9], [1.5, 9], [4, 6]], 12, { endPaint: "DARK" });
+  for (let k = 0; k < 6; k++) {
+    const [c, d] = [cos((k / 6) * TURN), sin((k / 6) * TURN)];
+    const at = (far, side, z) => [c * far - d * side, d * far + c * side, z];
+    s.solid(["LID", "NOSE"], [[at(8, -1.6, -1.6), at(8, 1.6, -1.6), at(8, 1.6, 1.6), at(8, -1.6, 1.6)], [at(12, 0, 0)]], { ends: [false, false] });
+  }
+});
+model("eye", (s) => {
+  s.along(["SALT", "SALT_SHADE"], [[-3.4, 1.6], [-2.4, 3.4], [0, 4.4]], 8, { ends: [false, false] });
+  s.along("LAMP", [[-4.2, 0], [-3.4, 1.7]], 8, { ends: [false, false] });
+});
+model("beam", (s) => s.upright("BEAM", [[0, 13], [44, 4]], 12, { ends: [false, false] }));
 model("ring", (s) => {
   const [SIDES, WIDE] = [8, 2.6];
   for (let k = 0; k < SIDES; k++) {
@@ -369,6 +453,84 @@ for (const name of ["glow_hot", "glow_warm", "glow_dim", "glow_goo", "glow_salt"
   });
 }
 
+// ---- Terrains: hills on a map of 32×32 cells of 64, with 0 in the middle. What is below 0 is under water.
+
+const [CELLS, CELL, CHUNK] = [32, 64, 4];
+/** Smooth noise from 0 to 1 that never repeats on a map. */
+function hills(seed) {
+  const random = randomizer(seed);
+  const table = Array.from({ length: 64 * 64 }, random);
+  const at = (x, z) => table[(z & 63) * 64 + (x & 63)];
+  const ease = (t) => t * t * (3 - 2 * t);
+  return (x, z) => {
+    const [i, k] = [floor(x), floor(z)];
+    const [u, v] = [ease(x - i), ease(z - k)];
+    return (at(i, k) * (1 - u) + at(i + 1, k) * u) * (1 - v) + (at(i, k + 1) * (1 - u) + at(i + 1, k + 1) * u) * v;
+  };
+}
+/** Pads are flat, so that something can stand there: x, z and the height. Craters have x, z and the height inside. */
+const TERRAINS = {
+  lake: { seed: 12, pads: [[-256, 448, 6], [384, 576, 8], [640, -64, 6], [-576, -128, 7], [128, -576, 6]], craters: [[-576, 576, 8]] },
+};
+for (const [name, { seed, pads, craters }] of Object.entries(TERRAINS)) {
+  const noise = hills(seed);
+  const height = (x, z) => {
+    let y = 92 * noise(x / 230 + 30, z / 230 + 30) + 46 * noise(x / 95 + 10, z / 95 + 10) - 74;
+    // Water around the start and at the edges.
+    y -= 60 * clamp(1 - hypot(x, z) / 260) + 80 * clamp((hypot(x, z) - 820) / 160);
+    if (y < 0) y = max(y, -14);
+    for (const [cx, cz, level] of craters) {
+      const far = hypot(x - cx, z - cz);
+      const ramp = far < 70 ? level : far < 150 ? level + (84 - level) * ((far - 70) / 80) : 84 - (far - 150) * 0.6;
+      y = max(y, ramp);
+      if (far < 150) y = ramp;
+    }
+    for (const [cx, cz, level] of pads) {
+      const far = max(abs(x - cx), abs(z - cz));
+      y = mix([level], [y], clamp((far - 70) / 90))[0];
+    }
+    return floor(y * 4 + 0.5) / 4;
+  };
+  const row = Array.from({ length: CELLS + 1 }, (_, i) => (i - CELLS / 2) * CELL);
+  const heights = row.map((z) => row.map((x) => height(x, z)));
+  const [chunks, patches] = [[], randomizer(seed)];
+  for (let chunk = 0; chunk < (CELLS / CHUNK) ** 2; chunk++) {
+    const [left, near] = [(chunk % (CELLS / CHUNK)) * CHUNK, floor(chunk / (CELLS / CHUNK)) * CHUNK];
+    const faces = [];
+    for (let k = near; k < near + CHUNK; k++) for (let i = left; i < left + CHUNK; i++) {
+      // The diagonal goes from the lowest x and z to the highest, as `ground_height` in terrain.asm expects.
+      for (const face of [[[i, k], [i, k + 1], [i + 1, k + 1]], [[i, k], [i + 1, k + 1], [i + 1, k]]]) {
+        const ys = face.map(([a, b]) => heights[b][a]);
+        if (max(...ys) <= 0) continue;
+        const [level, steep] = [(ys[0] + ys[1] + ys[2]) / 3, max(...ys) - min(...ys)];
+        const paint = level > 66 ? "CREST" : steep > 34 ? "CLIFF" : level < 9 ? "SAND" : "GRASS";
+        faces.push([paint !== "CREST" && patches() < 0.4 ? `${paint}_2` : paint, face]);
+      }
+    }
+    if (!faces.length) {
+      chunks.push(0);
+      continue;
+    }
+    chunks.push(`${name}_land_${chunk}_mesh`);
+    model(`${name}_land_${chunk}`, (s) => {
+      const corners = new Map();
+      for (const [paint, face] of faces.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+        s.paint(paint);
+        s.face(...face.map(([i, k]) => {
+          const key = `${i} ${k}`;
+          if (!corners.has(key)) corners.set(key, s.corner([row[i], heights[k][i], row[k]], { normal: [0, 1, 0], place: [(i - left) * 2 - 4, 4 - (k - near) * 2] }));
+          return corners.get(key);
+        }));
+        s.triangles++;
+      }
+    });
+  }
+  say(`${name}_land:`, `        .long ${name}_heights, ${name}_chunks`, `${name}_chunks:`);
+  for (let i = 0; i < chunks.length; i += 4) say(`        .long ${chunks.slice(i, i + 4).join(", ")}`);
+  say("; From the lowest x and z on, 33 numbers for each row along x.", `${name}_heights:`);
+  for (const line of heights) say(`        .float ${line.map((y) => y.toFixed(2)).join(", ")}`);
+}
+
 // ---- Textures and pictures
 
 say("", "; ---- Textures, and pictures for the screen");
@@ -377,7 +539,7 @@ const shown = (color) => color.map((part) => floor(clamp(part / 255) * 31 + 0.5)
 
 function image(name, width, height, pixels, type = "direct") {
   writeFileSync(join(folder, "art", `${name}.png`), encodePng(width, height, pixels));
-  say(`        .asset ${name}, ${type}, file="art/${name}.png"${name === "ground_art" ? ", levels=8" : ""}`);
+  say(`        .asset ${name}, ${type}, file="art/${name}.png"${{ ground_art: ", levels=8", lake_art: ", levels=8", land_art: ", levels=6" }[name] ?? ""}`);
 }
 /** `paint` gets a place from 0 to 1, and is asked for 9 points of each pixel. */
 const texture = (name, width, height, paint) => image(name, width, height, Array.from({ length: width * height }, (_, at) => {
@@ -407,10 +569,31 @@ const texture = (name, width, height, paint) => image(name, width, height, Array
     return edge < 0.1 ? [250, 232, 226] : edge < 0.2 ? mix([168, 104, 128], plate, 0.35) : plate;
   });
 }
+{
+  // Shallow water, with light that the ripples gather.
+  const random = randomizer(21);
+  const waves = Array.from({ length: 9 }, () => [floor(random() * 9) - 4, floor(random() * 9) - 4, random() * TURN, 0.6 + random()]);
+  const noise = smooth(8);
+  texture("lake_art", 256, 256, (u, v) => {
+    const [du, dv] = [0, 1].map((k) => 0.05 * waves.slice(k * 4, k * 4 + 4).reduce((sum, [a, b, c]) => sum + sin((a * u + b * v) * TURN + c), 0));
+    const lines = waves.reduce((sum, [a, b, c, d]) => sum + d * sin(((a * 2) * (u + du) + (b * 2) * (v + dv)) * TURN + c), 0) / 4;
+    const deep = noise(u * 16, v * 16) * 0.5 + noise(u * 32, v * 32) * 0.25;
+    const water = mix([18, 118, 150], [40, 168, 178], clamp(deep + lines * 0.3));
+    return mix(water, [214, 250, 236], clamp(1 - abs(lines) * 7) ** 2 * 0.75);
+  });
+}
+{
+  // Grain for all of the land. Each paint gives it a color.
+  const noise = smooth(12);
+  texture("land_art", 64, 64, (u, v) => Array(3).fill(200 + 55 * clamp(0.35 + noise(u * 16, v * 16) * 0.5 + noise(u * 32, v * 32) * 0.5 - (noise(u * 8, v * 8) > 0.72 ? 0.5 : 0))));
+}
 texture("glow_art", 32, 32, (u, v) => Array(3).fill(255 * clamp(1 - hypot(u - 0.5, v - 0.5) * 2) ** 1.6));
 
 /** A color for each of the angles of the sky. */
-const SKIES = { flats: ["#2450a8", "#3c78d0", "#8cb4e4", "#f4b0b4", "#ffd2a4", "#ffe9b8", "#e8a8a0"] };
+const SKIES = { flats: ["#2450a8", "#3c78d0", "#8cb4e4", "#f4b0b4", "#ffd2a4", "#ffe9b8", "#e8a8a0"],
+  lake: ["#1c3c90", "#2c70cc", "#64b0e8", "#a8dcf0", "#e0f4ec", "#fffff0", "#b8e8e8"],
+  // Nobody sees the sky in a tunnel, but its walls shine a little.
+};
 const between = (stops, at) => {
   const next = stops.findIndex(([place]) => place >= at);
   if (next < 1) return rgb(stops.at(next)[1]);
@@ -473,6 +656,10 @@ const FACES = {
   grinder: { back: ["#842038", "#30081c"], body: ["#4c5070", "#a8b0cc", "#ffffff"], eyes: "angry", extra: (c) => {
     c.fill(round(13, 1, 27, 10, 3), orb("#4c5070", "#c0c8e0", "#ffffff", 20, 5, 8, 5)).fill(box(8, 9, 32, 12), "#d84040");
   } },
+  // The Drain, who drinks lakes.
+  drain: { back: ["#1c5c6c", "#08202c"], body: ["#2c2850", "#7868b0", "#c8c0f0"], eyes: "one", extra: (c) => {
+    for (let k = 0; k < 7; k++) c.fill(poly([5 + k * 5, 15 - abs(k - 3)], [k * 5 + 7.5, 6 - abs(k - 3) * 0.5], [10 + k * 5, 15 - abs(k - 3)]), "#e0483e");
+  } },
 };
 for (const [name, { back, body, eyes, extra }] of Object.entries(FACES)) {
   for (const open of [0, 1]) {
@@ -481,7 +668,8 @@ for (const [name, { back, body, eyes, extra }] of Object.entries(FACES)) {
       for (let y = 1; y < 40; y += 4) c.fill(box(0, y, 40, y + 1), "#ffffff", 0.05);
       c.fill(poly([3, 40], [5, 27], [10, 16], [20, 11.5], [30, 16], [35, 27], [37, 40]), orb(...body, 20, 27, 17, 17));
       extra(c);
-      for (const side of [-1, 1]) {
+      if (eyes === "one") c.fill(oval(20, 22.5, 8, 6.6), "#fffdf4").fill(oval(20, 22.5, 4.6), "#ff4040").fill(oval(20, 22.5, 2.2), INK).fill(oval(18, 20.6, 1.1), "#ffffff");
+      else for (const side of [-1, 1]) {
         const x = 20 + side * 6.4;
         const shape = { wide: oval(x, 23, 4.6, 5.4), sharp: oval(x, 23.4, 3.9, 4), tired: both(oval(x, 23, 4.4, 4.6), box(0, 22.4, 40, 40)), angry: both(oval(x, 22, 5, 4.6), { bounds: [0, 0, 40, 40], inside: (px, py) => py > 21.5 - (px - 20) * side * 0.42 }) }[eyes];
         c.fill(shape, eyes === "angry" ? "#ffd040" : "#fffdf4").fill(both(shape, oval(x + 0.6, 24, 2, 2.6)), INK);
@@ -507,8 +695,15 @@ const corners = (c, size, long, width, color) => {
     c.fill(box(x, sy ? size - width : 0, x + long, sy ? size : width), color).fill(box(sx ? size - width : 0, y, sx ? size : width, y + long), color);
   }
 };
+drawing("radar_art", 49, 49, (c) => {
+  c.fill(oval(24.5, 24.5, 24.5), "#0c0818").fill(oval(24.5, 24.5, 23), "#28405c").fill(oval(24.5, 24.5, 12), "#5c7c98").fill(oval(24.5, 24.5, 11), "#28405c");
+  c.fill(poly([24.5, 24.5], [12, 4], [37, 4]), "#78a0b8", 0.35).fill(poly([24.5, 21.5], [27, 27], [22, 27]), "#ffffff");
+});
+drawing("way_sign", 15, 15, (c) => c.fill(poly([7.5, 0], [15, 7.5], [7.5, 15], [0, 7.5]), "#5c3810").fill(poly([7.5, 1.4], [13.6, 7.5], [7.5, 13.6], [1.4, 7.5]), "#ffd84c").fill(poly([7.5, 4.6], [10.4, 7.5], [7.5, 10.4], [4.6, 7.5]), "#5c3810"));
+for (const [name, color] of [["goal", "#ffd84c"], ["foe", "#ff5050"], ["home", "#80ff80"]]) drawing(`${name}_dot`, 3, 3, (c) => c.fill(box(0, 0, 3, 3), color));
 drawing("near_sight", 26, 26, (c) => corners(c, 26, 8, 2, "#80ff60"));
 drawing("far_sight", 14, 14, (c) => corners(c, 14, 5, 2, "#d0ffb0"));
+drawing("mark_sight", 18, 18, (c) => corners(c, 18, 4, 2, "#ff9040"));
 drawing("lock_sight", 30, 30, (c) => {
   corners(c, 30, 7, 2, "#ff5050");
   for (const points of [[[15, 5], [12, 1], [18, 1]], [[15, 25], [12, 29], [18, 29]]]) c.fill(poly(...points), "#ffb040");
@@ -572,7 +767,7 @@ say("", "; ---- Paints, as the models name them", "", ...PAINTS.map((name, i) =>
 const color = (hex) => `rgb(${rgb(hex).join(", ")})`;
 const plain = (mode, alpha, hex, glow) => `        .word ${mode}, 0, 0, 0, 0, 0, 0, ${alpha}, ${color(hex)}, ${glow}`;
 const special = ([hex, mode, alpha, glow]) => {
-  const art = { GLOW: ["GLOW_AT", "glow_art", "MODE_DIRECT | BLEND_ADD | MATERIAL_CLAMP | MATERIAL_SMOOTH"], CHROME: ["AROUND_AT", "flats_around", "MODE_DIRECT | MATERIAL_SHINY | MATERIAL_CLAMP | MATERIAL_SMOOTH"], GROUND: ["GROUND_AT", "ground_art", "MODE_DIRECT"], SKY: ["SKY_AT", "flats_sky", "MODE_DIRECT | MATERIAL_CLAMP | MATERIAL_SMOOTH"], SUN: ["SUN_AT", "sun_art", "MODE_DIRECT | BLEND_ADD | MATERIAL_CLAMP | MATERIAL_SMOOTH"] }[mode];
+  const art = { GLOW: ["GLOW_AT", "glow_art", "MODE_DIRECT | BLEND_ADD | MATERIAL_CLAMP | MATERIAL_SMOOTH"], CHROME: ["AROUND_AT", "flats_around", "MODE_DIRECT | MATERIAL_SHINY | MATERIAL_CLAMP | MATERIAL_SMOOTH"], GROUND: ["GROUND_AT", "ground_art", "MODE_DIRECT"], LAND: ["LAND_AT", "land_art", "MODE_DIRECT | MATERIAL_FLAT"], SKY: ["SKY_AT", "flats_sky", "MODE_DIRECT | MATERIAL_CLAMP | MATERIAL_SMOOTH"], SUN: ["SUN_AT", "sun_art", "MODE_DIRECT | BLEND_ADD | MATERIAL_CLAMP | MATERIAL_SMOOTH"] }[mode];
   if (!art) return plain(mode, alpha, hex, glow);
   const [at, name, bits] = art;
   return `        .word ${bits}, 0\n        .long ${at}\n        .word width(${name}), height(${name}), levels(${name}), ${alpha}, ${color(hex)}, ${glow}`;

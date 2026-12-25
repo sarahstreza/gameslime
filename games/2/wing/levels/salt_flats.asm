@@ -6,7 +6,8 @@ salt_flats:
         .word rgb(255, 222, 180), 0
         .float 0.45, 0.42, 1.0        ; the sun
         .float 21.0, 2.0, 24.0        ; how far the ship can go to the sides, down and up
-        .word 1                       ; there is ground
+        .word LAND_FLAT, 0            ; ground, and a rail
+        .long ground_art, 0           ; without hills
 
 @name:  .byte "SALT FLATS", 0
 @brief: .byte "THE SALT DRIES OUT THIS WORLD.", 10

@@ -11,6 +11,15 @@ mate_places:
         .float -13.0, 2.5, 16.0
         .float 14.0, 4.5, 22.0
 
+; Bring a coordinate closer to a number, by a part of the way. Changes p0.
+        .macro come_closer goal, place, part
+        ldp  p0, [p7 + \place]
+        subf \goal, p0
+        mulf \goal, #\part
+        addf \goal, p0
+        stp  [p7 + \place], \goal
+        .endm
+
 ; They come at the start of a mission.
 call_wingmates:
         copy_bytes still, mates, PLACE_SIZE
@@ -38,6 +47,9 @@ fly_wingmates:
         shl  r0, #7
         sin  p2, r0
         mulf p2, #1.4
+        ldw  r0, [open]
+        test r0, r0
+        jne  @free
         ldp  p0, [p6]
         ldp  p1, [mates_way]
         mulf p1, #6
@@ -77,7 +89,7 @@ fly_wingmates:
         ldp  p1, [ship + PLACE_Z]
         addf p0, p1
         stp  [p7 + PLACE_Z], p0
-        ; Now and then they fire.
+@armed: ; Now and then they fire.
         ldw  r0, [target + 2]
         test r0, r0
         jeq  @quiet
@@ -89,8 +101,7 @@ fly_wingmates:
         call new_bit
         jeq  @no_bolt
         start_at_other
-        movf p0, #8
-        stp  [p6 + THING_SPEED_Z], p0
+        keep_way p6, 8.0
 @no_bolt:
         popp p6
 @quiet: addp p6, #12
@@ -99,6 +110,12 @@ fly_wingmates:
         sub  r9, #1
         jne  @next
         ret
+@free:  push r8
+        push r9
+        call free_mate
+        pop  r9
+        pop  r8
+        jmp  @armed
 
 mate_bolt_kind: kind bolts_mesh, move_shot, 0, 1, 0, 0, 0, 0.0, 0.0, 0.0
 
@@ -118,3 +135,43 @@ draw_wingmates:
         movp p1, #mates + PLACE_SIZE
         call draw
 @done:  ret
+
+; In an open mission their places turn with the ship, and they follow it into turns a little later.
+; p7 = the wingmate, p6 = its place.
+free_mate:
+        ldw  r10, [ship_angles + 2]
+        ldp  p1, [mates_way]
+        mulf p1, #6
+        addf p1, #1
+        ldp  p0, [p6]
+        mulf p0, p1
+        ldp  p2, [p6 + 8]
+        addf p2, #14                  ; what they lose by being late
+        sin  p4, r10
+        ldw  r10, [ship_angles + 2]
+        cos  p5, r10
+        movp p1, p0
+        mulf p1, p5
+        movp p3, p2
+        mulf p3, p4
+        addf p1, p3                   ; to the right
+        mulf p2, p5
+        mulf p0, p4
+        subf p2, p0                   ; and ahead
+        ldp  p0, [ship + PLACE_X]
+        addf p1, p0
+        ldp  p0, [ship + PLACE_Z]
+        addf p2, p0
+        come_closer p1, PLACE_X, 0.08
+        come_closer p2, PLACE_Z, 0.08
+        ldp  p1, [p6 + 4]
+        ldp  p0, [ship + PLACE_Y]
+        addf p1, p0
+        come_closer p1, PLACE_Y, 0.06
+        ldw  r0, [ship_angles + 2]
+        stw  [p7 + PLACE_ANGLE_Y], r0
+        ldw  r0, [ship_angles]
+        stw  [p7 + PLACE_ANGLE_X], r0
+        ldw  r0, [ship_angles + 4]
+        stw  [p7 + PLACE_ANGLE_Z], r0
+        ret
