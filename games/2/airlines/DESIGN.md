@@ -35,7 +35,7 @@ What was decided for the later ones:
 - **A crash is short.** One line says what went wrong, and A flies the same start again.
 - **A landing gets a report**: how hard, how far from the middle, how far from the start of the runway. The logbook keeps how many there were, and the softest.
 - **Starting in the air** begins 5 km before the runway, on the line that its lamps show. If hills are in the way it begins closer.
-- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it holds its height and heading meanwhile. It ends by itself close to the ground, in a steep turn, before a stall, and when the player takes the stick.
+- **Time runs up to 16 times faster** with Y. Only the way the plane covers and the clock get faster. The forces do not, so it flies as well as always. With HELP on it levels its wings, holds its heading, and stays as high as it is or goes on to climb or sink as it did. Its height then changes evenly, because 16 times as fast every nod would be a jump, and gusts would only shake it. It ends by itself close to the ground, before a stall, and when the player takes the stick.
 - **Tips are for the first flight.** They follow what the plane does, and each goes away once it is done.
 
 ## Pictures

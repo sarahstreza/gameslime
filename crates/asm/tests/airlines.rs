@@ -566,6 +566,56 @@ fn time_can_run_faster() {
 }
 
 #[test]
+fn a_faster_clock_does_not_shake_it() {
+    // Level, up and down, with the power for that, level without enough of it, and right out of a turn.
+    let ways = [(0.0, 0.7, false), (2.5, 1.0, false), (-2.5, 0.4, false), (0.0, 0.3, false), (0.0, 0.8, true)];
+    let flights = ways.map(|way| std::thread::spawn(move || fly_fast(way)));
+    flights.into_iter().for_each(|flight| flight.join().unwrap());
+}
+
+/// Fly 16 times as fast. In: how fast it climbs before that, its power, and whether it turns.
+fn fly_fast((climb, power, turns): (f32, f32, bool)) {
+    let mut pilot = Pilot::flying(1, 1);
+    pilot.set_number("plane_y", 1_500.0);
+    let mut wanted = 1_500.0;
+    for _ in 0..200 {
+        wanted += climb * 4.0 / 60.0;
+        let up = 0.02 + (wanted - pilot.number("plane_y")) * 0.004 + (climb - pilot.number("speed_y")) * 0.02;
+        pilot.steer(up.clamp(-0.1, 0.15), if turns { 0.6 } else { 0.0 }, power, 4);
+    }
+    pilot.hold(0, [0, 0], 30);
+    for _ in 0..4 {
+        pilot.press(Y);
+    }
+    pilot.hold(0, [0, 0], if turns { 240 } else { 60 });
+    let name = format!("climb {climb}, power {power}, turns {turns}");
+    let mut seen = Vec::new();
+    for _ in 0..60 {
+        pilot.hold(0, [0, 0], 10);
+        assert_eq!(pilot.get("time_rate"), 16, "{name}");
+        seen.push(["plane_y", "knots"].map(|name| pilot.number(name)));
+    }
+    assert!(pilot.number("roll_now").abs() < 0.05, "{name}: it leans {}", pilot.number("roll_now"));
+    let steps: Vec<f32> = seen.windows(2).map(|pair| pair[1][0] - pair[0][0]).collect();
+    // Up or down, but never one after the other.
+    let [least, most] = [f32::min, f32::max].map(|pick| steps.iter().copied().reduce(pick).unwrap());
+    let shaken = if climb > 0.0 {
+        least < 0.0
+    } else if climb < 0.0 || power < 0.5 {
+        most > 0.0
+    } else {
+        most - least > 0.5
+    };
+    assert!(!shaken, "{name}: {seen:?}");
+    // The needle for the speed goes one way as well, and does not go back and forth.
+    let knots: Vec<f32> = seen.iter().map(|seen| seen[1]).collect();
+    let way: f32 = knots.windows(2).map(|pair| (pair[1] - pair[0]).abs()).sum();
+    let shaken = way - (knots[knots.len() - 1] - knots[0]).abs();
+    assert!(shaken < 6.0, "{name}: {shaken} knots back and forth, {knots:?}");
+    assert!(knots.iter().all(|knots| *knots > 58.0), "{name}: too slow, {knots:?}");
+}
+
+#[test]
 fn the_tips_come_one_after_the_other_and_keep_to_their_lines() {
     let mut pilot = Pilot::flying(0, 1);
     let mut seen: Vec<String> = Vec::new();

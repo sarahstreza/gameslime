@@ -867,8 +867,16 @@ move_plane:
         subf p0, #GRAVITY * STEP
         stp  [speed_y], p0
 
-        ; Its place. A faster clock changes only this, so it flies as well as always.
-        ldp  p6, [place_step]
+        ; Its place. A faster clock changes only this, so it flies as well as always. But the smallest nod would
+        ; be a large jump, so with help its height changes as fast as it is meant to.
+        ldw  r2, [time_rate]
+        cmp  r2, #1
+        jeq  @nods
+        ldw  r2, [helped]
+        test r2, r2
+        jeq  @nods
+        ldp  p0, [fast_climb]
+@nods:  ldp  p6, [place_step]
         mulf p0, p6
         ldp  p1, [plane_y]
         addf p0, p1

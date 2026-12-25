@@ -463,6 +463,7 @@ WEATHER_SIZE    = WEATHER_NUMBERS * 4
         .var land_level, 4            ; how high the land around is, slowly
         .var wind_from, 2             ; an angle from true north
         .var gust_time, 2
+        .var gust_share, 4            ; how much of the wind comes and goes
 
         .macro weather few, sheet, base, sight, rain, wind, inside
         .float \few, \sheet, \base, \sight, \rain, \wind, \inside
@@ -669,7 +670,7 @@ look_far:
 ; The wind, with gusts. It is stronger higher up. Changes everything.
 blow:
         ldw  r8, [gust_time]
-        ldw  r0, [flown]
+        ldw  r0, [steps]              ; a faster clock does not bring more of them in a second
         add  r8, r0
         stw  [gust_time], r8
         ldp  p4, [wind]               ; r8 is a part of p4
@@ -685,7 +686,14 @@ blow:
         movp p1, p4
         mulf p1, #0.035               ; the stronger, the more of it comes in gusts
         limit p1, 0.0, 0.25
-        mulf p3, p1
+        ; It would only shake the plane, so the faster the clock, the less of them is left.
+        ldw  r0, [time_rate]
+        ext  p0, r0
+        itof p2, p0
+        movp p0, p1
+        divf p0, p2
+        ease gust_share, 0.06
+        mulf p3, p0
         addf p3, #1
         ldp  p0, [above_ground]
         limit p0, 0.0, 1500.0
