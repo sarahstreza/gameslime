@@ -15,6 +15,7 @@ The slime in the jam jar from [Slime Squadron](../squadron.asm) takes the fight 
 | **Dollop** | A wingmate in blue, who has seen it all and is too old for this |
 | **The Grinder** | A pepper mill who went over to the salt |
 | **The Drain** | The plug at the bottom of a lake, who likes the salt that is left |
+| **Captain Saltine** | A cracker in command of a frigate, and very proud of it |
 
 ## Stages
 
@@ -22,8 +23,9 @@ The slime in the jam jar from [Slime Squadron](../squadron.asm) takes the fight 
 |---|---|---|
 | 1 | Flying on a rail, shooting, wingmates, the radio, one mission with a boss | Built |
 | 2 | An open mission over land with a tunnel at its end, with the carrier for repairs and missiles | Built |
-| 3 | A rail in space, and an open mission in space | Next |
-| 4 | A battle in space that turns into a flight through a trench, once enough of the defenses are gone | |
+| 3 | A rail in space, through a belt of rocks and over the deck of a frigate | Built |
+| 4 | An open mission in space | Next |
+| 5 | A battle in space that turns into a flight through a trench, once enough of the defenses are gone | |
 
 The campaign is a short line of missions. Branches may come later.
 
@@ -44,6 +46,7 @@ Nobody says real words. The voice sings each vowel of the text as it appears, so
 ## Open missions
 
 - **The ship flies where it points**, and turns by leaning. Braking makes the turns tighter. Beyond the edge of the map it turns around by itself.
+- **A barrel roll clears the tail.** With L and R together the ship brakes and flies once around a big circle. Every hunter within 38 degrees of straight behind speeds up, passes, and ends up about 50 units ahead, where it flies straight on for almost 2 seconds. It always works, because being followed should be a chance and not a chore. The price is a full afterburner, which it empties, so it cannot follow another one for about 3 seconds. [`barrel.asm`](barrel.asm) has the numbers.
 - **Hills never hurt.** The ship glides over them, so flying low is fun and not a risk.
 - **There is always a next step.** The gold mark points to the closest goal, at the edge of the screen if that is somewhere else, with the distance below the radar. The radar shows goals in gold, foes in red and the carrier in green.
 - **Goals leave a crate of missiles behind, and every third foe a ring.** They fly to a ship that comes close.
@@ -70,11 +73,17 @@ A mission is a record with its name, its briefing, its look and its limits, and 
 | `play_song song` | Change the music |
 | `win_mission` | The mission is complete |
 
-- A record also says what is below: nothing, flat ground or a tunnel, and whether the ship flies freely. Hills come on top of flat ground, which is the water between them.
+- A record also says what is below: nothing, flat ground or a tunnel, and whether the ship flies freely. Hills come on top of flat ground, which is the water between them. The last field is the mesh that is far away on all sides, such as mountains or stars.
 - `TERRAINS` in [`scripts/draw-wing.mjs`](../../../scripts/draw-wing.mjs) makes hills from noise, with flat places where something can stand and craters for shafts. They are 2,048 units wide, in cells of 64.
 - The ship cruises at 1.3 units per frame, so 100 units take 1.3 seconds.
 - Things that stand on the land start at 300 or more ahead, where the fog hides them. What flies in from the side can start closer.
 - A test walks through every script, and another one lets a pilot win every mission. Both find new missions by themselves.
+
+## In space
+
+- **Dust shows the speed.** Without ground nothing else would. A few specks stay in a box around the camera, and one that leaves it comes back on the other side.
+- **Pink breaks, grey and brown do not.** Rocks that can be shot are the color of candy, in every mission in space.
+- **The frigate is one thing with others on it.** Everything on its deck follows its place, and it knows how far it is ahead of the ship. When it falls behind, it dives, passes below and rises again, with the vents that are left as damaged as they were.
 
 ## Drawing
 
@@ -83,4 +92,5 @@ A mission is a record with its name, its briefing, its look and its limits, and 
 - **Shapes are flat and have few colors**, as in 1993, but they get light, fog and a shadow, as in 1996. Only the ground, the sky, the glow and chrome have textures.
 - **Something that is hit turns white.** The list switches to a second set of paints for it.
 - [`scripts/draw-wing.mjs`](../../../scripts/draw-wing.mjs) makes every model and picture, and [`art.asm`](art.asm).
-- A list takes up to about 230 of the 320 lines that a frame has. The test allows 290.
+- **What the camera is about to enter is left out.** It would hide everything, and faces that close cost the most.
+- A list takes up to about 280 of the 320 lines that a frame has. The test allows 290.

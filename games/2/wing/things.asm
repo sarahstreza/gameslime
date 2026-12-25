@@ -183,7 +183,28 @@ draw:   add_command SCENE_MESH, 1, p0, p1
 ; Leave out what cannot be seen in an open mission, where most things are behind or in the haze.
 ; In: p7 = the thing. Out: the signed flags, where `jlts` goes if it is out of view. Changes p0 to p2.
 SEEN = 470.0
+
+; Compare how far the camera is from a thing with how far that reaches. In: p5 = the kind.
+        .macro around place, eye, reach
+        ldp  p0, [p7 + \place]
+        ldp  p1, [camera + \eye]
+        subf p0, p1
+        absf p0
+        ldp  p1, [p5 + \reach]
+        addf p1, #2.5
+        cmpf p0, p1
+        .endm
+
 in_view:
+        ; Nothing that the camera is about to enter: that would hide everything, and faces so close are slow.
+        ldp  p5, [p7 + THING_KIND]
+        around PLACE_X, CAMERA_X, KIND_WIDE
+        jges @clear
+        around PLACE_Y, CAMERA_Y, KIND_WIDE + 4
+        jges @clear
+        around PLACE_Z, CAMERA_Z, KIND_DEEP
+        jlts @done
+@clear:
         ldw  r0, [open]
         test r0, r0
         jeq  @done

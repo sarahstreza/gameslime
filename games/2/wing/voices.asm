@@ -26,7 +26,7 @@ SPEAKER_RANGE  = 2                    ; a power of 2, less 1
 SPEAKER_VOLUME = 4
 SPEAKER_VOWELS = 6
 
-speakers: .long mama_voice, pip_voice, dollop_voice, grinder_voice, drain_voice
+speakers: .long mama_voice, pip_voice, dollop_voice, grinder_voice, drain_voice, saltine_voice
 
 mama_voice:
         .word 55 * 256, $03FF, 150    ; warm and calm
@@ -63,6 +63,13 @@ drain_voice:
         vowel 4, 16, 200, 90
         vowel 5, 9, 202, 90
         vowel 4, 7, 200, 90
+saltine_voice:
+        .word 50 * 256, $03FF, 170    ; crisp, and used to giving orders
+        vowel 5, 8, 202, 6
+        vowel 4, 13, 200, 6
+        vowel 2, 16, 200, 6
+        vowel 3, 6, 204, 6
+        vowel 2, 5, 200, 6
 
 vowels: .byte "AEIOUY"
 

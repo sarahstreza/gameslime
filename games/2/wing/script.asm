@@ -82,8 +82,9 @@ LEVEL_LAND   = LEVEL_HIGH + 4         ; one of those below
 LEVEL_OPEN   = LEVEL_LAND + 2         ; 1 to fly freely, or 0 along a rail
 LEVEL_GROUND = LEVEL_OPEN + 2         ; the texture of flat ground
 LEVEL_TERRAIN = LEVEL_GROUND + 4      ; hills, or 0
+LEVEL_BACK   = LEVEL_TERRAIN + 4      ; a mesh around everything: mountains or stars
 
-LAND_NONE   = 0
+LAND_NONE   = 0                       ; space, with dust that shows how fast the ship is
 LAND_FLAT   = 1                       ; ground or water, and mountains around it
 LAND_TUNNEL = 2
 
@@ -302,6 +303,7 @@ WHO_PIP     = 1
 WHO_DOLLOP  = 2
 WHO_GRINDER = 3
 WHO_DRAIN   = 4
+WHO_SALTINE = 5
 
 RADIO_ROW   = 24
 RADIO_FIRST = TEXT + (RADIO_ROW * 64 + 8) * 4
@@ -336,12 +338,13 @@ radio:  stw  [radio_who], r2
         call print
         popp p4
         jmp  show_face
-@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text
+@names: .long mama_text, pip_text, dollop_text, grinder_text, drain_text, saltine_text
 mama_text:    .byte "MAMA", 0
 pip_text:     .byte "PIP", 0
 dollop_text:  .byte "DOLLOP", 0
 grinder_text: .byte "GRINDER", 0
 drain_text:   .byte "DRAIN", 0
+saltine_text: .byte "SALTINE", 0
 
 ; Clear it. Changes p0.
 hush_radio:

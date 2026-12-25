@@ -34,6 +34,15 @@
         .asset mill_crank_mesh, mesh, file="art/mill_crank.obj"
         .asset mill_pod_mesh, mesh, file="art/mill_pod.obj"
         .asset mill_core_mesh, mesh, file="art/mill_core.obj"
+        .asset candy_mesh, mesh, file="art/candy.obj"
+        .asset boulder_mesh, mesh, file="art/boulder.obj"
+        .asset cookie_mesh, mesh, file="art/cookie.obj"
+        .asset donut_mesh, mesh, file="art/donut.obj"
+        .asset speck_mesh, mesh, file="art/speck.obj"
+        .asset frigate_mesh, mesh, file="art/frigate.obj"
+        .asset tower_mesh, mesh, file="art/tower.obj"
+        .asset vent_mesh, mesh, file="art/vent.obj"
+        .asset space_mesh, mesh, file="art/space.obj"
         .asset mountains_mesh, mesh, file="art/mountains.obj"
         .asset sky_mesh, mesh, file="art/sky.obj"
         .asset ground_mesh, mesh, file="art/ground.obj"
@@ -156,6 +165,8 @@ lake_heights:
         .asset flats_around, direct, file="art/flats_around.png"
         .asset lake_sky, direct, file="art/lake_sky.png"
         .asset lake_around, direct, file="art/lake_around.png"
+        .asset belt_sky, direct, file="art/belt_sky.png"
+        .asset belt_around, direct, file="art/belt_around.png"
         .asset mama_face_0, direct, file="art/mama_face_0.png"
         .asset mama_face_1, direct, file="art/mama_face_1.png"
         .asset pip_face_0, direct, file="art/pip_face_0.png"
@@ -164,6 +175,8 @@ lake_heights:
         .asset dollop_face_1, direct, file="art/dollop_face_1.png"
         .asset grinder_face_0, direct, file="art/grinder_face_0.png"
         .asset grinder_face_1, direct, file="art/grinder_face_1.png"
+        .asset saltine_face_0, direct, file="art/saltine_face_0.png"
+        .asset saltine_face_1, direct, file="art/saltine_face_1.png"
         .asset drain_face_0, direct, file="art/drain_face_0.png"
         .asset drain_face_1, direct, file="art/drain_face_1.png"
         .asset shield_strip, direct, file="art/shield_strip.png"
@@ -222,31 +235,35 @@ PAINT_BOLT = 26
 PAINT_BOLT_CORE = 27
 PAINT_GRAIN = 28
 PAINT_GRAIN_CORE = 29
-PAINT_FLAME = 30
-PAINT_FLAME_CORE = 31
-PAINT_LAMP = 32
-PAINT_COIN = 33
-PAINT_COIN_DARK = 34
-PAINT_BEAM = 35
-PAINT_GLASS = 36
-PAINT_SHADOW = 37
-PAINT_GLOW_HOT = 38
-PAINT_GLOW_WARM = 39
-PAINT_GLOW_DIM = 40
-PAINT_GLOW_GOO = 41
-PAINT_GLOW_SALT = 42
-PAINT_CHROME = 43
-PAINT_GROUND = 44
-PAINT_SAND = 45
-PAINT_SAND_2 = 46
-PAINT_GRASS = 47
-PAINT_GRASS_2 = 48
-PAINT_CLIFF = 49
-PAINT_CLIFF_2 = 50
-PAINT_CREST = 51
-PAINT_SKY = 52
-PAINT_SUN = 53
-PAINTS = 54
+PAINT_STAR = 30
+PAINT_STAR_WARM = 31
+PAINT_STAR_BLUE = 32
+PAINT_SPECK = 33
+PAINT_FLAME = 34
+PAINT_FLAME_CORE = 35
+PAINT_LAMP = 36
+PAINT_COIN = 37
+PAINT_COIN_DARK = 38
+PAINT_BEAM = 39
+PAINT_GLASS = 40
+PAINT_SHADOW = 41
+PAINT_GLOW_HOT = 42
+PAINT_GLOW_WARM = 43
+PAINT_GLOW_DIM = 44
+PAINT_GLOW_GOO = 45
+PAINT_GLOW_SALT = 46
+PAINT_CHROME = 47
+PAINT_GROUND = 48
+PAINT_SAND = 49
+PAINT_SAND_2 = 50
+PAINT_GRASS = 51
+PAINT_GRASS_2 = 52
+PAINT_CLIFF = 53
+PAINT_CLIFF_2 = 54
+PAINT_CREST = 55
+PAINT_SKY = 56
+PAINT_SUN = 57
+PAINTS = 58
 
 paints:
         .word MATERIAL_FLAT, 0, 0, 0, 0, 0, 0, 0, rgb(236, 236, 246), 0
@@ -279,6 +296,10 @@ paints:
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(248, 255, 216), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 112, 192), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 240, 250), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 200, 144), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(144, 184, 255), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(200, 192, 240), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 160, 48), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 244, 192), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 64, 64), 256
@@ -337,6 +358,10 @@ paints:
         .word width(sun_art), height(sun_art), levels(sun_art), 256, rgb(255, 255, 255), 256
 ; The same while something is hit.
 hit_paints:
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
+        .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256
         .word 0, 0, 0, 0, 0, 0, 0, 0, rgb(255, 255, 255), 256

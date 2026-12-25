@@ -7,7 +7,7 @@ brine_lake:
         .float -0.5, 0.5, 0.8         ; the sun
         .float 900.0, 2.5, 130.0      ; how far the map goes, and how low and high the ship can fly
         .word LAND_FLAT, 1            ; water, and free flight
-        .long lake_art, lake_land
+        .long lake_art, lake_land, mountains_mesh
 
 @name:  .byte "BRINE LAKE", 0
 @brief: .byte "THE SALT IS DRINKING A WHOLE", 10
@@ -58,6 +58,8 @@ brine_lake:
         place hunter_kind, 300.0, 60.0, 0.0, 1.3
         place ace_kind, -300.0, 60.0, 0.0, 1.15
         place hunter_kind, 0.0, 60.0, 300.0, 1.3
+        after 420
+        say_on_radio WHO_DOLLOP, @tail
         goals_left 1
         after 60
         say_on_radio WHO_DOLLOP, @last
@@ -82,6 +84,9 @@ brine_lake:
         .byte "BELOW THE PANTRY.", 0
 @two:   .byte "COMPANY. L2 BRAKES, AND MAKES", 10
         .byte "YOUR TURNS TIGHTER.", 0
+@tail:  .byte "ONE ON YOUR TAIL? WITH A FULL", 10
+        .byte "AFTERBURNER, PRESS L1 AND R1.", 10
+        .byte "OLDEST TRICK IN THE JAR.", 0
 @last:  .byte "LAST ONE. EVERYBODY WILL", 10
         .byte "WANT TO SAVE IT.", 0
 @shaft: .byte "THE WATER WENT DOWN A SHAFT,", 10
@@ -99,7 +104,7 @@ lake_tunnel:
         .float 0.0, 1.0, 0.0
         .float 12.0, 3.5, 25.0
         .word LAND_TUNNEL, 0
-        .long lake_art, 0
+        .long lake_art, 0, mountains_mesh
 
 @lights:
         .word LIGHT_BASE, rgb(100, 92, 136)

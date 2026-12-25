@@ -113,6 +113,8 @@ move_grain:
         cmp  r0, #0
         jles @done
         ldw  r0, [dodge_time]
+        ldw  r1, [barrel_time]
+        or   r0, r1
         test r0, r0
         jne  @back
         ldw  r0, [safe_time]

@@ -23,6 +23,7 @@ CRUISE      = 1.3
 FASTEST     = 2.7
 SLOWEST     = 0.7
 MOST_HULL   = 96
+MOST_BOOST  = 96
 SHIELD_WAIT = 170
 DODGE_TIME  = 26
 GUN_TIME    = 7
@@ -54,6 +55,7 @@ launch: movp p3, #ship
         stw  [coming_back], r0
         stw  [camera + CAMERA_ANGLE_Y], r0
         stw  [dodge_time], r0
+        stw  [barrel_time], r0
         stw  [boosting], r0
         stw  [shake], r0
         movf p0, #CRUISE
@@ -102,6 +104,7 @@ fly_ship:
         jne  @dives
         neg  r9
 @dives:
+        call update_barrel
         ; The throttle.
         movf p0, #CRUISE
         mov  r2, #0
@@ -127,7 +130,10 @@ fly_ship:
         sub  r3, #1
         movf p0, #SLOWEST
         jmp  @throttle
-@fill:  cmp  r3, #96
+@fill:  ldw  r5, [barrel_time]
+        test r5, r5
+        jne  @throttle                ; not during a barrel roll, which took it all
+        cmp  r3, #MOST_BOOST
         jgeu @throttle
         ldw  r5, [stage_time]
         and  r5, #1
@@ -135,12 +141,19 @@ fly_ship:
 @throttle:
         stw  [boost], r3
         stw  [boosting], r2
+        ldw  r4, [barrel_time]
+        test r4, r4
+        jeq  @no_barrel
+        movf p0, #BARREL_PACE
+@no_barrel:
         ldp  p1, [pace]
         subf p0, p1
         mulf p0, #0.09
         addf p1, p0
         stp  [pace], p1
         ; A roll to one side throws shots back.
+        test r4, r4
+        jne  @view
         ldw  r0, [dodge_time]
         test r0, r0
         jne  @rolling
@@ -266,6 +279,9 @@ steer:  ldw  r0, [open]
 
 ; The ship points where its angles say, and a dodge turns it once around.
 roll_ship:
+        ldw  r0, [barrel_time]
+        test r0, r0
+        jne  @barrel
         ldp  p0, [ship_angles]
         stp  [ship + PLACE_ANGLE_X], p0
         ldw  r0, [dodge_time]
@@ -283,11 +299,37 @@ roll_ship:
         stw  [ship + PLACE_ANGLE_Z], r0
         ret
 
+; And a barrel roll turns it around on the way around its circle.
+@barrel:
+        ldp  p0, [ship_angles]
+        stp  [ship + PLACE_ANGLE_X], p0
+        push r8
+        push r9
+        call barrel_angle
+        pop  r9
+        pop  r8
+        ldp  p0, [barrel_way]
+        cmpf p0, #0
+        jgts @clockwise
+        neg  r6
+@clockwise:
+        ldw  r0, [ship_angles + 4]
+        add  r0, r6
+        stw  [ship + PLACE_ANGLE_Z], r0
+        ret
+
 ; ---- Flying in an open mission ----
 
 ; The stick turns the ship for as long as it is held to a side, and points it up or down. Without it,
 ; the ship is level again. In: r8 and r9 as for `steer`.
 steer_free:
+        ; It keeps its way through a barrel roll.
+        ldw  r0, [barrel_time]
+        test r0, r0
+        jeq  @steered
+        mov  r8, #0
+        mov  r9, #0
+@steered:
         movp p7, #ship_angles
         ; Up to 40 degrees up or down.
         mov  r1, #28
@@ -339,6 +381,7 @@ steer_free:
         mulf p4, p5
         subf p2, p4
 @no_push:
+        call swing_ship
         stp  [ship + THING_SPEED_X], p0
         stp  [ship + THING_SPEED_Y], p1
         stp  [ship + THING_SPEED_Z], p2
@@ -360,6 +403,10 @@ steer_free:
         ; It glides over the ground, however steep that is.
         ldp  p0, [ship + PLACE_X]
         call ground_height
+        cmpf p0, #0
+        jges @ground
+        movf p0, #0                   ; in space the limit is a height of its own
+@ground:
         ldp  p5, [level]
         ldp  p3, [p5 + LEVEL_LOW]
         addf p0, p3
@@ -438,6 +485,15 @@ BEHIND = 17.0
         mulf p0, #\part
         addf p0, p1
         stp  [\place], p0
+        .endm
+
+        ; Take back half of how far a barrel roll moves the ship. Changes p0 and p1.
+        .macro half_back part, place
+        ldp  p0, [camera + \place]
+        ldp  p1, [barrel_off + \part]
+        mulf p1, #0.5
+        subf p0, p1
+        stp  [camera + \place], p0
         .endm
 
         .var camera_flat, 6           ; the camera's angles without its roll
@@ -528,6 +584,14 @@ follow_ship:
         subf p3, p1
         addf p3, #2.6
         stp  [camera + CAMERA_Y], p3
+        ; It goes only halfway along with a barrel roll, to see the ship fly around.
+        ldw  r0, [barrel_time]
+        test r0, r0
+        jeq  @no_barrel
+        half_back 0, CAMERA_X
+        half_back 4, CAMERA_Y
+        half_back 8, CAMERA_Z
+@no_barrel:
         ; Never in the ground.
         ldp  p0, [camera + CAMERA_X]
         ldp  p2, [camera + CAMERA_Z]
@@ -1075,6 +1139,8 @@ touch_foe:
 ; Touching the land breaks nothing but the ship.
 touch_land:
 crash:  ldw  r0, [safe_time]
+        ldw  r1, [barrel_time]
+        or   r0, r1
         test r0, r0
         jne  @done
         mov  r0, #45

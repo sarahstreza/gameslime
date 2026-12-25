@@ -57,6 +57,7 @@ sound_catch:   tone 10, chime_voice, 72 * 256, $0180, 9, 170, 130
 sound_choose:  tone 10, chime_voice, 79 * 256, $0100, 6, 160, 120
 sound_warn:    tone 10, chime_voice, 60 * 256, -$0080, 14, 150, 60
 sound_roll:    tone 11, rush_voice, 66 * 256, -$00A0, 22, 130, 60
+sound_barrel:  tone 11, rush_voice, 52 * 256, $0060, 60, 150, 60
 sound_boost:   tone 11, rush_voice, 50 * 256, $0050, 40, 150, 60
 sound_lock:    tone 10, chime_voice, 86 * 256, $0080, 3, 80, 40
 sound_burst:   recorded blast_sound, 256, 190, 60

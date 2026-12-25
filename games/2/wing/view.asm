@@ -12,7 +12,7 @@ SUN_AT    = SKY_AT + count(flats_sky) * 2
 LOGO_AT   = SUN_AT + count(sun_art) * 2
 FACES_AT  = LOGO_AT + count(logo_art) * 2
 FACE_SIZE = count(mama_face_0) * 2
-SHIELD_AT = FACES_AT + 10 * FACE_SIZE
+SHIELD_AT = FACES_AT + 12 * FACE_SIZE
 STRIP_SIZE = count(shield_strip) * 2
 HULL_AT   = SHIELD_AT + STRIP_SIZE
 LOW_AT    = HULL_AT + STRIP_SIZE
@@ -51,6 +51,7 @@ load_art:
         copy_bytes still, sun_place, PLACE_SIZE
         copy_rows still, tunnel_places, PLACE_SIZE, TUNNEL_PIECES, 0, PLACE_SIZE
         copy_bytes still, land_place, PLACE_SIZE
+        copy_rows still, dust_places, PLACE_SIZE, DUST, 0, PLACE_SIZE
         copy_asset land_art, LAND_AT
         copy_asset glow_art, GLOW_AT
         copy_asset sun_art, SUN_AT
@@ -65,6 +66,8 @@ load_art:
         copy_asset grinder_face_1, FACES_AT + 7 * FACE_SIZE
         copy_asset drain_face_0, FACES_AT + 8 * FACE_SIZE
         copy_asset drain_face_1, FACES_AT + 9 * FACE_SIZE
+        copy_asset saltine_face_0, FACES_AT + 10 * FACE_SIZE
+        copy_asset saltine_face_1, FACES_AT + 11 * FACE_SIZE
         copy_asset shield_strip, SHIELD_AT
         copy_asset hull_strip, HULL_AT
         copy_asset low_strip, LOW_AT
@@ -324,11 +327,7 @@ make_picture:
         put_sun LEVEL_SUN + 8, CAMERA_Z, PLACE_Z
         copy_bytes camera + CAMERA_ANGLE_X, sun_place + PLACE_ANGLE_X, 4
         add_command SCENE_MESH, 1, #sun_mesh, #sun_place
-        ldp  p5, [level]
-        ldw  r0, [p5 + LEVEL_LAND]
-        test r0, r0
-        jeq  @no_land
-        ; The mountains stay as far away as they are, and the ground moves on by whole cells.
+        ; The mountains or stars stay as far away as they are, and the ground moves on by whole cells.
         ldp  p0, [camera + CAMERA_X]
         stp  [peaks_place + PLACE_X], p0
         call whole_cells
@@ -337,15 +336,24 @@ make_picture:
         stp  [peaks_place + PLACE_Z], p0
         call whole_cells
         stp  [ground_place + PLACE_Z], p0
-        add_command SCENE_MESH, 1, #mountains_mesh, #peaks_place
-@no_land:
+        ; Mountains stand on the ground, but stars are around the camera.
+        movp p0, #0
+        ldp  p5, [level]
+        ldw  r2, [p5 + LEVEL_LAND]
+        test r2, r2
+        jne  @stands
+        ldp  p0, [camera + CAMERA_Y]
+@stands:
+        stp  [peaks_place + PLACE_Y], p0
+        ldp  p0, [p5 + LEVEL_BACK]
+        add_command SCENE_MESH, 1, p0, #peaks_place
         ldp  p5, [level]
         movp p0, p5
         addp p0, #LEVEL_FOG
         add_command SCENE_FOG, 1, p0, #0
         ldw  r0, [p5 + LEVEL_LAND]
         test r0, r0
-        jeq  @no_ground
+        jeq  @space
         add_command SCENE_MESH, 1, #ground_mesh, #ground_place
 @no_ground:
         call draw_land
@@ -357,6 +365,9 @@ make_picture:
         mov  r6, #SCENE_END
         stw  [p2], r6
         jmp  place_signs
+
+@space: call draw_dust
+        jmp  @no_ground
 
 @tunnel:
         movp p0, p5

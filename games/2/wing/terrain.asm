@@ -6,6 +6,7 @@ TERRAIN_CHUNKS  = 4
 MAP_CELLS       = 32
 CHUNKS          = 8                   ; along each side
 CHUNK_SIZE      = 256.0
+NO_GROUND       = -9000.0
 
         .var terrain, 4               ; the address of its record, or 0 for flat land
         .var land_place, PLACE_SIZE
@@ -66,14 +67,20 @@ ground_height:
         mulf p2, p5
         addf p0, p2
 @water: cmpf p0, #0
-        jges @done
+        jges @leave
 @outside:
         movf p0, #0
-@done:  popp p5
+@leave: popp p5
         popp p4
         ret
-@flat:  movf p0, #0
-        ret
+@flat:  ; There is none in space, so it is far below.
+        ldp  p1, [level]
+        ldw  r0, [p1 + LEVEL_LAND]
+        test r0, r0
+        movf p0, #0
+        jne  @done
+        movf p0, #NO_GROUND
+@done:  ret
 
 ; Is a thing in the ground of an open mission? In: p7 = the thing.
 ; Out: the signed flags, where `jlts` goes if it is. Changes p0 to p3.
@@ -90,7 +97,11 @@ in_ground:
         ldp  p1, [p7 + PLACE_Y]
         cmpf p1, p0
 @done:  ret
-@flat:  cmpf p0, #0
+@flat:  ldp  p1, [level]
+        ldw  r2, [p1 + LEVEL_LAND]
+        test r2, r2
+        jeq  @done                    ; nothing is below what flies in space: this leaves Z set
+        cmpf p0, #0
         ret
 
 ; Draw the parts of the map that are ahead.
