@@ -661,7 +661,7 @@ function jet({ frames, sides, glass, windows, wing, stab, fin, engines, wheels, 
   shape.material("FLAT_PAINT");
   for (const [front, back, x, y, tall] of windows) for (const side of [-1, 1]) {
     const row = [[side * x, y + tall, front], [side * x, y + tall, back], [side * x, y, back], [side * x, y, front]];
-    shape.face(...(side < 0 ? row.reverse() : row).map((point) => shape.corner(point, { color: GLASS, normal: [side, 0, 0] })));
+    shape.face(...(side > 0 ? row.reverse() : row).map((point) => shape.corner(point, { color: GLASS, normal: [side, 0, 0] })));
   }
   for (const [ribs, thick] of [[wing, 0.4], [stab, 0.2]]) for (const side of [-1, 1]) for (let i = 1; i < ribs.length; i++) {
     const [near, far] = [ribs[i - 1], ribs[i]];
