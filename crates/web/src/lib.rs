@@ -2,10 +2,12 @@
 //!
 //! Data crosses over in buffers. The page writes a cartridge into the one
 //! `cartridge_buffer` returns, and save RAM goes both ways through `save_buffer`.
+//! What the 3D unit has to draw goes out through `drawing_start` to workers, each with a module of its own.
+//! They take it in through `message_buffer`, and what they give comes back through `rows_buffer`.
 //! It reads text from `text_start` and `text_size`, and the picture and the sound from
 //! `picture_start` and `samples_start`.
 
-use slime_consoles::{Action, Console as Machine, KeyEvent, Pad, STICK_EDGE};
+use slime_consoles::{Action, Console as Machine, KeyEvent, Pad, Painter, Progress, STICK_EDGE, Share};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -20,10 +22,23 @@ struct Console {
     samples: Vec<[i16; 2]>,
     /// Why the cartridge did not start or the machine stopped.
     error: String,
+    /// What the painters have to draw.
+    drawing: Vec<u8>,
+    /// What one of them has drawn.
+    rows: Vec<u8>,
+}
+
+/// A worker's part in this.
+#[derive(Default)]
+struct Worker {
+    painter: Option<Painter>,
+    message: Vec<u8>,
+    rows: Vec<u8>,
 }
 
 thread_local! {
     static CONSOLE: RefCell<Console> = RefCell::default();
+    static WORKER: RefCell<Worker> = RefCell::default();
 }
 
 /// Make room for a cartridge of `size` bytes and return where to write it.
@@ -246,21 +261,107 @@ pub extern "C" fn add_key(key: u32, action: u32, character: u32, modifiers: u32)
     });
 }
 
-/// Run one frame. Returns whether the machine is still running; if not, the error says why.
+/// The machine has stopped, and the error says why.
+const STOPPED: u32 = 0;
+const DONE: u32 = 1;
+/// The painters have something to draw. The frame can go on at once.
+const DRAW: u32 = 2;
+/// The frame cannot go on without what they draw.
+const WAIT: u32 = 3;
+
+/// Run one frame, or go on with one that is not done. Returns one of the numbers above. Without painters
+/// it is always done, or the machine has stopped.
 #[unsafe(no_mangle)]
-pub extern "C" fn run_frame() -> bool {
+pub extern "C" fn run_frame() -> u32 {
     CONSOLE.with_borrow_mut(|console| {
-        let Some(machine) = &mut console.machine else { return false };
-        let result = machine.run_frame();
-        console.samples = machine.take_samples();
-        match result {
-            Ok(()) => true,
+        let Some(machine) = &mut console.machine else { return STOPPED };
+        let result = match machine.run_shared_frame() {
+            Ok(Progress::Done) => DONE,
+            Ok(Progress::Draw(message)) => {
+                console.drawing = message;
+                return DRAW;
+            }
+            Ok(Progress::Wait) => return WAIT,
             Err(report) => {
                 console.error = report;
-                false
+                STOPPED
             }
-        }
+        };
+        console.samples = machine.take_samples();
+        result
     })
+}
+
+/// Let so many painters draw the 3D of a computer. Call it before the first frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn share_scenes(painters: usize) {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.share_scenes(painters);
+        }
+    });
+}
+
+/// Where the message starts that every painter needs. It is valid until the next call that runs the
+/// console.
+#[unsafe(no_mangle)]
+pub extern "C" fn drawing_start() -> *const u8 {
+    CONSOLE.with_borrow(|console| console.drawing.as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn drawing_size() -> usize {
+    CONSOLE.with_borrow(|console| console.drawing.len())
+}
+
+/// Make room for `size` bytes that a painter has drawn, and return where to write them.
+#[unsafe(no_mangle)]
+pub extern "C" fn rows_buffer(size: usize) -> *mut u8 {
+    CONSOLE.with_borrow_mut(|console| {
+        console.rows.resize(size, 0);
+        console.rows.as_mut_ptr()
+    })
+}
+
+/// Give the machine what is in that buffer.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_rows() {
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.add_rows(&console.rows);
+        }
+    });
+}
+
+/// Make this module a painter, one of `count`. It is for a worker, and `index` is from 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn become_painter(index: usize, count: usize) {
+    WORKER.with_borrow_mut(|worker| worker.painter = Some(Painter::new(Share { index, count })));
+}
+
+/// Make room for a message of `size` bytes to a painter, and return where to write it.
+#[unsafe(no_mangle)]
+pub extern "C" fn message_buffer(size: usize) -> *mut u8 {
+    WORKER.with_borrow_mut(|worker| {
+        worker.message.resize(size, 0);
+        worker.message.as_mut_ptr()
+    })
+}
+
+/// Draw what the message says. Returns how many bytes there are at `painted_start`.
+#[unsafe(no_mangle)]
+pub extern "C" fn paint() -> usize {
+    WORKER.with_borrow_mut(|worker| {
+        let Some(painter) = &mut worker.painter else { return 0 };
+        worker.rows = painter.paint(&worker.message);
+        worker.rows.len()
+    })
+}
+
+/// Where what it has drawn starts. It is valid until the next message.
+#[unsafe(no_mangle)]
+pub extern "C" fn painted_start() -> *const u8 {
+    WORKER.with_borrow(|worker| worker.rows.as_ptr())
 }
 
 /// Only enlarge an older game's picture in a computer from now on, because this device is too slow to

@@ -51,17 +51,17 @@ A throwaway prototype: Game Slime 2's own code, changed to this screen and clock
 | Write one changed block of 64 KB for good | 0.8 ms |
 | Space that the browser allows | 10 GB |
 
-The finished games of step 3, on one thread of the same server, with somebody pressing buttons. Half of the frames take less than the first number, and 95 of 100 less than the second:
+The finished games in the computer, at 640×480 on the page itself, on the same server, with somebody pressing buttons. The time is from the start of a frame's work to its end. Half of the frames take less than the first number, and 95 of 100 less than the second:
 
-| All the work of a frame | On its own console | In the computer, at 640×480 |
+| All the work of a frame | One thread | With 3 workers |
 |---|---|---|
-| Islands | 1.8 and 1.9 ms | 6.3 and 6.6 ms |
-| Miri the Slime Girl | 2.1 and 2.4 ms | 5.4 and 6.0 ms |
-| Slime Squadron | 2.3 and 2.8 ms | 7.0 and 8.5 ms |
-| Slime Airlines | 4.1 and 6.2 ms | 9.9 and 20.7 ms |
-| Slime FC | 2.8 and 3.1 ms | 10.7 and 14.4 ms |
-| Slime Wing | 3.4 and 3.7 ms | 13.2 and 24.2 ms |
-| Chrome | 5.2 and 8.5 ms | 19.0 and 20.9 ms |
+| Islands | 4.1 and 5.0 ms | 4.1 and 7.5 ms |
+| Miri the Slime Girl | 4.4 and 6.6 ms | 4.4 and 8.0 ms |
+| Slime Squadron | 4.9 and 8.5 ms | 5.0 and 8.6 ms |
+| Slime Airlines | 14.3 and 30.9 ms | 9.7 and 15.7 ms |
+| Slime FC | 11.0 and 16.2 ms | 7.0 and 9.4 ms |
+| Slime Wing | 16.7 and 25.1 ms | 7.9 and 9.5 ms |
+| Chrome | 17.6 and 27.3 ms | 13.8 and 15.7 ms |
 
 What follows from it:
 
@@ -71,7 +71,18 @@ What follows from it:
 - **2D and the CPU stay on one thread.** At their worst they take about 15 ms together on this server. That is the tightest part of the machine, and the reason for 49 MHz and not 98.
 - **Web storage has rules, not limits.** Browsers can delete a page's data when space is short, and Safari does so after 7 days of use without a visit to the page. The page asks to keep it, and a disk can be saved as a file and loaded again.
 
-Not measured: the cost of sharing one machine's memory between workers (each worker had a copy of the whole machine), a real tablet, Safari and Firefox. The two games were timed without the cost of showing the larger picture.
+Not measured: a real tablet, Safari and Firefox. The two games among the prototype's numbers were timed without the cost of showing the larger picture.
+
+## How workers draw
+
+The main thread runs the computer, and workers draw what its 3D unit has to. Threads in a browser can only share memory if the server sends headers that GitHub Pages does not, so each worker has a copy of what it needs.
+
+1. **A list is read when it starts**, on the main thread. That finds every triangle's place on the screen and light, and how long the unit takes. So the time does not depend on who draws.
+2. **Each worker gets the same message**: the triangles, and the 4 KB pieces of textures and the palettes that have changed since the last one.
+3. **A worker draws every third band of 16 rows**, if there are three, and sends those back. If a later picture of the list uses one as a texture, each worker draws all of that one.
+4. **The computer goes on meanwhile**, and waits only at the vertical blank when the picture has to appear.
+
+The page starts one worker less than the device can run threads, but at least 2 and at most 4. A device with one thread has none, and neither has a browser that cannot start them. Programs cannot notice, and tests compare every pixel. `slime run` and the libretro core draw on one thread.
 
 ### Why not QEMU or a separate application
 
@@ -360,7 +371,7 @@ Each step is one pull request, ending in something that runs on the page. The fi
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
-3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. One thread draws them. On the server above that is too slow for Chrome and for some moments of others, which then fall back to enlarged pictures. Several workers come in step 6, which cannot do without them.
+3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. On a device that is too slow, a game falls back to an enlarged picture.
 4. **The kernel of Ooze** (built): files, loading programs, running several, and system calls. A shell and a few programs show them.
 5. **The rest of the shell and the tools** (built), and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
