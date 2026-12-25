@@ -58,6 +58,7 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 - **B in the air on foot** puts on the blades too, so that she lands rolling.
 - **Landing on a rail always puts on the blades.** Nobody should fall through one for being in the wrong form.
 - **The ball stays a ball** while there is no room to stand up, even when ▼ is let go. After it, she is back on her blades if she still rolls fast, and otherwise on foot.
+- **She is never quite still.** On foot she looks around and after 3 seconds sits down, the ball wobbles, and on her blades she rolls to and fro with her hands on her hips. The sitting one is for the box.
 - **Mercy, as in Deep Slime:** a jump still works some frames after an edge, and a press shortly before landing counts.
 
 ## Moving
@@ -66,6 +67,8 @@ Two buttons and the cross are enough, because on a phone one thumb has all of th
 - **Ground is at most 45 degrees steep. Everything steeper is a rail**, loops as well. A rail is a list of points and she has a place on it, so a loop needs no special rules for walls and ceilings.
 - **A steep slope that ends is a ramp.** She flies off it when she is fast, and stays on the ground when she is not.
 - **Skating alone is not flow.** Holding a direction gets her to 4 pixels per frame and no further. Flow starts at 5, and the most is 8. Above 4 she slows down all the time, so from the top she has 2 to 3 seconds before it ends.
+- **A rail keeps her at the speed of skating** while the way she goes is held, and dips add to that. Where a rail is steep it does not help her, so a loop needs flow.
+- **Rails with gaps are what holds flow best:** a row of dips that end upward, 7 blocks apart, leaves time for a trick between any two. With one in each gap she stays well inside flow. Clean jumps alone leave her at its very edge, where one mistake ends it. One long rail is dull.
 - **Speed must be readable.** She is a third of the way from the back edge of the screen when she is fast, so 213 pixels are ahead of her: 0.6 seconds at 6 pixels per frame, and under half a second at 8. So what is ahead shows itself early, with arrows, rails and rows of things to collect, and a fast route never has a blind drop.
 
 ## Tricks
@@ -126,8 +129,8 @@ FM and drums as in the other games, with a bass that small speakers can play. Pe
 
 | Stage | Contents | Status |
 |---|---|---|
-| 1 | **A test room** with all three forms, slopes, rails, a loop, gaps, grates, tricks and things that hurt, but without real art or foes. It goes on the page, and changes until moving through it is fun | Next |
-| 2 | **Her look**: Miri in all three forms, as in her picture | |
+| 1 | **A test room** with all three forms, slopes, rails, a loop, gaps, grates, tricks and things that hurt, but without real art or foes. It is on the page, and changes until moving through it is fun. She has art to try poses with, not her real look | Built, to be tuned |
+| 2 | **Her look**: Miri in all three forms, as in her picture | Next |
 | 3 | **One whole stage**, as good as the game will be: art, foes, keys, a boss, music, checkpoints, secrets, times | |
 | 4 | **The first world**: its other stage, the map, saving, and the opening | |
 | 5 | **The other worlds** and the ending | |

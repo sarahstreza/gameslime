@@ -1,0 +1,58 @@
+; Up to the rails home, played by the bot in crates/asm/tests/miri.rs.
+5 port1 +right
+52 port1 +a
+76 port1 -a
+120 port1 +a
+144 port1 -a
+161 port1 -right
+181 port1 +right +a
+205 port1 -a
+220 port1 +down
+371 port1 +left -right
+399 port1 -down -left +right
+473 port1 +left -right
+488 port1 -left
+498 port1 +a
+506 port1 +right -a
+572 port1 +b
+573 port1 -b
+719 port1 +a
+720 port1 +up +b
+721 port1 -up -b
+790 port1 -a
+1035 port1 +a
+1051 port1 -a
+1337 port1 +a
+1361 port1 -a
+1476 port1 +left -right
+1507 port1 -left
+1642 port1 +a
+1662 port1 -a
+1691 port1 +right +a
+1711 port1 -a
+1724 port1 -right
+1740 port1 +left +a
+1760 port1 -a
+1774 port1 -left
+1789 port1 +right +a
+1809 port1 -a
+1822 port1 -right
+1838 port1 +left +a
+1858 port1 -a
+1872 port1 -left
+1887 port1 +right +a
+1907 port1 -a
+1920 port1 -right
+1941 port1 +right +a
+1965 port1 -a
+2016 port1 -right
+2026 port1 +left +b
+2027 port1 -b
+2195 port1 +a
+2196 port1 +b
+2197 port1 -b
+2257 port1 -a
+2300 port1 +a
+2301 port1 +b
+2302 port1 -b
+2362 port1 -a

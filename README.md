@@ -27,7 +27,7 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 ## Game Slime 2
 
-A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page. So do the first missions of [Slime Wing](https://sarahstreza.github.io/gameslime/#wing), a space shooter in 3D, a [flight over islands](https://sarahstreza.github.io/gameslime/#islands) and a [chrome slime](https://sarahstreza.github.io/gameslime/#chrome) in 3D. There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
+A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page. So do a test room for [Miri the Slime Girl](https://sarahstreza.github.io/gameslime/#miri), its platformer, the first missions of [Slime Wing](https://sarahstreza.github.io/gameslime/#wing), a space shooter in 3D, a [flight over islands](https://sarahstreza.github.io/gameslime/#islands) and a [chrome slime](https://sarahstreza.github.io/gameslime/#chrome) in 3D. There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
 
 ## In RetroArch
 
