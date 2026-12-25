@@ -148,6 +148,12 @@ prepare_people:
         addp p0, #SQUAD_SIZE
         cmpp p0, #squads + 2 * CLUB_PLAYERS * SQUAD_SIZE
         jne  @fresh
+        ldw  r0, [career_match]
+        ldw  r1, [career_kind]
+        and  r0, r1
+        jeq  @enter
+        call tire_squad
+@enter:
         mov  r0, #0
         call enter_team
         mov  r0, #1

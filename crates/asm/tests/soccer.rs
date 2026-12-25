@@ -352,9 +352,18 @@ const NOT_PLAYED: u8 = 0xFF;
 impl Game {
     /// Begin a season with a club that chance picks, and see the page before its first match.
     fn season(seed: u64) -> Game {
+        Game::career_of(1, seed)
+    }
+
+    /// The same for a manager.
+    fn manager(seed: u64) -> Game {
+        Game::career_of(2, seed)
+    }
+
+    fn career_of(line: u32, seed: u64) -> Game {
         let mut game = Game::new();
         game.hold(0, 20 + seed);
-        game.press(DOWN);
+        (0..line).for_each(|_| game.press(DOWN));
         game.press(A);
         assert_eq!(game.stage(), "choose_clubs");
         game.press(A);
@@ -515,11 +524,198 @@ fn a_match_of_a_season_counts_and_is_saved() {
     assert_eq!((again.stage(), again.career(CAREER_ROUND), again.career(CAREER_CLUB)), ("hub", 1, club));
 }
 
+// What a manager has besides, as in `manager.asm`, and the record of a player.
+const OFFICE_MONEY: u32 = 0;
+const OFFICE_TRUST: u32 = 4;
+const PLAYER_AGE: u32 = 3;
+const PLAYER_KIND: u32 = 4;
+const PLAYER_OVERALL: u32 = 5;
+const PLAYER_FORM: u32 = 7;
+const CAREER_LINEUP: u32 = 12;
+
+impl Game {
+    fn office(&self, field: u32) -> u16 {
+        self.word(self.at("office") + field)
+    }
+
+    fn set_office(&mut self, field: u32, value: u16) {
+        self.poke(self.at("office") + field, &value.to_le_bytes());
+    }
+
+    /// A field of a player's record, by the club and the place in its squad.
+    fn player(&self, club: u16, place: u32, field: u32) -> u8 {
+        self.machine.peek(self.at("book") + (u32::from(club) * 18 + place) * 8 + field).unwrap()
+    }
+
+    fn set_player(&mut self, club: u16, place: u32, field: u32, value: u8) {
+        self.poke(self.at("book") + (u32::from(club) * 18 + place) * 8 + field, &[value]);
+    }
+
+    fn lineup(&self) -> Vec<u32> {
+        (0..18).map(|place| u32::from(self.career(CAREER_LINEUP + place * 2))).collect()
+    }
+
+    /// See only the result, those of the others and the report.
+    fn skip_round(&mut self) {
+        self.skip_match();
+        assert_eq!(self.stage(), "report_page");
+        self.press(A);
+    }
+
+    /// The mean of a field over everybody.
+    fn mean(&self, field: u32) -> f64 {
+        let all = (0..96).flat_map(|club| (0..18).map(move |place| (club, place)));
+        all.map(|(club, place)| f64::from(self.player(club, place, field))).sum::<f64>() / f64::from(96 * 18)
+    }
+}
+
+#[test]
+fn a_manager_goes_from_season_to_season() {
+    let mut game = Game::manager(4);
+    let club = game.career(CAREER_CLUB);
+    let (age, overall) = (game.mean(PLAYER_AGE), game.mean(PLAYER_OVERALL));
+    for year in 1..=3 {
+        for round in 0..22 {
+            assert_eq!((game.career(CAREER_YEAR), game.career(CAREER_ROUND)), (year, round));
+            game.skip_round();
+            // Neither sacked nor wanted elsewhere.
+            game.set_office(OFFICE_TRUST, 45);
+            let mut lineup = game.lineup();
+            for place in &lineup[..11] {
+                assert_eq!(game.player(club, *place, PLAYER_FORM), 0, "somebody who is out plays");
+            }
+            lineup.sort();
+            assert_eq!(lineup, (0..18).collect::<Vec<_>>());
+        }
+        assert_eq!(game.stage(), "season_over");
+        game.press(A);
+        game.hold(0, 60);
+        assert_eq!(game.stage(), "hub");
+    }
+    assert_eq!(game.career(CAREER_CLUB), club);
+    assert!((game.mean(PLAYER_AGE) - age).abs() < 3.0 && (game.mean(PLAYER_OVERALL) - overall).abs() < 2.0);
+    for club in 0..96 {
+        assert_eq!((0..18).filter(|place| game.player(club, *place, PLAYER_KIND) >> 4 & 3 == 0).count(), 2);
+        assert!((0..18).all(|place| (17..40).contains(&game.player(club, place, PLAYER_AGE))));
+    }
+}
+
+#[test]
+fn players_change_clubs_for_money() {
+    let mut game = Game::manager(6);
+    let club = game.career(CAREER_CLUB);
+    (0..3).for_each(|_| game.press(DOWN));
+    game.press(A);
+    assert_eq!(game.stage(), "market_page");
+    game.press(RIGHT);
+    assert!(game.get("market_count") > 0);
+    let wanted = u32::from(game.word(game.at("market")));
+    let record = |game: &Game, number: u32| -> Vec<u8> {
+        (0..8).map(|at| game.machine.peek(game.at("book") + number * 8 + at).unwrap()).collect()
+    };
+    let comes = record(&game, wanted);
+    game.press(A);
+    assert_eq!(game.stage(), "exchange");
+    let own = u32::from(club) * 18 + u32::from(game.word(game.at("leavers")));
+    let goes = record(&game, own);
+    assert_eq!(comes[4] >> 4, goes[4] >> 4, "both play in the same position");
+    // Without money nothing happens, unless whoever goes is worth more.
+    game.poke(game.at("office") + OFFICE_MONEY, &0u32.to_le_bytes());
+    game.set_player(club, own % 18, PLAYER_OVERALL, 40);
+    let goes = record(&game, own);
+    game.press(A);
+    assert_eq!((game.stage(), record(&game, own)), ("exchange", goes.clone()));
+    game.poke(game.at("office") + OFFICE_MONEY, &30_000u32.to_le_bytes());
+    game.press(A);
+    assert_eq!(game.stage(), "market_page");
+    assert_eq!((record(&game, own), record(&game, wanted)), (comes, goes));
+    let left = game.long(game.at("office") + OFFICE_MONEY);
+    assert!(left < 30_000, "{left}");
+    // It is saved.
+    let saved = game.machine.save().to_vec();
+    let mut again = Game::new();
+    again.machine.load_save(&saved);
+    again.hold(0, 20);
+    again.press(DOWN);
+    again.press(DOWN);
+    again.press(A);
+    assert_eq!(again.stage(), "season_menu");
+    again.press(A);
+    assert_eq!((again.stage(), again.career(CAREER_CLUB)), ("hub", club));
+    assert_eq!((record(&again, own), again.long(again.at("office"))), (record(&game, own), left));
+}
+
+#[test]
+fn a_season_and_a_job_are_saved_apart() {
+    let mut game = Game::season(3);
+    let club = game.career(CAREER_CLUB);
+    game.skip_match();
+    let saved = game.machine.save().to_vec();
+    let mut again = Game::new();
+    again.machine.load_save(&saved);
+    again.hold(0, 45);
+    again.press(DOWN);
+    again.press(DOWN);
+    again.press(A);
+    assert_eq!(again.stage(), "choose_clubs", "there is no job yet");
+    again.press(A);
+    again.skip_round();
+    again.skip_round();
+    let saved = again.machine.save().to_vec();
+    let mut third = Game::new();
+    third.machine.load_save(&saved);
+    third.hold(0, 20);
+    third.press(DOWN);
+    third.press(A);
+    third.press(A);
+    assert_eq!((third.stage(), third.career(CAREER_CLUB), third.career(CAREER_ROUND)), ("hub", club, 1));
+}
+
+#[test]
+fn whoever_is_sent_off_misses_the_next_match() {
+    let mut game = Game::manager(9);
+    let (club, side) = (game.career(CAREER_CLUB), u32::from(game.get("my_side")));
+    game.press(A);
+    game.hold(0, 30);
+    game.press(START);
+    game.hold(0, 60);
+    let place = u32::from(game.word(game.person(side * 11 + 4) + P_SQUAD));
+    game.poke(game.at("squads") + (side * 18 + place) * 8 + 1, &[2]);
+    game.set("match_half", 1);
+    game.set_number(game.at("match_clock"), 2690.0);
+    game.until(7, 5000);
+    game.hold(0, 100);
+    game.press(A);
+    game.press(A);
+    assert_eq!(game.stage(), "report_page");
+    game.press(A);
+    assert_eq!(game.player(club, place, PLAYER_FORM), 128 + 1);
+    assert!(!game.lineup()[..11].contains(&place));
+    game.skip_round();
+    assert_eq!(game.player(club, place, PLAYER_FORM), 0);
+}
+
+#[test]
+fn a_board_without_trust_looks_for_somebody_else() {
+    let mut game = Game::manager(12);
+    let club = game.career(CAREER_CLUB);
+    game.skip_match();
+    game.set_office(OFFICE_TRUST, 0);
+    game.press(A);
+    assert_eq!(game.stage(), "jobs_page");
+    let offered = game.word(game.at("jobs"));
+    game.press(A);
+    assert_eq!((game.stage(), game.career(CAREER_CLUB)), ("hub", offered));
+    assert_ne!(offered, club);
+    assert_eq!(game.office(OFFICE_TRUST), 60);
+}
+
 #[test]
 fn settings_stay_when_the_console_is_off() {
     let mut game = Game::new();
     game.hold(0, 20);
     assert_eq!((game.get("set_minutes"), game.get("set_offside"), game.get("set_music")), (1, 1, 1));
+    game.press(DOWN);
     game.press(DOWN);
     game.press(DOWN);
     game.press(A);

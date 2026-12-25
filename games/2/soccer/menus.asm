@@ -277,7 +277,7 @@ title_begins:
         mov  r2, #rgb(208, 48, 48)
         mov  r3, #rgb(244, 244, 244)
         call set_stadium
-        begin_list title_lines, TITLE_LINES, 100, 150, 120
+        begin_list title_lines, TITLE_LINES, 100, 145, 120
         movp p0, #title_song
         call play_tune
         call draw_title
@@ -289,8 +289,9 @@ title_begins:
 title_lines:
         line word_quick, 0, 0
         line word_season, 0, 0
+        line word_manager, 0, 0
         line word_settings, 0, 0
-TITLE_LINES = 3
+TITLE_LINES = 4
 word_quick:    .byte "QUICK MATCH", 0
 word_settings: .byte "SETTINGS", 0
 word_slime:    .byte "SLIME FC", 0
@@ -373,9 +374,17 @@ title:  call circle_camera
         cmp  r0, #1
         jeq  @season
         cmp  r0, #2
+        jeq  @manager
+        cmp  r0, #3
         jeq  @settings
         ret
+@manager:
+        mov  r0, #1
+        jmp  @career
 @season:
+        mov  r0, #0
+@career:
+        stw  [career_kind], r0
         movp p0, #season_begins
         jmp  go_to
 @quick: movp p0, #choosing_begins
@@ -540,7 +549,11 @@ choose_own:
 choosing_begins:
         mov  r0, #0
         stw  [choice_own], r0
-choose: ldw  r0, [chosen_before]
+choose: movp p0, #players
+        stp  [players_at], p0
+        mov  r0, #0
+        stw  [career_match], r0
+        ldw  r0, [chosen_before]
         test r0, r0
         jne  @again
         mov  r0, #1
@@ -603,7 +616,8 @@ take_club:
         push r0
         mov  r1, #CLUB_PLAYERS * PLAYER_SIZE
         mul  p1, r0, r1
-        addp p1, #players
+        ldp  p2, [players_at]
+        addp p1, p2
         stp  [p6 + T_PLAYERS], p1
         pop  r0
         mov  r4, #5
@@ -695,6 +709,10 @@ draw_choice:
         test r2, r2
         jeq  @head
         movp p0, #word_new_season
+        ldw  r2, [career_kind]
+        test r2, r2
+        jeq  @head
+        movp p0, #word_new_job
 @head:  mov  r2, #160
         mov  r3, #3
         mov  r4, #WHITE
@@ -1273,12 +1291,9 @@ draw_sheet:
         mov  r3, #7
         call draw_box
 @no_card:
-        ldw  r2, [p5 + SQUAD_BREATH]
-        ldw  r0, [in_match]
-        test r0, r0
-        jne  @breath
-        mov  r2, #32767
-@breath:
+        call sheet_breath
+        test r2, r2
+        jeq  @out
         shr  r2, #9
         add  r2, #1
         mov  r4, #COLOR_GREEN
@@ -1290,7 +1305,21 @@ draw_sheet:
         add  r1, #2
         mov  r3, #3
         call draw_box
-        add  r8, #1
+        jmp  @drawn
+@out:   ; For how many rounds?
+        movp p0, #word_out
+        mov  r2, #228
+        call @write
+        push r2
+        mov  r0, r9
+        player_record
+        ldb  r0, [p0 + PLAYER_FORM]
+        and  r0, #OUT_ROUNDS
+        ext  p0, r0
+        call number_text
+        pop  r2
+        call @write
+@drawn: add  r8, #1
         cmp  r8, #CLUB_PLAYERS
         jne  @next
         box  0, FOOT_LINE + 1, SCREEN_WIDTH, 13, COLOR_DEEP
@@ -1311,6 +1340,7 @@ draw_sheet:
         ldw  r3, [sheet_y]
         ldw  r4, [sheet_ink]
         jmp  draw_ending
+word_out: .byte "OUT ", 0
         .var sheet_y, 2
         .var sheet_ink, 2
 
@@ -1333,7 +1363,40 @@ sheet_entry:
         add  r0, r9
         record p0, r0, 3, squads
         ret
-; Out: r0 = SQUAD_STATE, or ON_BENCH before a match.
+; How much breath somebody has. In: r9 = the place in the squad, p5 = the entry in `squads`.
+; Out: r2, or 0 for who is out. Changes p0 and p1.
+sheet_breath:
+        ldw  r2, [p5 + SQUAD_BREATH]
+        ldw  r0, [in_match]
+        test r0, r0
+        jne  @done
+        mov  r2, #32767
+        ; Before a match of the career, the own squad may be tired or hurt.
+        ldw  r0, [career_match]
+        ldw  r1, [career_kind]
+        and  r0, r1
+        jeq  @done
+        ldw  r0, [sheet_side]
+        ldw  r1, [my_side]
+        cmp  r0, r1
+        jne  @done
+        mov  r0, r9
+        push r2
+        player_record
+        pop  r2
+        ldb  r4, [p0 + PLAYER_FORM]
+        test r4, r4
+        jne  @out
+        record p0, r9, 0, office + OFFICE_TIRED
+        ldb  r4, [p0]
+        mov  r5, #160
+        mul  p0, r4, r5
+        sub  r2, r0
+        ret
+@out:   mov  r2, #0
+@done:  ret
+
+; Out: r0 = SQUAD_STATE, or ON_BENCH before a match, or GONE for who is out.
 sheet_state:
         call sheet_entry
         ldb  r2, [p0 + SQUAD_STATE]
@@ -1345,7 +1408,13 @@ sheet_state:
 @match: ldw  r1, [in_match]
         test r1, r1
         jne  @done
+        mov  r0, r9
+        player_record
+        ldb  r2, [p0 + PLAYER_FORM]
         mov  r0, #ON_BENCH
+        test r2, r2
+        jeq  @done
+        mov  r0, #GONE
 @done:  ret
 
 team_sheet:
