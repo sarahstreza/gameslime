@@ -6,6 +6,7 @@
 
 use crate::alu::Flags;
 use crate::input::{PORT_WORDS, PORTS};
+use crate::link::Link;
 use crate::machine::{Cpu, Machine, Sleep};
 use crate::memory::ADDRESSES;
 use crate::model::Model;
@@ -18,7 +19,7 @@ use crate::video::{PICTURE_SIZE, Video};
 use slime_state::{Layout, Reader, StateError, Value, Writer, check};
 
 /// Raise the version with every change to what `write` writes. `tests/state.rs` notices one.
-const LAYOUT: Layout = Layout { console: 2, version: 1 };
+const LAYOUT: Layout = Layout { console: 2, version: 2 };
 /// Almost a hundred years. It leaves room to calculate with the time.
 const MOST_CYCLES: u64 = 1 << 56;
 
@@ -51,7 +52,6 @@ impl Machine {
             specs: _,
             stack: _,
             handlers: _,
-            devices: (),
             line_end: _,
             until: _,
             rest: _,
@@ -67,6 +67,7 @@ impl Machine {
             sound,
             scene,
             ports,
+            devices,
             halt: _, // always 0 between steps
             cycles,
             int_enable,
@@ -85,6 +86,7 @@ impl Machine {
         ports.iter().for_each(|port| to.value(&port.registers));
         scene.write(to);
         sound.write(to);
+        devices.write(to);
         for memory in [ram, tables, save, &video_unit.drawing, &video_unit.finished, video] {
             to.bytes(memory);
         }
@@ -110,6 +112,7 @@ impl Machine {
         let ports: [[u16; PORT_WORDS]; PORTS] = from.value()?;
         let mut scene = Scene::read(from, cycles)?;
         let sound = Sound::read(from, self.cart.rom.len())?;
+        let link = Link::read(from)?;
         let mut memory = |size: usize| from.bytes(size);
         let (ram, tables, save) = (memory(self.ram.len())?, memory(self.tables.len())?, memory(self.save.len())?);
         let (drawing, finished) = (memory(PICTURE_SIZE)?, memory(PICTURE_SIZE)?);
@@ -119,6 +122,7 @@ impl Machine {
         for (port, registers) in self.ports.iter_mut().zip(ports) {
             port.registers = registers;
         }
+        self.devices.go_back(link);
         (self.cycles, self.cpu, self.random) = (cycles, cpu, random);
         let line = u64::from(self.specs.cycles_per_line);
         self.line_end = (cycles / line + 1) * line;

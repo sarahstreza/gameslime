@@ -10,7 +10,7 @@ pub const SKIP_0: i64 = 1;
 pub const SKIP_CLEAR: i64 = 2;
 pub const FILL: i64 = 3;
 
-const SINGLE: [(&str, i64); 203] = [
+const SINGLE: [(&str, i64); 212] = [
     ("LINE", 0xFF_0000),
     ("LINE_TARGET", 0xFF_0002),
     ("FRAME", 0xFF_0004),
@@ -24,6 +24,15 @@ const SINGLE: [(&str, i64); 203] = [
     ("SCENE", 0xFF_0018),
     ("SCENE_BUSY", 0xFF_001C),
     ("SCENE_TIME", 0xFF_001E),
+    ("LINK_ADDRESS", 0xFF_0700),
+    ("LINK_TO", 0xFF_0704),
+    ("LINK_SEND", 0xFF_0706),
+    ("LINK_RECEIVE", 0xFF_0708),
+    ("LINK_NUMBER", 0xFF_070A),
+    ("LINK_PRESENT", 0xFF_070C),
+    ("LINK_WAITING", 0xFF_070E),
+    ("LINK_FROM", 0xFF_0710),
+    ("TO_ALL", 0xFFFF),
     ("INT_VBLANK", 1),
     ("INT_LINE", 2),
     ("VIDEO", VIDEO as i64),

@@ -4,6 +4,7 @@
 //! this crate is built, so each machine is as fast as if it were the only one. What can differ from one
 //! machine of a model to another, such as the size of its memory, is in its [`Specs`].
 
+use crate::link::Link;
 use crate::machine::Machine;
 use crate::stop::Stop;
 use core::fmt::Debug;
@@ -48,7 +49,7 @@ pub trait Model: Clone + Copy + Debug + Sized + 'static {
 
     /// Whether a register that only this machine has can be read. `None` if there is none.
     #[doc(hidden)]
-    fn check_load(_address: u32) -> Option<Result<(), Stop>> {
+    fn check_load(_: &Machine<Self>, _address: u32) -> Option<Result<(), Stop>> {
         None
     }
 
@@ -112,5 +113,31 @@ impl Model for Two {
     const VIDEO: Range<u32> = 0x90_0000..0xB0_0000;
     const SAVE_SIZE: usize = 0x8000;
     const INTERRUPTS: u16 = 3;
-    type Devices = ();
+    type Devices = Link;
+
+    fn check_load(m: &Machine<Two>, address: u32) -> Option<Result<(), Stop>> {
+        m.check_link_load(address)
+    }
+
+    fn load(m: &mut Machine<Two>, address: u32) -> u16 {
+        m.devices.load(address)
+    }
+
+    fn check_store(m: &Machine<Two>, address: u32, value: u16) -> Option<Result<(), Stop>> {
+        m.check_link_store(address, value)
+    }
+
+    fn store(m: &mut Machine<Two>, address: u32, value: u16) {
+        m.store_link(address, value);
+    }
+
+    fn store_long(m: &mut Machine<Two>, address: u32, value: u32) -> Option<Result<(), Stop>> {
+        m.store_link_address(address, value)
+    }
+
+    fn start_line(m: &mut Machine<Two>, line: u16) {
+        if usize::from(line) == Two::HEIGHT {
+            m.devices.network.update();
+        }
+    }
 }

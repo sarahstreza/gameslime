@@ -4,6 +4,7 @@ use crate::copier::CopyError;
 use crate::device::DeviceError;
 use crate::float;
 use crate::isa::{self, DecodeError, LONGEST};
+use crate::link::LinkError;
 use crate::machine::Cpu;
 use crate::scene::SceneError;
 use crate::sound::SoundError;
@@ -71,6 +72,7 @@ pub enum Stop {
         port: u8,
         error: DeviceError,
     },
+    Link(LinkError),
     /// A list of commands for the 3D unit, before it had finished the last one.
     SceneBusy,
     /// Commands count from 0.
@@ -146,6 +148,7 @@ impl fmt::Display for Stop {
             Stop::Copy(error) => write!(f, "bad copy: {error}"),
             Stop::Video(error) => write!(f, "cannot draw {error}"),
             Stop::Sound(error) => write!(f, "cannot play {error}"),
+            Stop::Link(error) => write!(f, "cannot use the link port: {error}"),
             Stop::Device { port, error } => write!(f, "cannot use port {port}: {error}"),
             Stop::SceneBusy => write!(f, "wrote to SCENE while the 3D unit works; wait until SCENE_BUSY is 0"),
             Stop::Scene { command, problem } => write!(f, "3D command {command}: {problem}"),

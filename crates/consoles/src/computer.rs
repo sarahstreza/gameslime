@@ -4,6 +4,7 @@
 //! That console is a whole one, with its own speed and memory, so a game cannot tell where it is. The
 //! computer only shows its picture larger, passes the pads on and keeps its save RAM.
 
+use crate::{COMPUTERS, link_name};
 use slime_core::video::SCREEN;
 use slime_core2::input::{PORTS, Pad};
 use slime_core2::station::HandOver;
@@ -125,10 +126,20 @@ impl Computer {
     }
 
     pub fn network(&mut self) -> Option<&mut Network> {
-        if self.is_older() {
-            return None;
+        match &mut self.inside {
+            None => self.machine.device_mut(NETWORK).and_then(Device::network),
+            // The adapter becomes the link port of the console.
+            Some(Inside { console: Older::Two(m), .. }) => m.link(),
+            Some(Inside { console: Older::One(_), .. }) => None,
         }
-        self.machine.device_mut(NETWORK).and_then(Device::network)
+    }
+
+    pub fn network_name(&self) -> Option<&str> {
+        match &self.inside {
+            None => self.machine.device(NETWORK).map(|_| COMPUTERS),
+            Some(Inside { console: Older::Two(m), .. }) => link_name(m),
+            Some(Inside { console: Older::One(_), .. }) => None,
+        }
     }
 
     /// Whether an older console runs in its place.

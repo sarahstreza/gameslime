@@ -1,6 +1,6 @@
 # Game Slime 2 hardware spec
 
-Status: **reviewed**. Everything is built except the [link port](#link-port). The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
+Status: **reviewed**. Everything is built, except that the page does not carry [link](#link-port) messages yet. The [plan](#plan) has the order. Parts without exact field tables get them in the step that builds them.
 
 Game Slime 2 is a second console, not a new version of the first. [Game Slime](../SPEC.md) stays as it is, and so do its games.
 
@@ -121,6 +121,7 @@ At reset all RAM and registers are 0, except that `PC` comes from the cartridge,
 | `$FF0300` | Both | `SYNTH0` | [Synth channel](#synth-channels) 0. The other 11 follow, 32 bytes apart |
 | `$FF0500` | Both | `SAMPLE0` | [Sample channel](#sample-channels) 0. The other 7 follow, 32 bytes apart |
 | `$FF0600` | Both | `MASTER_LEFT` | The first register of the [echo and mixer](#echo-and-mixer) |
+| `$FF0700` | Both | `LINK_ADDRESS` | The first register of the [link port](#link-port) |
 
 `RANDOM` steps a 32-bit state with state × 1,664,525 + 1,013,904,223 and gives its high 16 bits. `SEED` sets the state to seed × 65,537, and it is 0 at reset. This is Game Slime's generator, which gives only the highest 8 bits.
 
@@ -807,13 +808,31 @@ Each is found by the instruction that writes the register.
 
 ## Link port
 
-A general port for bytes in and out. The first thing to plug into it is a link to other consoles.
+A port for bytes in and out. What plugs into it is a link to other consoles. A game that uses it says so with [`.link`](ASM.md#a-complete-program) in its source. Any other stops with a report if it does.
 
 - **Up to 4 consoles.** Each has a number, 0–3, and registers show which are present.
-- **Messages** of 1 to 256 bytes go to one console or to all the others. They arrive whole, in order and never lost.
+- **Messages** of 1 to 256 bytes go to one console or to all the others. They arrive whole and in the order they were sent, and none is lost as long as both consoles are there.
 - **They arrive once a frame**, with the controllers, at the start of vertical blank. To the core they are one more input, so a recorded session replays exactly.
 - **Delay is real.** A message takes a few frames to arrive. Games must be written for that, for example by having each console run the whole game and send only its buttons a few frames early.
-- **The headless runner links two or more consoles** in one process, with a set delay, so network games can be tested without a network.
+- **The headless runner links two or more consoles** in one process, with a set delay, so network games can be tested [without a network](ASM.md#running-it).
+
+| Address | Access | Name | Contents |
+|---|---|---|---|
+| `$FF0700` | Both | `LINK_ADDRESS` | Where the next message is read from or written to, 4 bytes. Only `stp` writes it. It can be odd |
+| `$FF0704` | Both | `LINK_TO` | Whom the next one is for: 0–3, or `TO_ALL`, $FFFF, for all the others |
+| `$FF0706` | Write | `LINK_SEND` | Send so many bytes, 1–256, from ROM or work RAM |
+| `$FF0708` | Write | `LINK_RECEIVE` | 1 writes the first message to work RAM. The next one is then the first |
+| `$FF070A` | Read | `LINK_NUMBER` | Which console this is, 0–3 |
+| `$FF070C` | Read | `LINK_PRESENT` | Which consoles are there: bit 0 for console 0 and so on, this one too. 0 without a link |
+| `$FF070E` | Read | `LINK_WAITING` | How many bytes the first message has that has arrived, or 0 if none has |
+| `$FF0710` | Read | `LINK_FROM` | Which console sent it |
+
+- **What can be read changes once a frame**, at the start of vertical blank, except that receiving a message shows the next one at once.
+- **Cost:** the CPU halts for 10 cycles for each message, and 1 for every 2 bytes, rounded up.
+- **64 messages are held.** The rest wait in the link until there is room. A console that lets very many wait can lose its connection.
+- **A message to a console that is not there** goes nowhere, and so does one to itself.
+- **What stops the program**: using these registers without `.link`, sending 0 bytes or over 256, receiving when no message has arrived, and memory where the message does not fit.
+- **On Slime Station 1**, a game uses the computer's [network adapter](../station/SPEC.md#network-adapter) without knowing it.
 
 ### On the web page
 
@@ -875,7 +894,7 @@ A cartridge is 128 bytes to 8 MB long, in multiples of 4. It starts with this he
 | `$14` | 4 | The first address after the game's variables; the stack stays above it |
 | `$18` | 8 | Game ID, padded with zeros |
 | `$20` | 32 | Title in UTF-8, padded with zeros |
-| `$40` | 1 | What the game uses: bit 0 is for the [sticks](#controllers). The others must be 0 |
+| `$40` | 1 | What the game uses: bit 0 is for the [sticks](#controllers), and bit 1 for the [link port](#link-port). The others must be 0 |
 | `$41` | 63 | 0; reserved |
 
 ## The PC, later
@@ -926,7 +945,7 @@ Each step is one pull request, ending in something that runs. From step 2, when 
 3. **Sprites and controllers**, then a first small 2D game. **Built**, with [Slime Squadron](../../games/2/README.md#squadronasm).
 4. **Sound.** **Built**, with music and effects for [Slime Squadron](../../games/2/README.md#squadronasm), and a [player and instruments](../../games/2/README.md#sound-for-any-game) for any game.
 5. **3D unit**, then a small 3D game. The unit is built, with [a chrome slime](../../games/2/README.md#chromeasm) to show it, and so is the game, [Slime Wing](../../games/2/README.md#wingasm).
-6. **Link port**: in the headless runner first, then on the page.
+6. **Link port**: in the headless runner first, which is built, then on the page.
 
 After these: the [PC](#the-pc-later), with a 640×480 screen and more I/O.
 

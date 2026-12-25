@@ -31,6 +31,14 @@ pub struct Members {
     pub present: u16,
 }
 
+impl Members {
+    /// Whether the numbers are possible. A machine is on its own network, if it is on one.
+    pub(crate) fn are_possible(self) -> bool {
+        let Members { number, present } = self;
+        number < MACHINES && present < 1 << MACHINES && (present == 0 || present & 1 << number != 0)
+    }
+}
+
 #[derive(Clone, Default, Debug)]
 pub struct Network {
     /// What the program sees.
@@ -51,9 +59,7 @@ impl Network {
     /// # Panics
     /// If a number is too large, or this machine is not among those of its own network.
     pub fn join(&mut self, members: Members) {
-        let Members { number, present } = members;
-        assert!(number < MACHINES && present < 1 << MACHINES, "there is no such machine");
-        assert!(present == 0 || present & 1 << number != 0, "a machine is on its own network");
+        assert!(members.are_possible(), "{members:?} is no network");
         self.next = members;
     }
 
@@ -98,6 +104,31 @@ impl Network {
         let is_new = held > self.held || self.members != self.next;
         (self.held, self.members) = (held, self.next);
         is_new
+    }
+
+    /// A network on which the program sees these messages.
+    pub(crate) fn with(members: Members, shown: Vec<Message>) -> Network {
+        Network { members, next: members, held: shown.len(), arrived: shown.into(), sent: VecDeque::new() }
+    }
+
+    /// How many messages the program can see.
+    pub(crate) fn held(&self) -> usize {
+        self.held
+    }
+
+    /// The messages that it can see, first to last.
+    pub(crate) fn shown(&self) -> impl Iterator<Item = &Message> {
+        self.arrived.iter().take(self.held)
+    }
+
+    /// Go on from what the program saw at another time. What it has not seen yet still comes, and what it
+    /// had sent is forgotten.
+    pub(crate) fn go_back(&mut self, then: Network) {
+        let new = self.arrived.split_off(self.held);
+        let next = self.next;
+        *self = then;
+        self.arrived.extend(new);
+        self.next = next;
     }
 
     /// Forget all messages, as when the machine is switched off. The cable stays.

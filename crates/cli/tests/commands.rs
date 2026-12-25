@@ -329,6 +329,15 @@ fn connects_computers_with_each_other() {
     assert!(worked, "{errors}");
     assert_eq!(output, "computer 1:\nBC\ncomputer 2:\nAC\ncomputer 3:\nAB\n");
     assert!(folder.join("c.png").exists());
+    // Consoles are linked without a computer around them, so they start at once.
+    let source = ".console 2\n.title \"B\"\n.id \"b\"\n.reset start\n.link\nstart: ldw r0, [LINK_PRESENT]\n\
+                  cmp r0, #3\njne start\nldw r0, [LINK_NUMBER]\nadd r0, #'A'\nstw [LOG], r0\nstop: jmp stop\n";
+    std::fs::write(folder.join("b.asm"), source).unwrap();
+    assert_eq!(slime(&folder, &["asm", "b.asm"]), (true, String::new(), String::new()));
+    let (worked, output, errors) =
+        slime(&folder, &["run", "b.slime", "--frames", "3", "--png", "b.png", "--and", "b.slime"]);
+    assert!(worked, "{errors}");
+    assert_eq!(output, "computer 1:\nA\ncomputer 2:\nB\n");
     let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--and", "--frames", "2"]);
     assert!(!worked && errors.starts_with("usage"), "{errors}");
     let (worked, _, errors) = slime(&folder, &[&three[..], &["--and", "a.slime", "--and", "a.slime"]].concat());

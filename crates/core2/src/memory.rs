@@ -181,7 +181,7 @@ impl<M: Model> Machine<M> {
         if let Some(bytes) = self.memory(address).and_then(|bytes| bytes.first_chunk()) {
             return Ok(u16::from_le_bytes(*bytes));
         }
-        check_load::<M>(address)?;
+        self.check_load(address)?;
         Ok(self.load_register(address))
     }
 
@@ -196,8 +196,8 @@ impl<M: Model> Machine<M> {
         if self.memory(address).is_some_and(|bytes| !bytes.is_empty()) {
             return Err(Stop::Unmapped(next));
         }
-        check_load::<M>(address)?;
-        check_load::<M>(next)?;
+        self.check_load(address)?;
+        self.check_load(next)?;
         let low = self.load_register(address);
         Ok(u32::from(low) | u32::from(self.load_register(next)) << 16)
     }
@@ -271,6 +271,15 @@ impl<M: Model> Machine<M> {
         let changed = self.save_changed;
         *self.memory_mut(address).unwrap_or_else(|| panic!("${address:06X} is not RAM")) = [value];
         self.save_changed = changed;
+    }
+
+    fn check_load(&self, address: u32) -> Result<(), Stop> {
+        match address {
+            LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST | SCENE_BUSY | SCENE_TIME => Ok(()),
+            _ if Video::has_register(address) || input::has_register(address) || Sound::has_register(address) => Ok(()),
+            SEED | LOG | COPY | COPY_HIGH | SCENE | SCENE_HIGH => Err(Stop::WriteOnly(address)),
+            _ => M::check_load(self, address).unwrap_or(Err(Stop::Unmapped(address))),
+        }
     }
 
     fn load_register(&mut self, address: u32) -> u16 {
@@ -349,15 +358,6 @@ fn second_word<M: Model>(address: u32) -> Result<u32, Stop> {
 
 fn is_register(address: u32) -> bool {
     (REGISTERS..REGISTERS_END).contains(&address)
-}
-
-fn check_load<M: Model>(address: u32) -> Result<(), Stop> {
-    match address {
-        LINE | LINE_TARGET | FRAME | INT_ENABLE | RANDOM | SPRITES_LOST | SCENE_BUSY | SCENE_TIME => Ok(()),
-        _ if Video::has_register(address) || input::has_register(address) || Sound::has_register(address) => Ok(()),
-        SEED | LOG | COPY | COPY_HIGH | SCENE | SCENE_HIGH => Err(Stop::WriteOnly(address)),
-        _ => M::check_load(address).unwrap_or(Err(Stop::Unmapped(address))),
-    }
 }
 
 /// The rare case where a part of memory ends within the longest instruction.

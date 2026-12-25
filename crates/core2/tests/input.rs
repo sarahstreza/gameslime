@@ -94,12 +94,13 @@ fn ports_can_only_be_read() {
 
 #[test]
 fn features_must_be_known() {
-    for (byte, sticks) in [(0, false), (1, true)] {
+    for (byte, sticks, link) in [(0, false, false), (1, true, false), (2, false, true), (3, true, true)] {
         let mut rom = rom(&[]);
         put(&mut rom, 0x40, &[byte]);
-        assert_eq!(Cart::load(rom).unwrap().sticks, sticks);
+        let cart = Cart::load(rom).unwrap();
+        assert_eq!((cart.sticks, cart.link), (sticks, link));
     }
     let mut rom = rom(&[]);
-    put(&mut rom, 0x40, &[3]);
-    assert_eq!(Cart::load(rom).unwrap_err(), CartError::Features(3));
+    put(&mut rom, 0x40, &[4]);
+    assert_eq!(Cart::load(rom).unwrap_err(), CartError::Features(4));
 }

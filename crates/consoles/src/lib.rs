@@ -27,6 +27,13 @@ const _: () = {
     assert!(slime_core::input::PORTS == PORTS);
 };
 
+/// The name of the network of computers. No game can have it as its ID, because of the space.
+pub const COMPUTERS: &str = "Slime Station";
+
+fn link_name(machine: &Machine) -> Option<&str> {
+    machine.cart.link.then(|| machine.cart.id())
+}
+
 pub enum Console {
     One(Box<slime_core::Machine>),
     Two(Box<Machine>),
@@ -102,11 +109,22 @@ impl Console {
     }
 
     /// Where messages for other machines come and go, for whoever connects them. `None` for what is on no
-    /// network, such as a computer that runs an older console.
+    /// network, such as a game that does not use the link port.
     pub fn network(&mut self) -> Option<&mut Network> {
         match self {
+            Console::Two(machine) => machine.link(),
             Console::Station(computer) => computer.network(),
             _ => None,
+        }
+    }
+
+    /// Who understands its messages: those with the same name. That is the ID of a game that uses the link
+    /// port, or [`COMPUTERS`] for Slime Station 1's own programs. `None` if it is on no network.
+    pub fn network_name(&self) -> Option<&str> {
+        match self {
+            Console::One(_) => None,
+            Console::Two(machine) => link_name(machine),
+            Console::Station(computer) => computer.network_name(),
         }
     }
 

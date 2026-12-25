@@ -14,6 +14,8 @@ const MAGIC: &[u8] = b"SLIM";
 pub const FEATURES: usize = 0x40;
 /// The bit for the pads' sticks, L2 and R2.
 pub const STICKS: u8 = 1;
+/// The bit for the link port, which only Game Slime 2 has.
+pub const LINK: u8 = 2;
 /// Where the header of a program for an operating system says where its list of addresses is, followed by
 /// how many it has. Only programs of Slime Station 1 have this and what follows.
 pub const ADDRESSES: usize = 0x44;
@@ -45,6 +47,8 @@ pub struct Cart {
     pub stack_limit: u32,
     /// Whether the game uses the pads' sticks, L2 and R2.
     pub sticks: bool,
+    /// Whether it uses the link port.
+    pub link: bool,
     /// Tells save states of this cartridge from those of others.
     pub(crate) checksum: u64,
 }
@@ -85,6 +89,12 @@ pub enum CartError {
 }
 
 impl Cart {
+    /// The game's ID.
+    pub fn id(&self) -> &str {
+        // Both were checked when the cartridge was loaded.
+        padded(&self.rom[0x18..0x20]).and_then(|id| core::str::from_utf8(id).ok()).unwrap_or_default()
+    }
+
     /// Check a cartridge of Game Slime 2.
     pub fn load(rom: Vec<u8>) -> Result<Cart, CartError> {
         Cart::load_for::<Two>(rom, Two::SPECS.ram)
@@ -134,16 +144,17 @@ impl Cart {
             return Err(CartError::Id);
         }
         padded(&rom[0x20..0x40]).and_then(|title| core::str::from_utf8(title).ok()).ok_or(CartError::Title)?;
-        if rom[FEATURES] & !STICKS != 0 {
+        let features = if M::VERSION == Two::VERSION { STICKS | LINK } else { STICKS };
+        if rom[FEATURES] & !features != 0 {
             return Err(CartError::Features(rom[FEATURES]));
         }
         let known = if place.start == Station::PROGRAM { ADDRESSES..SYSTEM_END } else { 0..0 };
         if let Some(at) = (FEATURES + 1..HEADER_SIZE).find(|at| rom[*at] != 0 && !known.contains(at)) {
             return Err(CartError::Reserved(at));
         }
-        let sticks = rom[FEATURES] & STICKS != 0;
+        let (sticks, link) = (rom[FEATURES] & STICKS != 0, rom[FEATURES] & LINK != 0);
         let checksum = slime_state::checksum(&rom);
-        Ok(Cart { rom, reset, vblank, line, stack_limit, sticks, checksum })
+        Ok(Cart { rom, reset, vblank, line, stack_limit, sticks, link, checksum })
     }
 }
 

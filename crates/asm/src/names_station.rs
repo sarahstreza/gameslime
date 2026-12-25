@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Names that the console does not have, or has with another value.
-const OWN: [(&str, i64); 62] = [
+const OWN: [(&str, i64); 61] = [
     ("VIDEO", Station::VIDEO.start as i64),
     ("SCREEN_WIDTH", Station::WIDTH as i64),
     ("SCREEN_HEIGHT", Station::HEIGHT as i64),
@@ -62,7 +62,6 @@ const OWN: [(&str, i64); 62] = [
     ("WRITE_BLOCKS", 2),
     ("SEND_MESSAGE", 3),
     ("RECEIVE_MESSAGE", 4),
-    ("TO_ALL", 0xFFFF),
     // Registers of a port that only a network adapter has.
     ("NETWORK_TO", 12),
     ("NETWORK_NUMBER", 24),
@@ -91,8 +90,8 @@ const DEVICE_FIELDS: [(&str, i64); 10] = [
 ];
 
 static NAMES: LazyLock<BTreeMap<String, i64>> = LazyLock::new(|| {
-    // There is no save RAM. The settings are in its place.
-    let shared = names2::all().filter(|name| *name != "SAVE");
+    // There is no save RAM, whose place the settings have, and no link port, but a network adapter.
+    let shared = names2::all().filter(|name| *name != "SAVE" && !name.starts_with("LINK_"));
     let mut names: BTreeMap<String, i64> =
         shared.map(|name| (name.into(), names2::value(name).expect("it is a name"))).collect();
     names.extend(OWN.iter().map(|(name, value)| (name.to_string(), *value)));

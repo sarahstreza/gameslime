@@ -32,7 +32,7 @@ count_frame:
 
 `.console 2` must be the first line of the file that is given to `slime asm`, after any comments. Without it, a program is for Game Slime. Included files do not repeat it.
 
-`.sticks` anywhere in the source says that the game uses the pads' [sticks, L2 and R2](SPEC.md#controllers).
+`.sticks` anywhere in the source says that the game uses the pads' [sticks, L2 and R2](SPEC.md#controllers). `.link` says that it uses the [link port](SPEC.md#link-port).
 
 The programs in [games/2](../../games/2) are larger examples.
 
@@ -288,6 +288,9 @@ draw_block:
 | `SPRITE0_X` and the like | The address of one field: `SPRITE` and a number, then the name in the SPEC |
 | `SPRITE_X` and the like | The offset of a field in a sprite's record, for code that works on any sprite |
 | `SPRITE_FLIP_X` `SPRITE_FLIP_Y` `SPRITE_LAYER0` `SPRITE_LAYER1` `SPRITE_LAYER2` `SPRITE_LAYER3` `SPRITE_CUT` | The parts of `SPRITE_MODE` that layers do not have |
+| `LINK_ADDRESS` `LINK_TO` `LINK_SEND` `LINK_RECEIVE` | Registers of the [link port](SPEC.md#link-port), to send and receive messages. `LINK_ADDRESS` takes `stp`, and the others `stw` |
+| `LINK_NUMBER` `LINK_PRESENT` `LINK_WAITING` `LINK_FROM` | Which console this is, which are there, and what has arrived |
+| `TO_ALL` | $FFFF, the value of `LINK_TO` for all other consoles |
 | `PORT1` to `PORT4` | Addresses of the registers of each [controller port](SPEC.md#controllers) |
 | `PORT1_HELD` and the like | The address of one register: `PORT` and a number, then the name in the SPEC |
 | `PORT_HELD` and the like | The offset of a register in its port |
@@ -347,6 +350,12 @@ game.asm:8: error: unknown register `w0` in `movp w0, #message`
 `slime run game.slime` picks the console from the cartridge. It prints the debug log and the final registers, `--png` saves the last picture and `--wav` saves the sound.
 
 `--input` plays with a script of buttons, as on Game Slime. For a game with `.sticks` it also knows `+l2`, `+r2` and the sticks: `60 port1 left=256,0 +a` pushes the left stick to the right from frame 60, and `left=0,0` lets go.
+
+`--and` links up to 4 consoles, for games that use the [link port](SPEC.md#link-port). Each has its own cartridge, input and outputs, and the first one's `--frames` counts for all. A message takes 2 frames:
+
+```sh
+slime run game.slime --frames 600 --input first.txt --and game.slime --input second.txt --png second.png
+```
 
 The map file is the same as Game Slime's, with bank 0 on every line.
 
