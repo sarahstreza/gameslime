@@ -34,6 +34,15 @@ pub fn run(args: &[&str]) -> Result<(), String> {
             disk.remove(path)?;
             write(file, disk.image())
         }
+        ["cartridge", file, program, to] => {
+            let start = read(program)?;
+            if !slime_core2::cart::is_program(&start) {
+                return Err(format!(
+                    "{program}: that is no program for Slime Station 1\n  fix: use a `.slime` with `.console 3`"
+                ));
+            }
+            write(to, &open(file)?.onto_cartridge(&start))
+        }
         _ => Err(USAGE.into()),
     }
 }

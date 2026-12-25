@@ -21,7 +21,7 @@ for game in games/*.asm games/2/*.asm games/station/*.asm; do
   mv "$cartridge" "$files/${cartridge#games/}"
   rm "${game%.asm}.map"
 done
-scripts/build-disk.sh "$files/station/station.disk"
+scripts/build-disk.sh "$files/station/station.disk" "$files/station/ooze.slime"
 node scripts/make-directory.mjs "$files"
 
 mv "$files/index.html" target/site/

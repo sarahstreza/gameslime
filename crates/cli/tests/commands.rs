@@ -289,6 +289,15 @@ fn moves_files_on_and_off_a_disk() {
     works(&["disk", "remove", "my.disk", "notes"]);
     assert_eq!(works(&["disk", "list", "my.disk"]).lines().count(), 2);
 
+    works(&["disk", "cartridge", "my.disk", "a.slime", "b.slime"]);
+    let cartridge = std::fs::read(folder.join("b.slime")).unwrap();
+    assert!(cartridge.starts_with(&std::fs::read(folder.join("a.slime")).unwrap()));
+    assert_eq!(cartridge[512..520], *b"SLIMDISK");
+    assert!(
+        fails(&["disk", "cartridge", "my.disk", "a.txt", "c.slime"])
+            .contains("a.txt: that is no program for Slime Station 1")
+    );
+
     assert!(fails(&["disk", "new", "my.disk"]).contains("there is a file already"));
     assert!(fails(&["disk", "list", "a.txt"]).contains("this is not a disk of Slime Station 1"));
     assert!(fails(&["disk", "get", "my.disk", "gone", "b.txt"]).contains("there is no `gone` on the disk"));

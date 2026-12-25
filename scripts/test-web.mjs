@@ -579,6 +579,7 @@ test("a slow device only enlarges the picture", async () => {
 test("only a cartridge goes in the computer's reader", () => {
   checkCartridge(hello);
   checkCartridge(file("station/hello.slime"));
+  checkCartridge(file("station/ooze.slime"));
   for (const bytes of [new Uint8Array(0), new TextEncoder().encode("a picture"), hello.subarray(0, 40), file("station/station.disk")]) {
     assert.throws(() => checkCartridge(bytes), /not a cartridge/);
   }

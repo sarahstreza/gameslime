@@ -948,3 +948,147 @@ fn formats_a_disk() {
     assert_eq!(copied.read("copy").unwrap(), b"x");
     assert_eq!(copied.free(), new("New 3").free() - 4096);
 }
+
+/// The cartridge that installs Ooze.
+fn installer() -> Vec<u8> {
+    let mut disk = disk(&[("welcome", b"Welcome\n")]);
+    disk.write("first", &build("ooze/install.asm", None), true, 0).unwrap();
+    disk.onto_cartridge(&kernel().rom)
+}
+
+/// A computer with the installer in port 2 and these disks, once it asks.
+fn installing(disks: &[(usize, &Disk)]) -> Machine<Station> {
+    let mut m = station(None);
+    m.set_clock(date::parse("1995-12-25 09:30").unwrap());
+    m.plug(1, Some(Device::cartridge(installer())));
+    for (port, disk) in disks {
+        m.plug(*port, Some(Device::disk(disk.data().to_vec())));
+    }
+    run(&mut m, 220);
+    until(&mut m, "look around first: ");
+    m
+}
+
+fn device(m: &Machine<Station>, port: usize) -> Disk {
+    Disk::open(m.device(port).unwrap().data().to_vec()).unwrap()
+}
+
+/// All files in a folder, with what they hold.
+fn files(disk: &Disk, folder: &str) -> Vec<(String, Vec<u8>, bool)> {
+    let mut found = Vec::new();
+    for entry in disk.list(folder).unwrap() {
+        let path = format!("{folder}/{}", entry.name);
+        if entry.kind == slime_disk::Kind::Folder {
+            found.extend(files(disk, &path));
+        } else {
+            found.push((path.clone(), disk.read(&path).unwrap(), entry.program));
+        }
+    }
+    found
+}
+
+#[test]
+fn installs_on_a_new_disk() {
+    let mut m = station(None);
+    m.plug(1, Some(Device::cartridge(installer())));
+    m.plug(DISK, Some(Device::disk(vec![0; 40 << 20])));
+    run(&mut m, 220);
+    until(&mut m, "look around first: ");
+    assert!(screen(&m).contains("\n  Port 1   A disk that is not ready for files\n\n"), "{}", screen(&m));
+    for (typed, answer) in [("2\n", "There is no disk in such a port.\n"), ("1\nno\n", "Nothing has changed.\n")] {
+        type_keys(&mut m, typed);
+        until(&mut m, "look around first: ");
+        assert!(screen(&m).contains(answer), "{}", screen(&m));
+    }
+    type_keys(&mut m, "1\n");
+    until(&mut m, "to do that: ");
+    type_keys(&mut m, "yes\n");
+    until(&mut m, "/> ");
+    assert!(screen(&m).contains("Ooze is on the disk."), "{}", screen(&m));
+    let disk = device(&m, DISK);
+    let cartridge = installer();
+    let start = kernel().rom.len().next_multiple_of(512);
+    let from = Disk::open(cartridge[start..].to_vec()).unwrap();
+    assert!(files(&disk, "system") == files(&from, "system"));
+    assert_eq!(disk.read("welcome").unwrap(), b"Welcome\n");
+    assert_eq!(disk.list("").unwrap().len(), 2);
+    // It starts without the cartridge.
+    let mut m = computer(&disk);
+    assert_eq!(command(&mut m, "ls"), "system/\nwelcome\n");
+}
+
+#[test]
+fn an_upgrade_keeps_the_files() {
+    let mut old = Disk::new(1 << 20, "Mine").unwrap();
+    for (path, bytes) in
+        [("system/start", &b"old"[..]), ("system/old", b"old"), ("welcome", b"mine"), ("programs/x", b"x")]
+    {
+        old.write(path, bytes, false, 0).unwrap();
+    }
+    old.write("system.new/half", &[1; 9000], false, 0).unwrap();
+    let mut other = Disk::new(1 << 20, "Other").unwrap();
+    other.write("system/mine", b"mine", false, 0).unwrap();
+    let mut m = installing(&[(0, &old), (2, &other)]);
+    let shown = screen(&m);
+    assert!(shown.contains("  Port 1   Mine                              Starts the computer already\n"), "{shown}");
+    assert!(shown.contains("  Port 3   Other                             Without Ooze\n"), "{shown}");
+    type_keys(&mut m, "3\n");
+    until(&mut m, "look around first: ");
+    assert!(screen(&m).contains("called system that is not Ooze's"), "{}", screen(&m));
+    assert_eq!(device(&m, 2).read("system/mine").unwrap(), b"mine");
+    while m.device_mut(0).unwrap().take_change().is_some() {}
+    type_keys(&mut m, "1\n");
+    // Whenever the power is cut, the old system is whole or the new one.
+    let mut changes = 0;
+    let mut upgraded = false;
+    while !screen(&m).ends_with("/>\n") {
+        for _ in 0..40 {
+            (0..500).for_each(|_| m.step().unwrap());
+            let mut changed = false;
+            while m.device_mut(0).unwrap().take_change().is_some() {
+                changed = true;
+            }
+            if changed {
+                changes += 1;
+                let disk = device(&m, 0);
+                let start = disk.read("system/start").unwrap();
+                if start == b"old" {
+                    assert!(!upgraded);
+                    assert_eq!(disk.read("system/old").unwrap(), b"old");
+                } else {
+                    assert!(start == kernel().rom);
+                    assert!(disk.read("system/shell").is_ok() && disk.read("system/programs/wc").is_ok());
+                    upgraded = true;
+                }
+            }
+        }
+        assert!(changes < 5000);
+    }
+    assert!(upgraded && changes > 50, "{changes}");
+    let disk = device(&m, 0);
+    let names: Vec<_> = disk.list("").unwrap().into_iter().map(|entry| entry.name).collect();
+    assert_eq!(names, ["programs", "system", "welcome"]);
+    assert_eq!(disk.read("welcome").unwrap(), b"mine");
+    assert_eq!(disk.read("programs/x").unwrap(), b"x");
+    assert!(disk.read("system/old").is_err());
+}
+
+#[test]
+fn looks_around_on_the_cartridge() {
+    let mut m = installing(&[(0, &Disk::new(1 << 20, "Mine").unwrap())]);
+    type_keys(&mut m, "\n");
+    until(&mut m, "/> ");
+    assert!(screen(&m).contains("This is the shell of Ooze"), "{}", screen(&m));
+    assert_eq!(command(&mut m, "ls; cat welcome > /disks/1/copy"), "first\nsystem/\nwelcome\n");
+    assert_eq!(device(&m, 0).read("copy").unwrap(), b"Welcome\n");
+    let written = command(&mut m, "echo x > here");
+    assert_eq!(written, "here: The disk cannot be changed\n");
+    type_keys(&mut m, "/first\n");
+    until(&mut m, "look around first: ");
+    // Without a disk there is nothing to ask.
+    let mut m = station(None);
+    m.plug(1, Some(Device::cartridge(installer())));
+    run(&mut m, 220);
+    until(&mut m, "/> ");
+    assert!(screen(&m).contains("There is no disk in any port."), "{}", screen(&m));
+}

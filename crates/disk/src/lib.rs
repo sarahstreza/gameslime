@@ -104,6 +104,19 @@ impl Disk {
         &self.data[..end.next_multiple_of(BLOCK)]
     }
 
+    /// The disk on a cartridge: it ends where its last file does, and has no room for more. It starts at
+    /// the first whole block after the cartridge's program.
+    pub fn onto_cartridge(&self, program: &[u8]) -> Vec<u8> {
+        let mut small = self.clone();
+        let used = (0..self.clusters()).rfind(|cluster| self.next(*cluster) != FREE).unwrap_or(0) + 1;
+        small.put(CLUSTERS, used);
+        small.data.truncate(used as usize * CLUSTER);
+        let mut cartridge = program.to_vec();
+        cartridge.resize(program.len().next_multiple_of(BLOCK), 0);
+        cartridge.extend(small.data);
+        cartridge
+    }
+
     /// Bytes that no file and no folder uses.
     pub fn free(&self) -> usize {
         (0..self.clusters()).filter(|cluster| self.next(*cluster) == FREE).count() * CLUSTER

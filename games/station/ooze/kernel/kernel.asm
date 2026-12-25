@@ -77,7 +77,8 @@ start:  stw  [started_from], r0         ; the BIOS says so
 @sleep: wait                            ; while no process can run
         jmp  @sleep
 
-; The kernel's own process: it finds the disks and runs the first program, again and again.
+; The kernel's own process: it finds the disks, runs `/first` if there is one, and then the
+; shell again and again.
 first_process:
         call enter_kernel
         movp p0, #version
@@ -95,6 +96,12 @@ first_process:
         call find_disks
         call unlock_files
         call leave_kernel
+        movp p0, #own_first_program     ; most disks have none
+        call ooze_run
+        cmpp p0, #0
+        jlts @again
+        mov  r1, #0
+        call ooze_wait
 @again: movp p0, #first_program
         call ooze_run
         cmpp p0, #0
@@ -117,6 +124,9 @@ first_process:
 
 first_program:
         .long first_path, 0
+        .word 0, NEW_JOB, INPUT, OUTPUT, ERRORS
+own_first_program:
+        .long own_first_path, 0
         .word 0, NEW_JOB, INPUT, OUTPUT, ERRORS
 
 ; ---- Mistakes
@@ -219,6 +229,7 @@ show_address:
 bar_title:    .byte "Ooze", 0
 version:      .byte "Ooze 1. Type help to see what it can do", 0
 first_path:   .byte "/system/shell", 0
+own_first_path: .byte "/first", 0
 cannot_start: .byte "system/shell cannot start: ", 0
 new_line:     .byte "\n", 0
 fault_starts: .byte 11, 27, "[91m", 0

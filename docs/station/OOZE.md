@@ -1,15 +1,26 @@
 # Ooze, the operating system of Slime Station 1
 
-Status: **the kernel, the shell and the tools are built**. The cartridge that installs Ooze is next in the [plan](SPEC.md#plan).
+Status: **built**. A graphical system on the same kernel comes last in the [plan](SPEC.md#plan).
 
 Ooze has UNIX habits: a tree of files, a shell, small programs that work together, and several of them at once. It is made of ordinary files on a [disk](DISK.md):
 
 | Path | Contents |
 |---|---|
 | `/system/start` | The kernel, which the [BIOS](SPEC.md#bios) starts. Source: [`games/station/ooze/kernel`](../../games/station/ooze/kernel/kernel.asm) |
-| `/system/shell` | The first program. When it ends, it starts again |
+| `/system/shell` | The program that starts next. When it ends, it starts again |
 | `/system/programs` | The programs that belong to Ooze |
 | `/programs` | Yours. The shell looks here first |
+| `/first` | A program that runs once before the shell, if there is one |
+
+## Installing it
+
+A new computer has Ooze on its disk. The cartridge **Ooze** puts it on any disk, or a newer one in place of the one that is there. Put it in the reader, and it lists the disks and asks for one:
+
+- **A disk that is not ready for files** is emptied first, but only once you have typed `yes`.
+- **On any other disk, only the folder `/system` changes**, and `/welcome` if it is not there yet. Do not keep files of your own in `/system`: an upgrade replaces all of it. If a disk has a folder of that name without `start` in it, the cartridge leaves it alone and says so.
+- **The new system is copied as `/system.new`.** Once it is complete, it trades places with the old one [in one step](#files-and-streams), and the old one is removed. A power cut before that leaves the old system, and after it the new one.
+
+Enter instead of a number starts the shell from the cartridge. That also helps with a disk that does not start any more: it is in `/disks`, with all tools at hand.
 
 ## The shell
 
@@ -78,7 +89,7 @@ A line that is longer than the screen moves it sideways.
 
 Paths have `/` between names, and those that start with it begin at the outermost folder. `.` is the folder itself and `..` the one around it. Small and capital letters are different.
 
-**Other disks** are folders in `/disks`, which only its own path leads to, under the numbers of their [ports](SPEC.md#ports): `/disks/3` is the disk in port 3. The one that Ooze started from is `/`, and in there too. A cartridge can also have a disk, which can only be read.
+**Other disks** are folders in `/disks`, which only its own path leads to, under the numbers of their [ports](SPEC.md#ports): `/disks/3` is the disk in port 3. The one that Ooze started from is `/`, and in there too. A [cartridge](DISK.md#a-disk-on-a-cartridge) can also have a disk, which can only be read.
 
 **A file changes when it is closed.** Until then, a program that replaces it writes next to what it had, and after a [power cut](DISK.md#changing-a-disk-safely) the old file is still there. A file that is opened to be changed in place has no such protection.
 

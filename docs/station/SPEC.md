@@ -356,13 +356,13 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. The first four are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
+Each step is one pull request, ending in something that runs on the page. The first five are built. [`games/station/hello.asm`](../../games/station/hello.asm) is a small cartridge.
 
 1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS** (built): devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges** (built): all of the library in 640×480, 3D included, and how to show them as a line of the setup. One thread draws them. On the server above that is too slow for Chrome and for some moments of others, which then fall back to enlarged pictures. Several workers come in step 6, which cannot do without them.
 4. **The kernel of Ooze** (built): files, loading programs, running several, and system calls. A shell and a few programs show them.
-5. **The rest of the shell and the tools**, and the cartridge that installs and upgrades Ooze.
+5. **The rest of the shell and the tools** (built), and the cartridge that installs and upgrades Ooze.
 6. **3D of its own**, drawn by several workers, with a demo of 2,000 triangles at 60 frames per second.
 7. **The network adapter**, together with Game Slime 2's link port, and a bulletin board.
 8. **The mouse and the graphical operating system**, with a design of its own first.
