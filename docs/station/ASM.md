@@ -121,6 +121,12 @@ slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 slime run 2/wing.slime --station --frames 600 --png wing.png
 ```
 
+`--and` runs up to 4 computers together that are on one [network](SPEC.md#network-adapter), with a disk, cartridge, input and outputs of its own for each. The first one's `--frames` counts for all. A message takes 2 frames from one to another:
+
+```sh
+slime run --disk host.disk --frames 900 --input host.txt --and --disk guest.disk --input guest.txt --png guest.png
+```
+
 A [script](../ASM.md#running-it) for `--input` can also use the keyboard:
 
 ```

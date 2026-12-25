@@ -305,3 +305,29 @@ fn moves_files_on_and_off_a_disk() {
     assert!(fails(&["disk", "put", "my.disk", "a.txt", "a", "--force"]).contains("there is no option `--force`"));
     assert!(fails(&["disk", "eat", "my.disk"]).starts_with("usage:"));
 }
+
+#[test]
+fn connects_computers_with_each_other() {
+    let folder = folder("network");
+    // It sends its letter to the others, and logs what comes.
+    let source = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\n.vblank none\n.var letter, 2\n\
+                  start: ldw r0, [DEVICE3 + NETWORK_PRESENT]\ntest r0, r0\njeq start\n\
+                  ldw r0, [DEVICE3 + NETWORK_NUMBER]\nadd r0, #'A'\nstw [letter], r0\n\
+                  movp p0, #letter\nstp [DEVICE3_ADDRESS], p0\nmovp p0, #TO_ALL\nstp [DEVICE3 + NETWORK_TO], p0\n\
+                  mov r0, #1\nstw [DEVICE3_COUNT], r0\nmov r0, #SEND_MESSAGE\nstw [DEVICE3_COMMAND], r0\n\
+                  @next: ldw r0, [DEVICE3_BUSY]\ntest r0, r0\njne @next\nldw r0, [DEVICE3 + NETWORK_WAITING]\n\
+                  test r0, r0\njeq @next\nmov r0, #RECEIVE_MESSAGE\nstw [DEVICE3_COMMAND], r0\n\
+                  @busy: ldw r0, [DEVICE3_BUSY]\ntest r0, r0\njne @busy\nldw r0, [letter]\nstw [LOG], r0\njmp @next\n\
+                  none: reti\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    assert_eq!(slime(&folder, &["asm", "a.asm"]), (true, String::new(), String::new()));
+    let three = ["run", "a.slime", "--frames", "260", "--and", "a.slime", "--and", "a.slime", "--png", "c.png"];
+    let (worked, output, errors) = slime(&folder, &three);
+    assert!(worked, "{errors}");
+    assert_eq!(output, "computer 1:\nBC\ncomputer 2:\nAC\ncomputer 3:\nAB\n");
+    assert!(folder.join("c.png").exists());
+    let (worked, _, errors) = slime(&folder, &["run", "a.slime", "--and", "--frames", "2"]);
+    assert!(!worked && errors.starts_with("usage"), "{errors}");
+    let (worked, _, errors) = slime(&folder, &[&three[..], &["--and", "a.slime", "--and", "a.slime"]].concat());
+    assert!(!worked && errors.contains("5 computers, but a network has at most 4"), "{errors}");
+}

@@ -7,7 +7,7 @@
 use slime_core::video::SCREEN;
 use slime_core2::input::{PORTS, Pad};
 use slime_core2::station::HandOver;
-use slime_core2::{Cart, Device, Machine, Model, Progress, Station, Two, cart};
+use slime_core2::{Cart, Device, Machine, Model, Network, Progress, Station, Two, cart};
 
 /// The ROM, from `games/station/bios`.
 static BIOS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/bios.slime"));
@@ -122,6 +122,13 @@ impl Computer {
 
     pub fn disk_mut(&mut self) -> Option<&mut Device> {
         self.machine.device_mut(DISK)
+    }
+
+    pub fn network(&mut self) -> Option<&mut Network> {
+        if self.is_older() {
+            return None;
+        }
+        self.machine.device_mut(NETWORK).and_then(Device::network)
     }
 
     /// Whether an older console runs in its place.
