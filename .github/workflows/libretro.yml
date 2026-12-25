@@ -11,7 +11,8 @@ env:
   CARGO_TERM_COLOR: always
 
 # Each artifact has the core for one platform. Before it is uploaded, the tests load that very file.
-# The Android ones cannot run here.
+# The Android ones cannot run here. There is none for macOS: its runners are often not to be had, and
+# everything would wait for them. `scripts/build-libretro.sh macos` builds it on a Mac.
 jobs:
   linux-and-android:
     runs-on: ubuntu-latest
@@ -53,35 +54,23 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: libretro-android-x86_64, path: target/libretro/android-x86_64, if-no-files-found: error }
 
-  windows-and-macos:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: windows-latest, platform: windows-x86_64 }
-          - { runner: macos-latest, platform: macos }
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: bash
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - run: scripts/build-libretro.sh ${{ matrix.platform }}
+      - run: scripts/build-libretro.sh windows-x86_64
+        shell: bash
       - uses: actions/upload-artifact@v7
-        with:
-          name: libretro-${{ matrix.platform }}
-          path: target/libretro/${{ matrix.platform }}
-          if-no-files-found: error
+        with: { name: libretro-windows-x86_64, path: target/libretro/windows-x86_64, if-no-files-found: error }
 
   # Save states from the x86 job have to go on in the same way everywhere, above all on ARM.
   states-from-x86:
-    needs: [linux-and-android, windows-and-macos]
+    needs: [linux-and-android, windows]
     strategy:
       fail-fast: false
       matrix:
         include:
           - { runner: ubuntu-24.04-arm, platform: linux-aarch64, library: slime_libretro.so }
-          - { runner: macos-latest, platform: macos, library: slime_libretro.dylib }
           - { runner: windows-latest, platform: windows-x86_64, library: slime_libretro.dll }
     runs-on: ${{ matrix.runner }}
     env:

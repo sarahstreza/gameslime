@@ -9,17 +9,16 @@ Every push builds the core. Open the newest run of [Libretro core](https://githu
 | Artifact | For |
 |---|---|
 | `libretro-windows-x86_64` | Windows |
-| `libretro-macos` | macOS, on Apple and Intel CPUs |
 | `libretro-linux-x86_64`, `libretro-linux-aarch64`, `libretro-linux-armv7` | Linux with glibc 2.17 or newer. The last is for 32-bit ARM with hardware floating point |
 | `libretro-android-arm64` | Nearly every Android phone, with the 64-bit RetroArch |
 | `libretro-android-armv7`, `libretro-android-x86_64` | Other Android devices |
 | `games` | The cartridges. Those in the folder `2` are for Game Slime 2 |
 
-To build it yourself, run `scripts/build-libretro.sh` with the platforms you want. The script says what each needs.
+To build it yourself, run `scripts/build-libretro.sh` with the platforms you want. The script says what each needs. For macOS this is the only way: on a Mac, `scripts/build-libretro.sh macos` makes one library for both Apple and Intel CPUs.
 
 ## Install it
 
-On a computer, copy the library to RetroArch's `cores` folder and `slime_libretro.info` to its `info` folder. **Settings → Directory** shows where they are. On macOS, a downloaded library may first need `xattr -d com.apple.quarantine slime_libretro.dylib`.
+On a computer, copy the library to RetroArch's `cores` folder and `slime_libretro.info` to its `info` folder. **Settings → Directory** shows where they are.
 
 On Android:
 
@@ -37,7 +36,7 @@ A Game Slime 2 game that uses sticks also gets both sticks, L2 and R2. In every 
 
 ## Save states
 
-- **They go from any device to any other.** A state from an x86 PC loads on an ARM phone and goes on exactly as it would have on the PC, and the other way round. The files hold the same bytes on every platform. CI makes states on x86 and plays on from them on ARM Linux, 32-bit ARM, Apple and Windows, comparing every picture and all the sound with x86.
+- **They go from any device to any other.** A state from an x86 PC loads on an ARM phone and goes on exactly as it would have on the PC, and the other way round. The files hold the same bytes on every platform. CI makes states on x86 and plays on from them on 64-bit and 32-bit ARM Linux and on Windows, comparing every picture and all the sound with x86.
 - **A state that cannot be loaded changes nothing.** The core reads and checks all of it first. A state that is damaged, incomplete or for something else is refused with a message, and the game goes on.
 - A state is only for the exact cartridge that it was made with. **When you sync states, sync the `.slime` file too.** Another build of a game is another cartridge, and its states are refused.
 - They work with rewind, run-ahead and netplay. Their size stays the same for a whole game: about 300 KB for Game Slime and 5.6 MB for Game Slime 2. RetroArch can compress the files (**Settings → Saving → Save State Compression**), and needs a larger rewind buffer for Game Slime 2.
