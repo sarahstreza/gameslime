@@ -262,9 +262,9 @@ Each was a question in the draft, reviewed on 2026-12-25.
 
 ## Plan
 
-Each step is one pull request, ending in something that runs on the page. None is built yet.
+Each step is one pull request, ending in something that runs on the page. The first is built, and [`games/station/station.asm`](../../games/station/station.asm) shows what it can do.
 
-1. **The machine**: CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
+1. **The machine** (built): CPU, memory, screen, sound and keyboard, sharing the console's code. It ends in letters on a 640×480 screen that answer to the keyboard.
 2. **Ports, the hard drive and the BIOS**: devices, the setup, starting from a disk, and `slime disk`. The page keeps the disk, and saves it as a file.
 3. **Older cartridges**: the reader, and all of the library in 640×480, 3D included. This is also where 3D moves to several workers.
 4. **The kernel of Ooze**: files, loading programs, running several, and system calls.

@@ -29,6 +29,10 @@ Game Slime is also designed for AI to write games for. The whole console is spec
 
 A second console is being built next to the first: a 16-bit CPU with floating point, 320×240 pixels and 3D graphics. So far it has everything but its link port. Its first game, [Slime Squadron](https://sarahstreza.github.io/gameslime/#squadron), runs on the page. So do a test room for [Miri the Slime Girl](https://sarahstreza.github.io/gameslime/#miri), its platformer, the first missions of [Slime Wing](https://sarahstreza.github.io/gameslime/#wing), a space shooter in 3D, [Slime FC](https://sarahstreza.github.io/gameslime/#soccer), a soccer game, a flight simulator that has just begun, [Slime Airlines](https://sarahstreza.github.io/gameslime/#airlines), a [flight over islands](https://sarahstreza.github.io/gameslime/#islands) and a [chrome slime](https://sarahstreza.github.io/gameslime/#chrome) in 3D. There are [smaller programs](games/2/README.md) too. See its [plan](docs/2/SPEC.md#plan), [CPU instructions](docs/2/ISA.md) and [assembler](docs/2/ASM.md).
 
+## Slime Station 1
+
+A personal computer from 1995, made of Game Slime 2's parts, is being built too: 640×480 pixels, a keyboard, and later a hard drive and an operating system. It is for desktop computers and tablets. [Its first program](https://sarahstreza.github.io/gameslime/#station) answers what you type. See its [plan](docs/station/SPEC.md#plan) and [assembler](docs/station/ASM.md).
+
 ## In RetroArch
 
 Both consoles are also a [libretro](https://www.libretro.com) core, `slime_libretro`, for RetroArch and other programs that load such cores. It runs on x86 and ARM, with save states that go from one to the other. [How to install and use it](docs/LIBRETRO.md).

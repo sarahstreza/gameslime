@@ -20,6 +20,7 @@ const { Resampler } = await module("resampler.js");
 const { gameId, readSave, writeSave } = await module("saves.js");
 const { Commands, Gamepads } = await module("gamepads.js");
 const { readSetting, writeSetting } = await module("settings.js");
+const { ACTIONS, KEY_NUMBERS, keyEvent, typedBetween } = await module("keyboard.js");
 const { BUTTONS, crossButtons, diamondButtons, furthest, gamepadButtons, stickAt } = await module("pad.js");
 
 const file = (name) => readFileSync(new URL(name, build));
@@ -42,6 +43,8 @@ test("hello world runs", async () => {
 });
 
 const games = JSON.parse(file("games.json"));
+/** The screen of each machine, by the folder of its cartridges. */
+const SCREENS = { "": [128, 128], 2: [320, 240], station: [640, 480] };
 
 test("every game in the directory starts, and has what its entry shows", async () => {
   assert.ok(games.length >= 2);
@@ -53,7 +56,7 @@ test("every game in the directory starts, and has what its entry shows", async (
     assert.deepEqual([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)], ["PNG", ...size]);
     const game = await Console.start(wasm, file(cartridge));
     assert.deepEqual([game.width, game.height], size);
-    assert.deepEqual(size, cartridge.startsWith("2/") ? [320, 240] : [128, 128]);
+    assert.deepEqual(size, SCREENS[cartridge.match(/^(?:(.*)\/)?/)[1] ?? ""]);
     for (let frame = 0; frame < 60; frame++) game.runFrame();
   }
 });
@@ -441,6 +444,54 @@ test("Slime Squadron starts, and uses the stick", async () => {
   const [level, again, up] = await Promise.all([[0, 0], [0, 0], [0, -1]].map(fly));
   assert.ok(level.equals(again));
   assert.ok(!level.equals(up));
+});
+
+test("Slime Station 1 answers its keyboard", async () => {
+  const start = async (events) => {
+    const computer = await Console.start(wasm, file("station/station.slime"));
+    assert.equal(computer.keyboard, true);
+    for (let frame = 0; frame < 40; frame++) computer.runFrame();
+    for (const event of events) computer.addKey(event);
+    for (let frame = 0; frame < 5; frame++) computer.runFrame();
+    return Buffer.from(computer.picture);
+  };
+  const press = (key, character) => ({ key, action: ACTIONS.press, character, modifiers: 0 });
+  const [nothing, a, same, b] = await Promise.all([
+    [], [press(KEY_NUMBERS.get("KeyA"), 97)], [press(KEY_NUMBERS.get("KeyA"), 97)], [press(0, 98)],
+  ].map(start));
+  assert.ok(a.equals(same));
+  assert.ok(!a.equals(nothing) && !b.equals(nothing) && !a.equals(b));
+  assert.equal((await Console.start(wasm, file("2/hello.slime"))).keyboard, false);
+});
+
+test("the keys have the numbers and the names that the assembler gives them", () => {
+  const table = readFileSync(new URL("../docs/station/ASM.md", import.meta.url), "utf8");
+  for (const [name, code] of [["A", "KeyA"], ["Z", "KeyZ"]]) assert.match(table, new RegExp(`KEY_${name}\\b`), code);
+  const numbers = { KeyA: 4, KeyZ: 29, Digit1: 30, Digit0: 39, Enter: 40, Backslash: 49, Semicolon: 51, CapsLock: 57, F1: 58, F12: 69,
+    PrintScreen: 70, PageDown: 78, ArrowRight: 79, ArrowUp: 82, NumLock: 83, NumpadEnter: 88, Numpad1: 89, NumpadDecimal: 99,
+    IntlBackslash: 100, ContextMenu: 101, ControlLeft: 224, MetaRight: 231 };
+  for (const [code, number] of Object.entries(numbers)) assert.equal(KEY_NUMBERS.get(code), number, code);
+});
+
+test("keys carry their characters in the person's own layout", () => {
+  const event = (changes) => ({ type: "keydown", code: "KeyQ", key: "a", repeat: false, isComposing: false,
+    shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, ...changes });
+  assert.deepEqual(keyEvent(event({})), { key: 20, action: 0, character: 97, modifiers: 0 });
+  assert.deepEqual(keyEvent(event({ key: "A", shiftKey: true, ctrlKey: true, repeat: true })), { key: 20, action: 1, character: 65, modifiers: 3 });
+  assert.deepEqual(keyEvent(event({ type: "keyup" })), { key: 20, action: 2, character: 0, modifiers: 0 });
+  assert.deepEqual(keyEvent(event({ code: "F1", key: "F1" })), { key: 58, action: 0, character: 0, modifiers: 0 });
+  assert.deepEqual(keyEvent(event({ code: "", key: "Enter" })), { key: 0, action: 0, character: 10, modifiers: 0 });
+  assert.equal(keyEvent(event({ key: "Dead" })), undefined);
+  assert.equal(keyEvent(event({ code: "", key: "Unidentified" })), undefined);
+  assert.equal(keyEvent(event({ code: "", key: "Shift" })), undefined);
+});
+
+test("text from a keyboard on the screen becomes characters", () => {
+  assert.deepEqual(typedBetween("  ", "  hi"), [104, 105]);
+  assert.deepEqual(typedBetween("  teh", "  the "), [8, 8, 104, 101, 32]);
+  assert.deepEqual(typedBetween("  ", " "), [8]);
+  assert.deepEqual(typedBetween("´", "é\n"), [8, 233, 10]);
+  assert.deepEqual(typedBetween("", "a😀"), [97]);
 });
 
 test("a save of another size is left alone", async () => {

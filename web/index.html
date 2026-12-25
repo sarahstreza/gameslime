@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#14201a">
 <title>Game Slime</title>
 <link rel="icon" href="data:,">
@@ -44,7 +44,10 @@
   #bar > :focus-visible { outline: 2px solid #5fd068; outline-offset: -2px; }
   #bar > [aria-pressed="true"] { background: #3d5c48; color: #d8f5c8; }
   #back { margin-right: auto; }
-  body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle) { display: none; }
+  body:not(.playing) :is(#back, #pad-toggle), .no-controls :is(#pad, #pad-toggle), .computer :is(#pad, #pad-toggle),
+  body:not(.computer) #keyboard { display: none; }
+  /* Nobody needs the button where there is a real keyboard. */
+  @media not (any-pointer: coarse) { #keyboard { display: none; } }
   :fullscreen .playing small { display: none; }
   /* On a wide, short display the screen needs all the height, and there is room beside it. */
   @media (min-aspect-ratio: 3/2) and (min-width: 640px) and (max-height: 600px) {
@@ -59,6 +62,12 @@
   /* The screen takes the space the pad leaves. main.js enlarges it by a whole number of device pixels. */
   main { flex: 1; min-height: 128px; width: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; overflow: hidden; }
   canvas { width: 128px; height: 128px; image-rendering: pixelated; background: #000; }
+  canvas.smooth { image-rendering: auto; }
+  /* What a tablet's keyboard types into. A larger font keeps Safari from zooming in. */
+  #typing {
+    position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; resize: none;
+    font-size: 16px; pointer-events: none;
+  }
   pre {
     margin: 0; padding: 12px; box-sizing: border-box; width: min(420px, 92vw); max-height: 40dvh; overflow: auto;
     background: #000; border: 2px solid #5fd068; border-radius: 8px;
@@ -112,6 +121,7 @@
     <a id="back" href="#">◀ Games</a>
     <button id="swap" aria-pressed="false" hidden>Swap A/B, X/Y</button>
     <button id="pad-toggle">Hide controls</button>
+    <button id="keyboard">Keyboard</button>
     <button id="full" hidden>Full screen</button>
   </nav>
   <div id="directory" hidden>
@@ -124,6 +134,7 @@
       <div class="stage">
         <canvas id="screen" width="128" height="128" role="img" aria-label="The console's screen"></canvas>
         <button id="play" disabled>Play</button>
+        <textarea id="typing" aria-label="The computer's keyboard" tabindex="-1" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></textarea>
       </div>
       <pre id="log"></pre>
       <pre id="error" role="alert"></pre>

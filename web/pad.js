@@ -82,8 +82,8 @@ export function gamepadButtons(gamepad, swapped = false, sticks = false) {
 
 /**
  * Follows the pad drawn in `element`, whose controls have `data-control` attributes, until
- * `signal` aborts, along with the keyboard and `gamepads`. Until then it takes the keys it uses, so
- * the page cannot scroll with them.
+ * `signal` aborts, along with `gamepads` and, unless `keys` is false, the keyboard. Until then it
+ * takes the keys it uses, so the page cannot scroll with them.
  */
 export class Pad {
   /** What each finger does: `held` buttons, or the place of the `stick`. */
@@ -94,7 +94,7 @@ export class Pad {
   /** Buttons gamepads have held since before this began, such as the one that chose the game. */
   #stale;
 
-  constructor(element, gamepads, signal) {
+  constructor(element, gamepads, signal, { keys = true } = {}) {
     this.#gamepads = gamepads;
     this.#stale = gamepads.held;
     const listen = (target, name, listener) => target.addEventListener(name, listener, { signal });
@@ -119,7 +119,7 @@ export class Pad {
     for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) listen(element, name, end);
     listen(element, "contextmenu", (event) => event.preventDefault());
     listen(window, "keydown", (event) => {
-      if (!(event.code in KEYS) || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (!keys || !(event.code in KEYS) || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       this.#keys.set(event.code, KEYS[event.code]);
       this.#show();

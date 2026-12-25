@@ -14,8 +14,8 @@ mkdir -p target/site
 cp -r web "$files"
 cp target/wasm32-unknown-unknown/release/slime_web.wasm "$files/slime.wasm"
 cargo build --quiet --release --locked -p slime-cli
-mkdir "$files/2"
-for game in games/*.asm games/2/*.asm; do
+mkdir "$files/2" "$files/station"
+for game in games/*.asm games/2/*.asm games/station/*.asm; do
   target/release/slime asm "$game"
   cartridge=${game%.asm}.slime
   mv "$cartridge" "$files/${cartridge#games/}"
