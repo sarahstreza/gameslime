@@ -92,4 +92,15 @@ Keys have the numbers of USB keyboards. A key's name is what is at its place on 
 
 ```sh
 slime asm station/station.asm                              # writes station.slime and station.map
+slime run station/station.slime --frames 120 --png station.png --input keys.txt
 ```
+
+A [script](../ASM.md#running-it) for `--input` can also use the keyboard:
+
+```
+30 type "hello\n"          ; frame 30 presses and releases H, frame 31 E, and so on. \n is Enter
+40 keys +enter
+42 keys -enter
+```
+
+`type` finds the keys on an American keyboard. `keys` presses and releases keys by the names above, in lowercase and without `KEY_`.

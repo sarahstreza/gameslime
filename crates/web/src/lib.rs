@@ -1,11 +1,11 @@
-//! Both consoles as a WASM module. The cartridge decides which one runs. `web/console.js` is the only caller.
+//! Both consoles and Slime Station 1 as a WASM module. The cartridge decides which one runs. `web/console.js` is the only caller.
 //!
 //! Data crosses over in buffers. The page writes a cartridge into the one
 //! `cartridge_buffer` returns, and save RAM goes both ways through `save_buffer`.
 //! It reads text from `text_start` and `text_size`, and the picture and the sound from
 //! `picture_start` and `samples_start`.
 
-use slime_consoles::{Console as Machine, Pad, STICK_EDGE};
+use slime_consoles::{Action, Console as Machine, KeyEvent, Pad, STICK_EDGE};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -118,6 +118,29 @@ pub extern "C" fn set_pad(held: u32, left_x: i32, left_y: i32, right_x: i32, rig
         if let Some(machine) = &mut console.machine {
             let pad = Pad { held: held as u16, left: stick(left_x, left_y), right: stick(right_x, right_y) };
             machine.set_pad(0, Some(pad));
+        }
+    });
+}
+
+/// Whether this is a computer with a keyboard.
+#[unsafe(no_mangle)]
+pub extern "C" fn has_keyboard() -> bool {
+    CONSOLE.with_borrow(|console| console.machine.as_ref().is_some_and(Machine::has_keyboard))
+}
+
+/// Say that a key was pressed (`action` is 0), is still held (1) or was let go (2). The program sees
+/// it from the next frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn add_key(key: u32, action: u32, character: u32, modifiers: u32) {
+    let action = match action {
+        0 => Action::Press,
+        1 => Action::Repeat,
+        _ => Action::Release,
+    };
+    let event = KeyEvent { key: key as u8, action, character: character as u16, modifiers: modifiers as u8 };
+    CONSOLE.with_borrow_mut(|console| {
+        if let Some(machine) = &mut console.machine {
+            machine.add_key(event);
         }
     });
 }

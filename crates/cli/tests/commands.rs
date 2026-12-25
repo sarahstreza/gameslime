@@ -191,3 +191,21 @@ fn saves_carry_over_between_runs() {
     assert!(!worked);
     assert!(errors.starts_with("short.sav: error: a save is 8192 bytes, and this file has 5\n  fix: "), "{errors}");
 }
+
+#[test]
+fn types_on_slime_station_1() {
+    let folder = folder("station");
+    let source = ".console 3\n.title \"A\"\n.id \"a\"\n.reset start\n.vblank keys\nstart: mov r0, #INT_VBLANK\n\
+                  stw [INT_ENABLE], r0\nei\n@loop: wait\njmp @loop\n\
+                  keys: ldw r0, [KEY_COUNT]\ntest r0, r0\njeq @done\nldw r0, [KEY_CHAR]\ntest r0, r0\njeq @next\n\
+                  stw [LOG], r0\n@next: mov r0, #1\nstw [KEY_NEXT], r0\njmp keys\n@done: reti\n";
+    std::fs::write(folder.join("a.asm"), source).unwrap();
+    std::fs::write(folder.join("keys.txt"), "1 type \"Hi; \\\"you\\\"!\" ; hello\n20 keys +enter\n").unwrap();
+    assert_eq!(slime(&folder, &["asm", "a.asm"]), (true, String::new(), String::new()));
+    let (worked, output, errors) = slime(&folder, &["run", "a.slime", "--input", "keys.txt", "--png", "a.png"]);
+    assert!(worked, "{errors}");
+    assert!(output.starts_with("Hi; \"you\"!\n\nr0="), "{output}");
+    let file = std::io::BufReader::new(std::fs::File::open(folder.join("a.png")).unwrap());
+    let reader = png::Decoder::new(file).read_info().unwrap();
+    assert_eq!((reader.info().width, reader.info().height), (640, 480));
+}

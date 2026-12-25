@@ -1,4 +1,4 @@
-//! Both consoles behind one interface. The cartridge decides which one runs.
+//! Both consoles, and Slime Station 1, behind one interface. The cartridge decides which one runs.
 //!
 //! What plays games uses this: the web page, through `slime-web`, and programs such as RetroArch,
 //! through `slime-libretro`. A new console, or a new kind of machine built on one of these, is a new
@@ -6,6 +6,8 @@
 
 pub use slime_core2::StateError;
 pub use slime_core2::input::{PAD_BUTTONS, PORTS, Pad, STICK_EDGE};
+pub use slime_core2::keyboard::{Action, KEYS, KeyEvent, MODIFIERS};
+use slime_core2::{Machine, Model, Station, Two};
 
 /// Frames per second, of every console.
 pub const FRAME_RATE: u32 = 60;
@@ -20,7 +22,9 @@ const _: () = {
 
 pub enum Console {
     One(Box<slime_core::Machine>),
-    Two(Box<slime_core2::Machine>),
+    Two(Box<Machine>),
+    /// Slime Station 1, which is no console, but plays its programs in the same way.
+    Station(Box<Machine<Station>>),
 }
 
 /// Do something that every console can do.
@@ -29,6 +33,7 @@ macro_rules! on {
         match $console {
             Console::One($m) => $do,
             Console::Two($m) => $do,
+            Console::Station($m) => $do,
         }
     };
 }
@@ -44,31 +49,45 @@ pub enum Memory {
 impl Console {
     /// Start a cartridge on its own console, or say why it cannot start.
     pub fn start(rom: Vec<u8>) -> Result<Console, String> {
-        if slime_core2::cart::is_for::<slime_core2::Two>(&rom) {
+        if slime_core2::cart::is_for::<Two>(&rom) {
             let cart = slime_core2::Cart::load(rom).map_err(|error| error.to_string())?;
-            return Ok(Console::Two(Box::new(slime_core2::Machine::new(cart))));
+            return Ok(Console::Two(Box::new(Machine::new(cart))));
+        }
+        if slime_core2::cart::is_for::<Station>(&rom) {
+            let machine = Machine::station(rom).map_err(|error| error.to_string())?;
+            return Ok(Console::Station(Box::new(machine)));
         }
         let cart = slime_core::Cart::load(rom).map_err(|error| error.to_string())?;
         Ok(Console::One(Box::new(slime_core::Machine::new(cart))))
     }
 
     /// Go back to the moment when the console was switched on, but keep save RAM. Memory stays in
-    /// the same place, so what [`Console::memory`] gave is still where it was.
+    /// the same place, so what [`Console::memory`] gave is still where it was. Slime Station 1 is an
+    /// exception, because it has no save states.
     pub fn reset(&mut self) {
-        on!(self, m => {
-            let save = m.save().to_vec();
-            let mut state = vec![0; m.state_size()];
-            m.switched_on().save_state(&mut state).expect("a new machine has not stopped");
-            m.load_state(&state).expect("it has the same cartridge");
-            m.load_save(&save);
-        });
+        /// Load the state of a new machine.
+        macro_rules! reset {
+            ($m:expr) => {{
+                let save = $m.save().to_vec();
+                let mut state = vec![0; $m.state_size()];
+                $m.switched_on().save_state(&mut state).expect("a new machine has not stopped");
+                $m.load_state(&state).expect("it has the same cartridge");
+                $m.load_save(&save);
+            }};
+        }
+        match self {
+            Console::One(m) => reset!(m),
+            Console::Two(m) => reset!(m),
+            Console::Station(m) => **m = m.switched_on(),
+        }
     }
 
     /// Pixels across and down the screen.
     pub fn screen(&self) -> [usize; 2] {
         match self {
             Console::One(_) => [slime_core::video::SCREEN; 2],
-            Console::Two(_) => [slime_core2::video::WIDTH, slime_core2::video::HEIGHT],
+            Console::Two(_) => [Two::WIDTH, Two::HEIGHT],
+            Console::Station(_) => [Station::WIDTH, Station::HEIGHT],
         }
     }
 
@@ -77,6 +96,20 @@ impl Console {
         match self {
             Console::One(_) => false,
             Console::Two(machine) => machine.cart.sticks,
+            Console::Station(machine) => machine.cart.sticks,
+        }
+    }
+
+    /// Whether this is a computer with a keyboard.
+    pub fn has_keyboard(&self) -> bool {
+        matches!(self, Console::Station(_))
+    }
+
+    /// Say that something happened on the keyboard, if there is one. The program sees it from the next
+    /// frame.
+    pub fn add_key(&mut self, event: KeyEvent) {
+        if let Console::Station(machine) = self {
+            machine.add_key(event);
         }
     }
 
@@ -89,6 +122,7 @@ impl Console {
         match self {
             Console::One(machine) => machine.set_pad(port, pad.map(|pad| pad.held)),
             Console::Two(machine) => machine.set_pad(port, pad),
+            Console::Station(machine) => machine.set_pad(port, pad),
         }
     }
 
@@ -129,9 +163,13 @@ impl Console {
         on!(self, m => m.take_save_changed())
     }
 
-    /// Bytes in a save state. It is always the same for a console.
+    /// Bytes in a save state. It is always the same for a console, and 0 if it has none.
     pub fn state_size(&self) -> usize {
-        on!(self, m => m.state_size())
+        match self {
+            Console::One(m) => m.state_size(),
+            Console::Two(m) => m.state_size(),
+            Console::Station(_) => 0,
+        }
     }
 
     /// Write a save state, which loads on every platform. A console that has stopped has none.
@@ -139,13 +177,21 @@ impl Console {
     /// # Panics
     /// If `to` has less than [`Console::state_size`] bytes.
     pub fn save_state(&self, to: &mut [u8]) -> Result<(), StateError> {
-        on!(self, m => m.save_state(to))
+        match self {
+            Console::One(m) => m.save_state(to),
+            Console::Two(m) => m.save_state(to),
+            Console::Station(_) => Err(StateError::Missing),
+        }
     }
 
     /// Go on from a save state, also if the console has stopped. If there is an error, nothing has
     /// changed.
     pub fn load_state(&mut self, state: &[u8]) -> Result<(), StateError> {
-        on!(self, m => m.load_state(state))
+        match self {
+            Console::One(m) => m.load_state(state),
+            Console::Two(m) => m.load_state(state),
+            Console::Station(_) => Err(StateError::Missing),
+        }
     }
 
     /// Memory to look at or change, and the address of its first byte if the CPU can reach it. It
@@ -159,6 +205,9 @@ impl Console {
             (Console::Two(m), Memory::Work) => (Some(slime_core2::memory::RAM), m.ram_mut()),
             (Console::Two(m), Memory::Video) => (Some(slime_core2::memory::VIDEO), m.video_mut()),
             (Console::Two(m), Memory::Save) => (Some(slime_core2::memory::SAVE), m.save_mut()),
+            (Console::Station(m), Memory::Work) => (Some(Station::RAM.start), m.ram_mut()),
+            (Console::Station(m), Memory::Video) => (Some(Station::VIDEO.start), m.video_mut()),
+            (Console::Station(m), Memory::Save) => (None, m.save_mut()),
         }
     }
 }
