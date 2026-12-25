@@ -3,9 +3,16 @@
     "game": "station/station",
     "title": "Slime Station 1",
     "disk": "station/station.disk",
-    "about": "A computer from 1995, being built from the parts of Game Slime 2. It has a hard drive, a setup, and Ooze: an operating system with a shell, files, and several programs at once. For a computer or a tablet.",
+    "about": "A computer from 1995, being built from the parts of Game Slime 2. It has a hard drive, a setup, and Ooze: an operating system with a shell, an editor, and several programs at once. For a computer or a tablet.",
     "controls": [["Keyboard", "Type commands"], ["Enter", "Carry them out"], ["Delete", "Setup, at the start"]],
     "pictureFrame": 260
+  },
+  {
+    "game": "station/ooze",
+    "disk": "station/station.disk",
+    "about": "Installs Ooze on the hard drive of Slime Station 1, or a newer one in place of an old one. Your files stay.",
+    "controls": [["Keyboard", "Type the number of a port"], ["Enter", "Go on"]],
+    "pictureFrame": 300
   },
   {
     "game": "station/hello",

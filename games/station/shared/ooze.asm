@@ -35,6 +35,8 @@ ooze_pipe        = OOZE + 184
 ooze_terminal    = OOZE + 192
 ooze_foreground  = OOZE + 200
 ooze_error_text  = OOZE + 208
+ooze_exchange    = OOZE + 216
+ooze_format      = OOZE + 224
 
 ; ---- Streams
 

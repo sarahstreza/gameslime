@@ -110,7 +110,7 @@ slime disk put my.disk my-system.slime system/start
 slime run --disk my.disk --time "1995-12-25 09:30" --frames 300 --png system.png
 ```
 
-`scripts/build-disk.sh my.disk` makes the disk of a new computer, with [Ooze](OOZE.md).
+`scripts/build-disk.sh my.disk ooze.slime` makes the disk of a new computer, with [Ooze](OOZE.md), and the cartridge that installs it.
 
 `--disk` also works with a cartridge. What programs write is in the file afterwards. `--time` is what the clock shows at first. Without it, that is the start of 1995, so that results are always the same.
 

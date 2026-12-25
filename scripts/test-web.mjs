@@ -502,7 +502,7 @@ test("the computer's disk goes in and out in pieces", async () => {
 
   const saved = diskFile(before);
   checkDisk(saved);
-  assert.ok(saved.length < 200_000);
+  assert.ok(saved.length < 1_000_000, "the empty rest of the disk is left out");
   assert.ok(Buffer.from(saved).includes("Hello"));
   const pieces = piecesOf(saved);
   const again = new Uint8Array(DISK_SIZE);
@@ -579,6 +579,7 @@ test("a slow device only enlarges the picture", async () => {
 test("only a cartridge goes in the computer's reader", () => {
   checkCartridge(hello);
   checkCartridge(file("station/hello.slime"));
+  checkCartridge(file("station/ooze.slime"));
   for (const bytes of [new Uint8Array(0), new TextEncoder().encode("a picture"), hello.subarray(0, 40), file("station/station.disk")]) {
     assert.throws(() => checkCartridge(bytes), /not a cartridge/);
   }

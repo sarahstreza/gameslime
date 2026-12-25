@@ -36,6 +36,8 @@ const USAGE: &str = "usage:
   slime disk put <file.disk> <file> <path>      copy a file onto it, and make the folders of its path
   slime disk get <file.disk> <path> <file>      copy a file from it
   slime disk remove <file.disk> <path>          remove a file, or a folder with all that is in it
+  slime disk cartridge <file.disk> <program.slime> <file.slime>
+                                                make a cartridge that starts the program, with the files of a disk
     --time <time>       the date of what changes, such as \"1995-12-25 09:30\" (default: 1995 begins)";
 
 fn main() -> ExitCode {

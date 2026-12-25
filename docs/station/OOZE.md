@@ -1,19 +1,30 @@
 # Ooze, the operating system of Slime Station 1
 
-Status: **the kernel, a shell and a few programs are built**. More tools and the cartridge that installs Ooze are next in the [plan](SPEC.md#plan).
+Status: **built**. A graphical system on the same kernel comes last in the [plan](SPEC.md#plan).
 
 Ooze has UNIX habits: a tree of files, a shell, small programs that work together, and several of them at once. It is made of ordinary files on a [disk](DISK.md):
 
 | Path | Contents |
 |---|---|
 | `/system/start` | The kernel, which the [BIOS](SPEC.md#bios) starts. Source: [`games/station/ooze/kernel`](../../games/station/ooze/kernel/kernel.asm) |
-| `/system/shell` | The first program. When it ends, it starts again |
+| `/system/shell` | The program that starts next. When it ends, it starts again |
 | `/system/programs` | The programs that belong to Ooze |
 | `/programs` | Yours. The shell looks here first |
+| `/first` | A program that runs once before the shell, if there is one |
+
+## Installing it
+
+A new computer has Ooze on its disk. The cartridge **Ooze** puts it on any disk, or a newer one in place of the one that is there. Put it in the reader, and it lists the disks and asks for one:
+
+- **A disk that is not ready for files** is emptied first, but only once you have typed `yes`.
+- **On any other disk, only the folder `/system` changes**, and `/welcome` if it is not there yet. Do not keep files of your own in `/system`: an upgrade replaces all of it. If a disk has a folder of that name without `start` in it, the cartridge leaves it alone and says so.
+- **The new system is copied as `/system.new`.** Once it is complete, it trades places with the old one [in one step](#files-and-streams), and the old one is removed. A power cut before that leaves the old system, and after it the new one.
+
+Enter instead of a number starts the shell from the cartridge. That also helps with a disk that does not start any more: it is in `/disks`, with all tools at hand.
 
 ## The shell
 
-It shows the folder that it is in, and waits for a command: the name of a program and its arguments. A name with `/` in it is a path. Any other is looked for in `/programs` and then in `/system/programs`.
+It shows the folder that it is in, and waits for a command: the name of a program and its arguments. A name with `/` in it is a path. Any other is looked for in `/programs`, then in `/system/programs`, and then in `/system`.
 
 | Typed | Does |
 |---|---|
@@ -30,22 +41,55 @@ It shows the folder that it is in, and waits for a command: the name of a progra
 
 While a line is typed, the arrows, Home, End, Delete and Backspace change it, and up and down bring back one of the last 16. Control-U empties it. A line has up to 240 characters. **Control-C** ends the programs in front, and **Control-D** at the start of a line ends their input.
 
+Letters that stand for others, outside quotes, work in the last name of a path. `*` is any text, or none, and `?` is one letter: `cp letters/*.txt old` copies all names that end in `.txt`, in their order. If no name fits, the word stays as it is.
+
+**A file of commands** runs with `shell file`, one command to a line. All that it starts is one job, so Control-C ends the rest of it too. What ends in `&` goes on after the file has ended, without a word about it.
+
 | Program | Does |
 |---|---|
 | `cat [files]` | Writes files, or its input |
+| `clear` | Empties the screen |
 | `count [number]` | Counts to it, or for ever, a number each second |
+| `cp [-r] file new`, `cp [-r] files folder` | Copies a file, or several into a folder. `-r` copies folders with all that is in them. Files with the same names are replaced |
+| `date` | Writes the date and time |
+| `df` | Lists the disks: port, size and room in KB, whether they can be changed, and name |
 | `echo words` | Writes the words |
+| `edit file` | Changes a text on the [whole screen](#the-editor) |
+| `format port name` | Empties the disk in a port and gives it a name, once you have typed `yes` |
+| `grep [-i] text [files]` | Writes the lines that have the text. With `-i`, capitals are like small letters |
+| `head [-number] [files]` | Writes the first lines, 10 without a number |
 | `help` | Lists what can be typed |
 | `kill numbers` | Ends processes |
-| `ls [-l] [paths]` | Lists folders, in order of their names. `-l` adds sizes and dates |
+| `ls [-l] [paths]` | Shows files, and lists folders in order of their names. `-l` adds sizes and dates |
+| `mkdir folders` | Makes folders |
+| `more [files]` | Shows a page at a time: Space goes on, Enter shows one more row, and Q ends it |
+| `mv path new`, `mv paths folder` | Gives a file or folder a new name, or moves several into a folder, also to another disk |
 | `ps` | Lists the processes: number, who started it, CPU time in seconds, memory, state and name |
+| `rm [-r] paths` | Removes files and empty folders. `-r` removes folders with all that is in them |
 | `sleep seconds` | Does nothing for so long |
+| `sort [-r] [files]` | Writes lines in order, by the numbers of their characters, or the other way around |
+| `wc [files]` | Counts lines, words and bytes |
+
+### The editor
+
+`edit file` shows a text, or starts a new one.
+
+| Key | Does |
+|---|---|
+| Arrows, Home, End, Page Up, Page Down | Move the cursor |
+| Backspace, Delete | Remove the letter before the cursor, or the one at it |
+| Control-S | Saves |
+| Control-X | Takes the line away and keeps it |
+| Control-V | Puts it before the cursor |
+| Escape | Ends. It asks about changes that are not saved |
+
+A line that is longer than the screen moves it sideways.
 
 ## Files
 
 Paths have `/` between names, and those that start with it begin at the outermost folder. `.` is the folder itself and `..` the one around it. Small and capital letters are different.
 
-**Other disks** are folders in `/disks`, which only its own path leads to, under the numbers of their [ports](SPEC.md#ports): `/disks/3` is the disk in port 3. The one that Ooze started from is `/`, and in there too. A cartridge can also have a disk, which can only be read.
+**Other disks** are folders in `/disks`, which only its own path leads to, under the numbers of their [ports](SPEC.md#ports): `/disks/3` is the disk in port 3. The one that Ooze started from is `/`, and in there too. A [cartridge](DISK.md#a-disk-on-a-cartridge) can also have a disk, which can only be read.
 
 **A file changes when it is closed.** Until then, a program that replaces it writes next to what it had, and after a [power cut](DISK.md#changing-a-disk-safely) the old file is still there. A file that is opened to be changed in place has no such protection.
 
@@ -77,7 +121,7 @@ greeting:
 greeting_end:
 ```
 
-[`shared/ooze.asm`](../../games/station/shared/ooze.asm) has the names on this page. [`shared/tool.asm`](../../games/station/shared/tool.asm) includes it, and has routines for arguments, text, numbers and mistakes. [`echo`](../../games/station/ooze/programs/echo.asm) shows how little a program is then.
+[`shared/ooze.asm`](../../games/station/shared/ooze.asm) has the names on this page. [`shared/tool.asm`](../../games/station/shared/tool.asm) includes it, and has routines for arguments, text, numbers and mistakes. [`shared/lines.asm`](../../games/station/shared/lines.asm) reads lines from the files that are a program's arguments, or from its input, and [`shared/trees.asm`](../../games/station/shared/trees.asm) copies and removes folders. [`echo`](../../games/station/ooze/programs/echo.asm) shows how little a program is then.
 
 - **Memory:** the kernel puts a program where there is room, with its variables and a stack of 8 KB after it. More comes from `ooze_allocate`. All of it is given back when the program ends.
 - **Turns:** a hundred times a second, the next program that has something to do gets the CPU. A program that waits, for a key or a disk, takes no time.
@@ -121,7 +165,7 @@ A stream is a file, a folder, an end of a pipe, or the terminal. A program start
 | `$1000060` | `ooze_write` | r0 stream, p1 from where, p2 bytes | How many it was. Fewer only if the disk is full |
 | `$1000068` | `ooze_seek` | r0 stream of a file, p1 position, up to the end of the file | The position |
 | `$1000070` | `ooze_next` | r0 stream of a folder, p1 room for an [entry](DISK.md#folders) of 128 bytes | 1, or 0 after the last |
-| `$1000078` | `ooze_status` | p0 path, p1 room for its entry | 0 |
+| `$1000078` | `ooze_status` | p0 path, p1 room for its entry | The port of the disk that it is on, 1–4, or 0 for `/disks` itself |
 | `$1000080` | `ooze_make_folder` | p0 path | 0 |
 | `$1000088` | `ooze_remove` | p0 path of a file, or of an empty folder | 0 |
 | `$1000090` | `ooze_rename` | p0 path, p1 new path, perhaps in another folder. A file that has that name goes, in the same moment | 0 |
@@ -130,6 +174,8 @@ A stream is a file, a folder, an end of a pipe, or the terminal. A program start
 | `$10000A8` | `ooze_get_folder` | p0 room for `PATH_SIZE` 256 bytes | 0 |
 | `$10000B0` | `ooze_disk` | r0 port, 1–4. p1 room for a [`DISK` record](#records) | 0 |
 | `$10000B8` | `ooze_pipe` | | Two streams: what is written to r1 is read from r0. It holds 4 KB |
+| `$10000D8` | `ooze_exchange` | p0 and p1 paths of two files or folders on the same disk, neither in the other | 0. Each has what the other had, and its own name. A power cut leaves both as they were, or both changed |
+| `$10000E0` | `ooze_format` | r0 port, p1 name of up to 31 bytes | 0. The disk is empty now. The one that Ooze started from, and one with open files, give `IN_USE` |
 
 Reading a pipe that nobody can write to any more is the end of it. **Writing to a pipe that nobody reads ends the program**, so that `count | echo` stops.
 

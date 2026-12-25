@@ -1,5 +1,5 @@
 ; ls [-l] [PATHS]: lists what is in folders, in order of their names, or the files themselves. Folders have a
-; `/` after their names. -l also shows sizes and dates.
+; `/` after their names. -l also shows sizes and dates. Files that are named come before folders.
         .console 3
         .title "ls"
         .id    "ls"
@@ -12,6 +12,7 @@
         .var entry, ENTRY_SIZE
         .var long, 2                    ; 1 after -l
         .var paths, 2                   ; how many there are
+        .var folders, 2                 ; 0 while only files are shown, and then 1
         .var entries, 4                 ; address of what is in the folder
         .var room, 4                    ; bytes there
         .var size, 4                    ; and how many are used
@@ -44,21 +45,32 @@ start:  mov  r8, #0                     ; the result
         stp  [entries], p0
         call next_argument
         jne  @path
+        mov  r0, #1
+        stw  [folders], r0
         movp p7, #@here
         jmp  @list
 @path:  movp p7, p0
 @list:  movp p0, p7
         movp p1, #entry
         call ooze_status
+        ldw  r9, [folders]
         cmpp p0, #0
-        jne  @wrong
+        jges @is_there
+        cmp  r9, #0                     ; say so only once
+        jne  @next
+        jmp  @wrong
+@is_there:
         ldw  r0, [entry + ENTRY_KIND]
         cmp  r0, #IS_FOLDER
         jeq  @folder
+        cmp  r9, #0
+        jne  @next
         movp p4, #entry
         call show_entry
         jmp  @next
 @folder:
+        cmp  r9, #0
+        jeq  @next
         ldw  r0, [paths]
         cmp  r0, #2
         jltu @one
@@ -77,7 +89,20 @@ start:  mov  r8, #0                     ; the result
         mov  r8, #1
 @next:  call next_argument
         jne  @path
-        mov  r0, r8
+        ldw  r1, [folders]
+        cmp  r1, #0
+        jne  @end
+        mov  r1, #1
+        stw  [folders], r1
+        ldw  r0, [paths]                ; the same arguments again
+        stw  [arguments_left], r0
+        ext  p1, r0
+        shlp p1, #2
+        ldp  p0, [arguments_at]
+        subp p0, p1
+        stp  [arguments_at], p0
+        jmp  @next
+@end:   mov  r0, r8
         jmp  finish
 @memory:
         movp p1, p0

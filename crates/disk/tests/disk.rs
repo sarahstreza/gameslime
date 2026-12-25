@@ -153,3 +153,19 @@ fn what_a_power_cut_can_leave_is_no_damage() {
     assert_eq!(disk.read("b").unwrap(), [1; 5000]);
     assert_eq!(long(&disk, 52), 0);
 }
+
+#[test]
+fn a_cartridge_has_a_disk_that_ends_with_its_files() {
+    let mut disk = Disk::new(1 << 20, "Cart").unwrap();
+    disk.write("gone", &[1; 9000], false, 0).unwrap();
+    disk.write("a/b", &[2; 5000], true, 7).unwrap();
+    let cartridge = disk.onto_cartridge(&[9; 700]);
+    assert_eq!(cartridge[..700], [9; 700]);
+    assert_eq!(cartridge[700..1024], [0; 324]);
+    // The header, the outermost folder, 3 clusters of `gone`, a folder and 2 clusters of `b`.
+    assert_eq!(cartridge.len(), 1024 + 8 * 4096);
+    let small = Disk::open(cartridge[1024..].to_vec()).unwrap();
+    assert_eq!(tree(&small, ""), tree(&disk, ""));
+    assert_eq!(small.read("a/b").unwrap(), [2; 5000]);
+    assert_eq!(small.free(), 0);
+}

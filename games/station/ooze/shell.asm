@@ -1,4 +1,5 @@
 ; The shell of Ooze: it reads commands and starts programs. docs/station/OOZE.md says what can be typed.
+; With an argument, it reads them from that file.
         .console 3
         .title "shell"
         .id    "shell"
@@ -10,7 +11,7 @@
 LINE_MOST  = 256
 TOKENS     = 64
 STAGES     = 8                          ; programs with `|` between them
-TEXT_MOST  = 1024
+TEXT_MOST  = 16384
 
 ; What a line is made of: addresses of words, and these.
 THE_END    = 0
@@ -21,8 +22,13 @@ ADD_TO     = 4
 BEHIND     = 5                          ; `&`
 AND_THEN   = 6                          ; `;`
 
+; A `*` or `?` that is not in quotes becomes one of these in a word.
+ANY_TEXT   = 1
+ANY_LETTER = 2
+
         .var line, LINE_MOST
-        .var line_bytes, 2              ; how many were read
+        .var source, 2                  ; the stream with the commands
+        .var from_file, 2               ; 1 if that is a file
         .var words, LINE_MOST + TOKENS  ; the words, each ending in 0
         .var tokens, TOKENS * 4 + 4
         .var token, 4                   ; the next one to look at
@@ -38,19 +44,32 @@ AND_THEN   = 6                          ; `;`
         .var folder, PATH_SIZE
         .var program_path, PATH_SIZE * 2
 
-start:  mov  r0, #0
-        call ooze_foreground
-@next:  call report_ended
-        call prompt
-        mov  r0, #INPUT
-        movp p1, #line
-        movp p2, #LINE_MOST - 1
-        call ooze_read
+start:  call take_arguments
+        call next_argument
+        jeq  @person
+        movp p4, p0
+        mov  r2, #OPEN_READ
+        call ooze_open
         cmpp p0, #0
-        jles succeed                    ; the input has ended
-        addp p0, #line
-        mov  r2, #0
-        stb  [p0], r2
+        jges @file
+        movp p1, p0
+        movp p0, p4
+        call complain
+        jmp  fail
+@file:  stw  [source], r0
+        mov  r0, #1
+        stw  [from_file], r0
+        jmp  @next
+@person:
+        mov  r0, #0
+        call ooze_foreground
+@next:  ldw  r0, [from_file]
+        test r0, r0
+        jne  @read
+        call report_ended
+        call prompt
+@read:  call read_line
+        jne  succeed                    ; the input has ended
         call split_line
         test r0, r0
         jne  @next
@@ -98,6 +117,38 @@ report_ended:
 @after: .byte "] has ended", 27, "[m\n", 0
 
 ; ---- Reading a line
+
+; Read `line` from `source`. What does not fit is lost.
+; Out: Z is set, or there is no more.
+read_line:
+        pushp p4
+        movp p4, #line
+@next:  ldw  r0, [source]
+        movp p1, p4
+        movp p2, #1
+        call ooze_read
+        cmpp p0, #0
+        jles @end
+        ldb  r0, [p4]
+        cmp  r0, #10
+        jeq  @have
+        cmpp p4, #line + LINE_MOST - 2
+        jeq  @next
+        addp p4, #1
+        jmp  @next
+@end:   cmpp p4, #line                  ; the last line may have no end
+        jne  @have
+        popp p4
+        mov  r0, #1
+        test r0, r0
+        ret
+@have:  mov  r0, #10
+        stb  [p4], r0
+        mov  r0, #0
+        stb  [p4 + 1], r0
+        popp p4
+        cmp  r0, r0
+        ret
 
 ; Split `line` into `tokens`.
 ; Out: r0 = 0, or 1 if it makes no sense, which this has said.
@@ -169,6 +220,14 @@ split_line:
         jeq  @quote
         cmp  r0, #'"'
         jeq  @quote
+        cmp  r0, #'*'
+        jne  @letter_wanted
+        mov  r0, #ANY_TEXT
+        jmp  @take
+@letter_wanted:
+        cmp  r0, #'?'
+        jne  @take
+        mov  r0, #ANY_LETTER
 @take:  stb  [p5], r0
         addp p5, #1
 @skip:  addp p4, #1
@@ -234,7 +293,11 @@ run_command:
         mov  r0, #0
         stw  [started_count], r0
         mov  r0, #NEW_JOB
-        stw  [job], r0
+        ldw  r1, [from_file]
+        test r1, r1
+        jeq  @job
+        mov  r0, #0                     ; all that a file starts is one job, with this shell
+@job:   stw  [job], r0
         mov  r0, #INPUT
         stw  [next_input], r0
 @stage: call run_stage
@@ -248,8 +311,12 @@ run_command:
         jeq  @done
         cmp  r9, #BEHIND
         jeq  @behind
+        ldw  r0, [from_file]
+        test r0, r0
+        jne  @in_front
         ldw  r0, [job]
         call ooze_foreground
+@in_front:
         mov  r8, #0
 @wait:  mov  r0, r8
         shl  r0, #1
@@ -262,10 +329,16 @@ run_command:
         ldw  r0, [started_count]
         cmp  r8, r0
         jne  @wait
+        ldw  r0, [from_file]
+        test r0, r0
+        jne  @done
         mov  r0, #0
         call ooze_foreground
         jmp  @done
 @behind:
+        ldw  r0, [from_file]
+        test r0, r0
+        jne  @done
         movp p0, #@before
         call print
         ldw  r0, [job]
@@ -304,6 +377,7 @@ run_stage:
         stp  [record + RUN_ARGUMENTS], p0
         mov  r0, #0
         stw  [record + RUN_COUNT], r0
+        stw  [too_long], r0
         mov  r11, #0                    ; 1 after a mistake
         ldw  r0, [next_input]
         stw  [record + RUN_INPUT], r0
@@ -361,6 +435,8 @@ run_stage:
         jmp  @close
 
 @word:  call take_word
+        ldw  r0, [too_long]
+        or   r11, r0
         jmp  @next
 
 @open:  mov  r2, #OPEN_READ             ; the next word is a file
@@ -375,6 +451,9 @@ run_stage:
         cmpp p0, #AND_THEN
         jleu @no_name
         addp p4, #4
+        push r2
+        call take_signs
+        pop  r2
         pushp p0
         call ooze_open
         popp p1
@@ -418,9 +497,21 @@ take_word:
         ldp  p1, [command]
         cmpp p1, #0
         jne  @argument
+        call take_signs
         stp  [command], p0
         ret
 @argument:
+        movp p1, p0
+@look:  ldb  r4, [p1]
+        addp p1, #1
+        cmp  r4, #ANY_LETTER
+        jgtu @look
+        test r4, r4
+        jne  find_names
+add_argument:                           ; in: p0 = text
+        ldp  p1, [texts_end]
+        cmpp p1, #texts + TEXT_MOST - PATH_SIZE - NAME_SIZE
+        jgtu @full
         ldw  r2, [record + RUN_COUNT]
         add  r2, #1
         stw  [record + RUN_COUNT], r2
@@ -432,7 +523,187 @@ take_word:
         test r4, r4
         jne  @copy
         stp  [texts_end], p1
+@done:  ret
+@full:  ldw  r2, [too_long]
+        test r2, r2
+        jne  @done
+        mov  r2, #1
+        stw  [too_long], r2
+        movp p0, #@too_long
+        jmp  say
+@too_long:
+        .byte "That is too much for one command.\n", 0
+
+; Turn the signs in a word back into `*` and `?`.
+; In: p0 = word. Out: p0 stays.
+take_signs:
+        movp p1, p0
+@next:  ldb  r4, [p1]
+        mov  r5, #'*'
+        cmp  r4, #ANY_TEXT
+        jeq  @sign
+        mov  r5, #'?'
+        cmp  r4, #ANY_LETTER
+        jne  @other
+@sign:  stb  [p1], r5
+@other: addp p1, #1
+        test r4, r4
+        jne  @next
         ret
+
+        .var too_long, 2                ; 1 once the arguments do not fit
+        .var pattern, 4                 ; the last name of a path with signs
+        .var pattern_folder, PATH_SIZE + NAME_SIZE      ; what is before it, with its `/`
+        .var pattern_end, 4             ; and where that ends
+        .var last_found, NAME_SIZE      ; the name that was added last
+        .var next_found, NAME_SIZE      ; the first one after it so far
+        .var entry, ENTRY_SIZE
+
+; Add the names that a word with signs fits, in their order. If there are none, the word stays as it is.
+; In: p0 = word.
+find_names:
+        pushp p4
+        push r10
+        push r11
+        movp p4, p0
+        movp p1, p0                     ; split it at its last `/`
+        movp p2, p0
+@split: ldb  r0, [p1]
+        addp p1, #1
+        cmp  r0, #'/'
+        jne  @not_yet
+        movp p2, p1
+@not_yet:
+        test r0, r0
+        jne  @split
+        stp  [pattern], p2
+        movp p0, p4
+        movp p1, #pattern_folder
+@copy:  cmpp p0, p2
+        jeq  @copied
+        ldb  r6, [p0]
+        cmp  r6, #ANY_LETTER            ; signs only work in the last name
+        jleu @none
+        stb  [p1], r6
+        addp p0, #1
+        addp p1, #1
+        jmp  @copy
+@copied:
+        stp  [pattern_end], p1
+        mov  r0, #0
+        stb  [p1], r0
+        stb  [last_found], r0
+        mov  r10, #0                    ; 1 once there was one
+@again: movp p0, #pattern_folder
+        ldb  r2, [p0]
+        test r2, r2
+        jne  @open
+        movp p0, #@here
+@open:  mov  r2, #OPEN_READ
+        call ooze_open
+        cmpp p0, #0
+        jlts @none
+        mov  r11, r0
+        mov  r0, #0
+        stb  [next_found], r0
+@entry: mov  r0, r11
+        movp p1, #entry
+        call ooze_next
+        cmpp p0, #0
+        jles @first
+        ldp  p0, [pattern]
+        movp p1, #entry + ENTRY_NAME
+        call fits
+        jne  @entry
+        movp p0, #entry + ENTRY_NAME    ; after the last one, and before the best so far
+        movp p1, #last_found
+        call same_text
+        jleu @entry
+        ldb  r2, [next_found]
+        test r2, r2
+        jeq  @better
+        movp p0, #entry + ENTRY_NAME
+        movp p1, #next_found
+        call same_text
+        jgeu @entry
+@better:
+        movp p0, #entry + ENTRY_NAME
+        movp p1, #next_found
+        call copy_text
+        jmp  @entry
+@first: mov  r0, r11
+        call ooze_close
+        ldb  r2, [next_found]
+        test r2, r2
+        jeq  @end
+        mov  r10, #1
+        movp p0, #next_found
+        movp p1, #last_found
+        call copy_text
+        movp p0, #next_found
+        ldp  p1, [pattern_end]
+        call copy_text
+        movp p0, #pattern_folder
+        call add_argument
+        ldp  p1, [pattern_end]
+        mov  r0, #0
+        stb  [p1], r0
+        jmp  @again
+@end:   test r10, r10
+        jne  @done
+@none:  movp p0, p4
+        call take_signs
+        call add_argument
+@done:  pop  r11
+        pop  r10
+        popp p4
+        ret
+@here:  .byte ".", 0
+
+; In: p0 = text, p1 = where to.
+copy_text:
+        ldb  r4, [p0]
+        stb  [p1], r4
+        addp p0, #1
+        addp p1, #1
+        test r4, r4
+        jne  copy_text
+        ret
+
+; Whether a name fits a pattern.
+; In: p0 = pattern, p1 = name. Out: Z is set if so.
+fits:   movp p2, #0                     ; after the last ANY_TEXT, or 0
+@next:  ldb  r6, [p0]
+        cmp  r6, #ANY_TEXT
+        jne  @letter
+        addp p0, #1
+        movp p2, p0
+        movp p3, p1
+        stp  [@from], p3
+        jmp  @next
+@letter:
+        ldb  r7, [p1]
+        test r7, r7
+        jeq  @end
+        cmp  r6, #ANY_LETTER
+        jeq  @same
+        cmp  r6, r7
+        jeq  @same
+        cmpp p2, #0
+        jeq  @no
+        movp p0, p2                     ; let ANY_TEXT take one more
+        ldp  p1, [@from]
+        addp p1, #1
+        stp  [@from], p1
+        jmp  @next
+@same:  addp p0, #1
+        addp p1, #1
+        jmp  @next
+@end:   test r6, r6
+        ret
+@no:    cmpp p1, #0
+        ret
+        .var @from, 4
 
 ; Start `command`, or do it here if it is one of the shell's own.
 ; In: `record`.
@@ -449,7 +720,7 @@ start_program:
         jeq  succeed
         ldw  r0, [job]
         stw  [record + RUN_JOB], r0
-        ldp  p0, [command]              ; a path, or a name in one of two folders
+        ldp  p0, [command]              ; a path, or a name in one of three folders
         movp p1, p0
 @look:  ldb  r4, [p1]
         cmp  r4, #'/'
@@ -463,6 +734,11 @@ start_program:
         cmpp p0, #NOT_FOUND
         jne  @started
         movp p0, #@system_programs
+        call join_path
+        call @start
+        cmpp p0, #NOT_FOUND
+        jne  @started
+        movp p0, #@system
         call join_path
 @run:   call @start
 @started:
@@ -501,6 +777,8 @@ start_program:
         .byte "/programs/", 0
 @system_programs:
         .byte "/system/programs/", 0
+@system:
+        .byte "/system/", 0             ; the shell itself
 @unknown:
         .byte " is not a program. Type help to see some.\n", 0
 

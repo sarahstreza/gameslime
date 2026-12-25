@@ -56,6 +56,14 @@ A path is names with `/` between them, from the outermost folder on: `system/sta
 
 The BIOS starts the program `system/start`. Everything of a system is in the folder `system`, so that it can be there next to anything else.
 
+## A disk on a cartridge
+
+A cartridge can hold a disk with files after its program: its header is in the next whole block. All numbers in it count from there. It has as many clusters as it needs, and nothing can be written to it. [Ooze](OOZE.md#files) shows it like any other disk. With Ooze's kernel as the program, a cartridge brings its own system, and what is `/first` on it starts by itself.
+
+```sh
+slime disk cartridge my.disk system.slime my-cartridge.slime
+```
+
 ## Changing a disk safely
 
 The computer can be switched off at any moment. A block is written whole or not at all, so a change goes in this order, and whatever comes first still leaves a disk that works:
