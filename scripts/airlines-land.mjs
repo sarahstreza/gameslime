@@ -27,7 +27,7 @@ export const NAMES = Object.keys(KINDS);
 /** The smallest cells: 65,536 around the world, which is 611 m from north to south. */
 export const CELLS = 65_536;
 /** Cells along each side of a tile. */
-export const TILE = 64;
+export const TILE = 32;
 /** Meters around the world. */
 export const AROUND = 40_030_000;
 export const METERS = AROUND / CELLS;
@@ -37,3 +37,32 @@ export const longitude = (region, x) => ((region.column * TILE + x) * 2 ** regio
 export const latitude = (region, y) => (((region.row + region.down) * TILE - y) * 2 ** region.level * 360) / CELLS;
 export const width = (region) => region.across * TILE + 1;
 export const height = (region) => region.down * TILE + 1;
+
+/**
+ * How rugged the land of the whole world can be, in feet: how far its hills and valleys usually are from the mean.
+ * The game grows them, because its cells are too large to have any. The blue of `world-heights.png` is
+ * the place in this list × 32.
+ */
+export const RELIEF = [0, 40, 110, 260, 550, 1000, 1700, 2600];
+
+/**
+ * The regions with their tiles. One that names airports `around` which it lies gets enough tiles to have some land on each
+ * side of them.
+ */
+export function withTiles(regions, airports) {
+  return regions.map((region) => {
+    if (!region.around) return region;
+    const places = region.around.map((code) => {
+      const airport = airports.find((airport) => airport.code === code);
+      if (!airport) throw new Error(`${region.name} is around ${code}, which is not in airports.json`);
+      const [lat, lon] = airport.runways[0].from;
+      return [lon, lat].map((degrees) => (degrees * CELLS) / 360 / TILE);
+    });
+    const [[column, across], [row, down]] = [0, 1].map((i) => {
+      const [least, most] = [Math.min, Math.max].map((pick) => pick(...places.map((place) => place[i])));
+      const first = Math.round((least + most) / 2 - Math.max(4, Math.ceil(most - least + 2.6)) / 2);
+      return [first, Math.max(4, Math.ceil(most - least + 2.6))];
+    });
+    return { ...region, column, row, across, down };
+  });
+}

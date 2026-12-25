@@ -9,19 +9,26 @@ NEAR_AWAY = 12
 NEAR_SIZE = 16
 MOST_NEAR = 2
 NEAR_REACH = 22000.0                  ; how far away one is drawn
+FIND_REACH = 300000.0                 ; and how far away the panel still knows it
         .var near_ports, MOST_NEAR * NEAR_SIZE ; the closest one first, even if it is too far to be drawn
         .var near_count, 2            ; how many are drawn
         .var lift, 4                  ; how high flat things lie over the ground
 
-; Find them again for each picture.
+; Find them again for each picture. Those that are too far away have 0 as their record.
 find_airports:
         movf p0, #1000000
+        movp p1, #0
         stp  [near_ports + NEAR_AWAY], p0
+        stp  [near_ports + NEAR_PORT], p1
         stp  [near_ports + NEAR_SIZE + NEAR_AWAY], p0
-        ldp  p7, [ports]
-        ldw  r8, [p7 + PORT_COUNT]
-        addp p7, #PORT_LIST
-@next:  call from_plane
+        stp  [near_ports + NEAR_SIZE + NEAR_PORT], p1
+        ldp  p0, [lon]
+        ldp  p1, [lat]
+        movf p2, #FIND_REACH
+        movp p3, #@one
+        call visit_airports
+        jmp  @count
+@one:   call from_plane
         movp p2, p0
         mulf p2, p2
         movp p3, p1
@@ -43,19 +50,19 @@ find_airports:
         stp  [p6 + NEAR_X], p0
         stp  [p6 + NEAR_Z], p1
         stp  [p6 + NEAR_AWAY], p2
-@skip:  addp p7, #AIRPORT_SIZE
-        sub  r8, #1
-        jne  @next
+@skip:  ret
+@count:
         mov  r0, #0
         ldp  p1, [near_ports + NEAR_AWAY]
         cmpf p1, #NEAR_REACH
-        jgts @count
+        jgts @counted
         mov  r0, #1
         ldp  p1, [near_ports + NEAR_SIZE + NEAR_AWAY]
         cmpf p1, #NEAR_REACH
-        jgts @count
+        jgts @counted
         mov  r0, #2
-@count: stw  [near_count], r0
+@counted:
+        stw  [near_count], r0
         ; Flat things would flicker if they lay right on the ground, more so the higher the camera is.
         ldp  p0, [camera + CAMERA_Y]
         ldp  p1, [ground_below]
@@ -159,6 +166,121 @@ thing_looks:
         looks parked, 0.0, 2600.0
         looks skyline, 0.0, 48000.0
         looks noodle, 0.0, 30000.0
+        looks small_airport, 0.0, 12000.0
+        looks medium_airport, 0.0, 12000.0
+        looks large_airport, 0.0, 14000.0
+FIRST_GROUP = 8                       ; from here on the address is that of a list of buildings
+
+; What stands at an airport, seen from its middle with the runway ahead: a mesh and from how far away it
+; is drawn, how far to the right and behind the edge of the apron, its heading, and its size to the right and up.
+GROUP_MESH    = 0
+GROUP_REACH   = 4
+GROUP_X       = 8
+GROUP_Z       = 12
+GROUP_SCALE   = 16
+GROUP_HIGH    = 20
+GROUP_HEADING = 24
+GROUP_SIZE    = 28
+        .macro stands mesh, reach, right, behind, scale, high, heading
+        .long \mesh
+        .float \reach, \right, -\behind, \scale, \high
+        .word \heading, 0
+        .endm
+small_airport:
+        stands tower, 12000.0, 71.0, 95.0, 0.7, 0.6, 0
+        stands hangar, 9000.0, -71.0, 88.0, 0.8, 0.8, 0
+        stands hangar, 9000.0, -44.0, 88.0, 0.8, 0.8, 0
+        stands parked, 2600.0, -48.0, 43.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, -2.0, 43.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, 43.0, 43.0, 1.0, 1.0, $8000
+        .long 0
+medium_airport:
+        stands tower, 12000.0, 134.0, 135.0, 1.0, 1.2, 0
+        stands terminal, 14000.0, 16.0, 124.0, 0.6, 0.55, 0
+        stands hangar, 9000.0, -134.0, 128.0, 1.3, 1.2, 0
+        stands hangar, 9000.0, -83.0, 128.0, 1.3, 1.2, 0
+        stands hangar, 9000.0, -32.0, 128.0, 1.3, 1.2, 0
+        stands parked, 2600.0, -90.0, 68.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, -38.0, 68.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, 13.0, 68.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, 64.0, 68.0, 1.0, 1.0, $8000
+        stands parked, 2600.0, 115.0, 68.0, 1.0, 1.0, $8000
+        .long 0
+large_airport:
+        stands tower, 14000.0, 378.0, 205.0, 1.5, 2.2, 0
+        stands terminal, 14000.0, -270.0, 190.0, 1.6, 1.0, 0
+        stands terminal, 14000.0, 0.0, 190.0, 1.6, 1.0, 0
+        stands terminal, 14000.0, 270.0, 190.0, 1.6, 1.0, 0
+        stands hangar, 9000.0, -414.0, 198.0, 1.3, 1.2, 0
+        stands hangar, 9000.0, -477.0, 198.0, 1.3, 1.2, 0
+        stands hangar, 9000.0, -540.0, 198.0, 1.3, 1.2, 0
+        stands parked, 4000.0, -252.0, 112.0, 2.4, 2.4, $8000
+        stands parked, 4000.0, -132.0, 112.0, 2.4, 2.4, $8000
+        stands parked, 4000.0, -12.0, 112.0, 2.4, 2.4, $8000
+        stands parked, 4000.0, 108.0, 112.0, 2.4, 2.4, $8000
+        stands parked, 4000.0, 228.0, 112.0, 2.4, 2.4, $8000
+        stands parked, 4000.0, 348.0, 112.0, 2.4, 2.4, $8000
+        .long 0
+
+; In: p4 and p6 = where the group is, from the plane, p0 = how far away that is, p1 = its look, p7 = the
+; thing. Changes everything but p7.
+draw_group:
+        pushp p7
+        stp  [group_away], p0
+        ldp  p0, [p1 + LOOK_MESH]
+        stp  [group_x], p4
+        stp  [group_z], p6
+        ldw  r8, [p7 + THING_HEADING]
+        stw  [group_heading], r8
+        movp p7, p0
+@next:  ldp  p0, [p7 + GROUP_MESH]
+        cmpp p0, #0
+        jeq  @done
+        ldp  p0, [group_away]
+        ldp  p1, [p7 + GROUP_REACH]
+        cmpf p0, p1
+        jgts @skip
+        call new_place
+        ldw  r8, [group_heading]
+        sin  p0, r8
+        cos  p1, r8
+        ldp  p2, [p7 + GROUP_X]
+        ldp  p3, [p7 + GROUP_Z]
+        movp p6, p2
+        mulf p6, p1
+        movp p4, p3
+        mulf p4, p0
+        addf p6, p4
+        ldp  p4, [group_x]
+        addf p6, p4
+        stp  [p5 + PLACE_X], p6
+        mulf p3, p1
+        mulf p2, p0
+        subf p3, p2
+        ldp  p4, [group_z]
+        addf p3, p4
+        stp  [p5 + PLACE_Z], p3
+        ldp  p0, [thing_height]
+        stp  [p5 + PLACE_Y], p0
+        ldp  p0, [p7 + GROUP_SCALE]
+        stp  [p5 + PLACE_SCALE_X], p0
+        stp  [p5 + PLACE_SCALE_Z], p0
+        ldp  p0, [p7 + GROUP_HIGH]
+        stp  [p5 + PLACE_SCALE_Y], p0
+        ldw  r0, [p7 + GROUP_HEADING]
+        ldw  r1, [group_heading]
+        add  r0, r1
+        stw  [p5 + PLACE_ANGLE_Y], r0
+        ldp  p0, [p7 + GROUP_MESH]
+        call add_mesh
+@skip:  addp p7, #GROUP_SIZE
+        jmp  @next
+@done:  popp p7
+        ret
+        .var group_away, 4
+        .var group_x, 4
+        .var group_z, 4
+        .var group_heading, 2
 
 ; In: p7 = the thing, p0 = the height of the ground there. Changes everything but p7.
 draw_thing:
@@ -177,6 +299,9 @@ draw_thing:
         ldp  p2, [p1 + LOOK_REACH]
         cmpf p0, p2
         jgts @done
+        ldw  r4, [p7 + THING_KIND]
+        cmp  r4, #FIRST_GROUP
+        jgeu draw_group
         pushp p1
         call new_place
         popp p1
@@ -525,7 +650,7 @@ SCENERY_RINGS = 6
 MOST_SCENERY  = 100                   ; what is closest comes first
 LEAST_SCENERY = 20
 ENOUGH_SCENERY = 60                   ; the land gets finer again only when there is this much
-FIRST_SCENERY = 40                    ; in a new place, where nobody knows yet how heavy a picture is
+FIRST_SCENERY = 30                    ; in a new place, where nobody knows yet how heavy a picture is
 HEAVY         = 575                   ; lines for a picture, of the 640 that it has. Above that there is less
         .var scenery_most, 2          ; how many there are now
         .var scenery_left, 2
@@ -541,7 +666,7 @@ HEAVY         = 575                   ; lines for a picture, of the 640 that it 
 
 MOST_DETAIL  = 2.1                    ; how many times its half side away a chunk of land is split
 LEAST_DETAIL = 1.3
-FIRST_DETAIL = 1.8
+FIRST_DETAIL = 1.7
         .var land_detail, 4
 
 ; Look at how long the last picture took. If it was too long, the next one has less scenery, and then
@@ -672,19 +797,21 @@ draw_scenery_cell:
         ; What is there? Nothing stands in a cell that touches water or an airport.
         ldw  r0, [scenery_cell]
         ldw  r1, [scenery_cell + 2]
+        call can_load
+        jeq  @done                    ; this picture has made enough new land
+        ldw  r0, [scenery_cell]
+        ldw  r1, [scenery_cell + 2]
         call load_cell
-        movp p0, #cell + 2
-@corner:
-        ldw  r2, [p0]
-        and  r2, #15
+        ldw  r2, [cell_kinds]
+        test r2, r2
         jeq  @done
         cmp  r2, #AIRFIELD
         jeq  @done
-        addp p0, #4
-        cmpp p0, #cell + 18
-        jne  @corner
-        ldw  r2, [cell + 2]
-        and  r2, #15
+        ldw  r3, [cell_kinds + 2]
+        test r3, r3
+        jeq  @done
+        cmp  r3, #AIRFIELD
+        jeq  @done
         ext  p7, r2
         shlp p7, #4
         addp p7, #land_kinds

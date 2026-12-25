@@ -10,7 +10,8 @@
 STEP_METERS = 0.00932022              ; in one step, from north to south
 CELL_METERS = 610.809
 FOOT        = 0.3048
-TILE_ROW    = 65 * 4                  ; bytes from one row of a tile to the next
+TILE_SIDE   = 32                      ; cells along each side of a tile
+TILE_ROW    = (TILE_SIDE + 1) * 2     ; bytes from one row of its samples to the next
 
 LAND_LEVEL  = 8                       ; its cells are 2^level of the smallest
 LAND_ACROSS = 10
@@ -21,8 +22,11 @@ LAND_TILES  = 24                      ; where each tile is, or 0 if it is all se
 
 PORT_COUNT     = 6
 PORT_LANDMARKS = 8
+PORT_KNOWN     = 10                   ; how many well-known airports there are
 PORT_FAR       = 12                   ; where the landmarks are
-PORT_LIST      = 16
+PORT_SQUARES   = 16                   ; how many airports are before each square of the map
+PORT_NUMBERS   = 20                   ; the numbers of the well-known ones
+PORT_LIST      = 24
 
 AIRPORT_LON     = 0
 AIRPORT_LAT     = 4
@@ -52,22 +56,71 @@ THING_HEADING = 10
 THING_SCALE   = 12
 THING_SIZE    = 24
 
-MOST_PACKS = 8
-        .var land_packs, (MOST_PACKS + 1) * 4 ; from fine to coarse, and then a 0
+MOST_PACKS = 80
+MOST_CLOSE = 6
+        .var land_packs, (MOST_PACKS + 1) * 4 ; those with fine land. The first one that has a place wins
+        .var world_pack, 4            ; what is everywhere else
+        .var close_packs, (MOST_CLOSE + 1) * 4 ; those that one may see from here, and then a 0
+        .var close_cell, 4            ; where that was, in tiles
         .var ports, 4                 ; the pack of airports
 
-        .asset seattle_land, data, file="art/seattle.land"
-        .asset northwest_land, data, file="art/northwest.land"
-        .asset airport_pack, data, file="art/airports.pack"
+        .include "world_packs.asm"
 
 load_packs:
-        movp p0, #seattle_land
-        stp  [land_packs], p0
-        movp p0, #northwest_land
-        stp  [land_packs + 4], p0
+        copy_bytes fine_packs, land_packs, FINE_PACKS * 4
+        ldp  p0, [coarse_pack]
+        stp  [world_pack], p0
         movp p0, #airport_pack
         stp  [ports], p0
+        movp p0, #$7FFF7FFF            ; nowhere
+        stp  [close_cell], p0
         ret
+
+; Which packs have land that can be seen from here? The answer is the same until the plane is in another
+; tile. Changes everything.
+find_packs:
+        ldw  r8, [lon + 2]
+        ldw  r9, [lat + 2]
+        sar  r8, #5
+        sar  r9, #5
+        ldp  p0, [close_cell]
+        cmpp p0, p4
+        jeq  @done
+        stp  [close_cell], p4
+        movp p6, #land_packs
+        movp p7, #close_packs
+@next:  ldp  p5, [p6]
+        cmpp p5, #0
+        jeq  @end
+        addp p6, #4
+        ; From its edges to here, in tiles. Columns are narrow in the north, so there are more of them.
+        ldw  r0, [p5 + LAND_COLUMN]
+        sub  r0, r8
+        shl  r0, #5                   ; around the world
+        sar  r0, #5
+        cmp  r0, #CLOSE_COLUMNS
+        jgts @next
+        ldw  r1, [p5 + LAND_ACROSS]
+        add  r0, r1
+        cmp  r0, #-CLOSE_COLUMNS
+        jlts @next
+        ldw  r0, [p5 + LAND_ROW]
+        sub  r0, r9
+        cmp  r0, #CLOSE_ROWS
+        jgts @next
+        ldw  r1, [p5 + LAND_DOWN]
+        add  r0, r1
+        cmp  r0, #-CLOSE_ROWS
+        jlts @next
+        stp  [p7], p5
+        addp p7, #4
+        cmpp p7, #close_packs + MOST_CLOSE * 4
+        jne  @next
+@end:   movp p0, #0
+        stp  [p7], p0
+@done:  ret
+CLOSE_COLUMNS = 22
+CLOSE_ROWS    = 11
 
 ; The tile of a pack that a cell is in.
 ; In: p6 = the pack, r8 and r9 = the column and the row of the cell.
@@ -75,7 +128,7 @@ load_packs:
 ; Changes p2 and p3.
 find_tile:
         ldw  r6, [p6 + LAND_LEVEL]
-        add  r6, #6
+        add  r6, #5
         exts p0, r8
         sarp p0, r6
         ldp  p1, [p6 + LAND_COLUMN]
@@ -106,214 +159,105 @@ find_tile:
         mov  r2, #0
         ret
 
-; The sample at the southwest corner of a cell: its height in feet, signed, in the low half. The high half
-; has its kind in bits 0 to 3, and in 6 signed bits each how much the land rises to the east, from bit 4,
-; and to the north, from bit 10. Outside of all packs there is sea.
-; In: r0 and r1 = the column and the row. Out: p0. Changes p1 to p3.
-land_at:
-        pushp p4
-        pushp p5
-        pushp p6
-        pushp p7
-        mov  r8, r0
-        mov  r9, r1
-        movp p7, #land_packs
-@pack:  ldp  p6, [p7]
-        addp p7, #4
-        movp p0, #0
-        cmpp p6, #0
-        jeq  @done
-        call find_tile
-        test r2, r2
-        jeq  @pack
-        cmpp p0, #0
-        jeq  @done
-        ldw  r2, [p6 + LAND_LEVEL]
-        call place_in_tile
-        addp p0, p2
-        test r2, r2
-        jne  @between
-        ldp  p0, [p0]
-@done:  popp p7
-        popp p6
-        popp p5
-        popp p4
-        ret
-@between:
-        ; In a coarse pack, the height is between those of four corners.
-        movp p5, p0
-        mov  r3, #1
-        shl  r3, r2
-        mov  r4, r8                   ; how far into the coarse cell to the east, and what is left
-        sub  r3, #1
-        and  r4, r3
-        and  r9, r3
-        add  r3, #1
-        mov  r5, r3
-        sub  r5, r4
-        ldw  r0, [p5]
-        muls p3, r0, r5
-        ldw  r0, [p5 + 4]
-        muls p0, r0, r4
-        addp p3, p0
-        sarp p3, r2                   ; r6 is the height on the southern side
-        ldw  r0, [p5 + TILE_ROW]
-        muls p7, r0, r5
-        ldw  r0, [p5 + TILE_ROW + 4]
-        muls p0, r0, r4
-        addp p7, p0
-        sarp p7, r2                   ; and r14 on the northern one
-        sub  r3, r9
-        muls p0, r6, r3
-        muls p3, r14, r9
-        addp p0, p3
-        sarp p0, r2
-        ldw  r1, [p5 + 2]
-        jmp  @done
-
 ; How far into a tile the sample of a cell is, in bytes.
 ; In: r8 and r9 = the cell, r2 = the level of the pack. Out: p2. Changes r3.
 place_in_tile:
         mov  r3, r9
         sar  r3, r2
-        and  r3, #63
-        mov  r4, #65
+        and  r3, #TILE_SIDE - 1
+        mov  r4, #TILE_SIDE + 1
         mul  p2, r3, r4
         mov  r3, r8
         sar  r3, r2
-        and  r3, #63
+        and  r3, #TILE_SIDE - 1
         add  r4, r3
-        shlp p2, #2
-        ret
-
-; The four samples at the corners of a cell: southwest, southeast, northwest and northeast.
-        .var cell, 16
-
-; In: r0 and r1 = the column and the row. Changes p0 to p3.
-load_cell:
-        pushp p4
-        pushp p5
-        pushp p6
-        mov  r8, r0
-        mov  r9, r1
-        ldp  p6, [land_packs]
-        cmpp p6, #0
-        jeq  @slow
-        ldw  r2, [p6 + LAND_LEVEL]
-        test r2, r2
-        jne  @slow
-        call find_tile
-        test r2, r2
-        jeq  @slow
-        cmpp p0, #0
-        jeq  @sea
-        mov  r2, #0
-        call place_in_tile
-        addp p0, p2
-        ldp  p1, [p0]
-        stp  [cell], p1
-        ldp  p1, [p0 + 4]
-        stp  [cell + 4], p1
-        ldp  p1, [p0 + TILE_ROW]
-        stp  [cell + 8], p1
-        ldp  p1, [p0 + TILE_ROW + 4]
-        stp  [cell + 12], p1
-        jmp  @done
-@sea:   stp  [cell], p0
-        stp  [cell + 4], p0
-        stp  [cell + 8], p0
-        stp  [cell + 12], p0
-        jmp  @done
-@slow:  movp p5, #cell
-@next:  mov  r0, r8
-        mov  r1, r9
-        call land_at
-        stp  [p5], p0
-        add  r8, #1
-        mov  r0, r8
-        mov  r1, r9
-        call land_at
-        stp  [p5 + 4], p0
-        sub  r8, #1
-        add  r9, #1
-        addp p5, #8
-        cmpp p5, #cell + 16
-        jne  @next
-@done:  popp p6
-        popp p5
-        popp p4
-        ret
-
-; One corner of the cell as a height in meters.
-        .macro corner_height out, corner
-        ldw  r7, [cell + \corner * 4]
-        exts \out, r7
-        itof \out, \out
-        .endm
-
-; How high the land is in the cell that was loaded last, on the same two triangles that are drawn.
-; In: p0 and p1 = how far into the cell, east and north, from 0 to 1.
-; Out: p0 = meters above the sea, r2 = the kind of land. Changes p1 to p3.
-height_in_cell:
-        pushp p4
-        pushp p5
-        corner_height p4, 0
-        corner_height p5, 3
-        cmpf p1, p0
-        jlts @right
-        ; Southwest, northwest, northeast.
-        corner_height p2, 2
-        subf p5, p2
-        mulf p0, p5
-        subf p2, p4
-        mulf p1, p2
-        addf p0, p1
-        addf p0, p4
-        ldw  r3, [cell + 10]
-        jmp  @kind
-@right: ; Southwest, northeast, southeast.
-        corner_height p2, 1
-        subf p5, p2
-        mulf p1, p5
-        subf p2, p4
-        mulf p0, p2
-        addf p0, p1
-        addf p0, p4
-        ldw  r3, [cell + 6]
-@kind:  mulf p0, #FOOT
-        ; A triangle has the kind that two of its corners share, or else that of the first.
-        ldw  r2, [cell + 2]
-        ldw  r4, [cell + 14]
-        and  r2, #15
-        and  r3, #15
-        and  r4, #15
-        cmp  r3, r4
-        jne  @done
-        mov  r2, r3
-@done:  popp p5
-        popp p4
-        ret
-
-; How high the ground is somewhere. In: p0 = the longitude, p1 = the latitude.
-; Out: p0 = meters above the sea, r2 = the kind of land. Changes p1 to p3.
-ground_height:
-        pushp p4
-        pushp p5
-        ext  p4, r0
-        ext  p5, r2
-        mov  r0, r1
-        mov  r1, r3
-        call load_cell
-        itof p0, p4
-        divf p0, #65536
-        itof p1, p5
-        divf p1, #65536
-        call height_in_cell
-        popp p5
-        popp p4
+        shl  r4, #1
         ret
 
 ; ---- Airports ----
+
+; Every airport in the squares of the map that are less than some way from a place. A square is 1/128 of the
+; way around the Earth, about 312 km.
+; In: p0 = the longitude, p1 = the latitude, p2 = meters, p3 = the routine for each: it gets the airport's
+; record in p7, and may change everything. Changes everything.
+visit_airports:
+        stp  [visitor], p3
+        movp p4, p0
+        movp p5, p1
+        divf p2, #STEP_METERS
+        ftoi p6, p2                   ; how far that is to the north and south
+        cos  p0, r11
+        limit p0, 0.05, 1.0
+        divf p2, p0
+        limit p2, 0.0, 2000000000.0
+        ftoi p7, p2                   ; and to the east and west
+        movp p0, p4
+        subp p0, p7
+        shr  r1, #9
+        stw  [visit_first], r1
+        addp p4, p7
+        shr  r9, #9
+        stw  [visit_last], r9
+        addp p5, #$40000000
+        movp p0, p5
+        subp p0, p6
+        jges @south
+        movp p0, #0
+@south: shr  r1, #9
+        stw  [visit_row], r1
+        addp p5, p6
+        shr  r11, #9
+        cmp  r11, #63
+        jleu @north
+        mov  r11, #63
+@north: stw  [visit_top], r11
+@row:   ldw  r8, [visit_first]
+@square:
+        push r8
+        ldw  r0, [visit_row]
+        shl  r0, #7
+        or   r0, r8
+        ext  p0, r0
+        shlp p0, #1
+        ldp  p6, [ports]
+        addp p0, p6
+        ldp  p1, [p6 + PORT_SQUARES]
+        addp p0, p1
+        ldw  r9, [p0 + 2]             ; after its last one
+        ldw  r0, [p0]                 ; its first one
+        sub  r9, r0
+        jeq  @none
+        call airport_at
+        movp p7, p0
+@next:  push r9
+        pushp p7
+        ldp  p0, [visitor]
+        call p0
+        popp p7
+        pop  r9
+        addp p7, #AIRPORT_SIZE
+        sub  r9, #1
+        jne  @next
+@none:  pop  r8
+        ldw  r0, [visit_last]
+        cmp  r8, r0
+        jeq  @above
+        add  r8, #1
+        and  r8, #127
+        jmp  @square
+@above: ldw  r0, [visit_row]
+        ldw  r1, [visit_top]
+        cmp  r0, r1
+        jgeu @done
+        add  r0, #1
+        stw  [visit_row], r0
+        jmp  @row
+@done:  ret
+        .var visitor, 4
+        .var visit_first, 2           ; the columns
+        .var visit_last, 2
+        .var visit_row, 2
+        .var visit_top, 2
 
 ; In: r0 = its number. Out: p0 = the airport's record. Changes p1.
 airport_at:

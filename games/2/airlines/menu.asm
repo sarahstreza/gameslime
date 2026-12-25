@@ -171,12 +171,32 @@ fly_itself:
 
 ; ---- What can be chosen. In: r8 = 1 or -1 ----
 
+; The next one of the well-known airports.
 choose_port:
-        ldw  r0, [port_chosen]
-        add  r0, r8
-        ldp  p1, [ports]
-        ldw  r1, [p1 + PORT_COUNT]
+        ldp  p7, [ports]
+        ldp  p6, [p7 + PORT_NUMBERS]
+        addp p6, p7
+        ldw  r1, [p7 + PORT_KNOWN]
+        ldw  r2, [port_chosen]
+        ; Where in their list is it now? If it is none of them, the first one is next.
+        mov  r0, #0
+@next:  ldw  r3, [p6]
+        cmp  r3, r2
+        jeq  @found
+        addp p6, #2
+        add  r0, #1
+        cmp  r0, r1
+        jne  @next
+        mov  r0, #0
+        jmp  @take
+@found: add  r0, r8
         call wrap
+@take:  ext  p0, r0
+        shlp p0, #1
+        ldp  p6, [p7 + PORT_NUMBERS]
+        addp p6, p7
+        addp p0, p6
+        ldw  r0, [p0]
         stw  [port_chosen], r0
         mov  r0, #0
         stw  [strip_chosen], r0

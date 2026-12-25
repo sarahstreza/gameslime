@@ -60,6 +60,8 @@ before_runway:
 take_place:
         mov  r0, #FIRST_SCENERY
         stw  [scenery_most], r0
+        mov  r0, #1000                ; the first picture has to have all its land, and may take longer
+        stw  [chunks_most], r0
         movf p0, #FIRST_DETAIL
         stp  [land_detail], p0
         call still_plane
@@ -206,6 +208,8 @@ find_strip:
         movp p5, #near_ports
 @port:  pushp p5
         ldp  p6, [p5 + NEAR_PORT]
+        cmpp p6, #0
+        jeq  @other
         stp  [strip_port], p6
         ldw  r8, [p6 + AIRPORT_STRIPS]
         ldp  p7, [p6 + AIRPORT_STRIP]
@@ -240,7 +244,7 @@ find_strip:
 @next:  addp p7, #STRIP_SIZE
         sub  r8, #1
         jne  @strip
-        popp p5
+@other: popp p5
         addp p5, #NEAR_SIZE
         cmpp p5, #near_ports + MOST_NEAR * NEAR_SIZE
         jne  @port

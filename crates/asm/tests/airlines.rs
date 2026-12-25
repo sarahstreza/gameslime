@@ -233,7 +233,7 @@ impl Pilot {
     }
 
     fn port_offset(&self) -> u32 {
-        16 + u32::from(self.get("port_chosen")) * 64
+        24 + u32::from(self.get("port_chosen")) * 64
     }
 
     /// Where one lands on the chosen end of the runway, in radians from true north.
@@ -316,37 +316,90 @@ fn what_was_chosen_is_still_there_the_next_time() {
     assert_eq!(names.map(|name| again.get(name)), chosen);
 }
 
-#[test]
-fn a_flight_can_start_at_every_runway() {
+/// Start at every runway of some airports, on the ground and in the air. Out: what is wrong there.
+fn start_at(chosen: impl Fn(&Pilot, u16) -> bool) -> Vec<String> {
     let mut pilot = Pilot::flying(0, 1);
     let ports = pilot.word(pilot.long(pilot.at("ports")) + 6);
-    assert!(ports > 30);
-    for port in 0..ports {
+    assert!(ports > 4_000);
+    let mut wrong = Vec::new();
+    for port in (0..ports).filter(|port| chosen(&pilot, *port)).collect::<Vec<_>>() {
         pilot.set("port_chosen", port);
         let strips = pilot.word(pilot.port() + 14);
+        let north = f64::from(pilot.long(pilot.port() + 4).cast_signed()) * STEP;
         // Both ends of the first runway, and one of each other.
         for strip in (0..strips * 2).filter(|strip| *strip < 2 || strip % 2 == 0) {
             for start in 0..2 {
                 pilot.set("strip_chosen", strip);
                 pilot.set("start_chosen", start);
+                pilot.set("longest_list", 0);
                 // From the pause to the start.
                 pilot.hold(START, [0, 0], 2);
                 pilot.hold(0, [0, 0], 4);
                 pilot.hold(A, [0, 0], 2);
-                pilot.hold(0, [0, 0], 22);
+                pilot.hold(0, [0, 0], 24);
                 let name = format!("{} strip {strip} start {start}", pilot.text(pilot.port() + 28));
-                assert_eq!([pilot.stage(), &pilot.broken()], ["play", ""], "{name}");
-                assert!(pilot.on_course()[1].abs() < 1.0, "{name} is not in line with it");
+                let before = wrong.len();
+                let mut check = |right: bool, what: String| {
+                    if !right {
+                        wrong.push(format!("{name}: {what}"));
+                    }
+                };
+                check(pilot.stage() == "play" && pilot.broken().is_empty(), pilot.broken());
+                // The map is flat, which one can tell 5 km away in the far north.
+                let aside = pilot.on_course()[1].abs();
+                check(aside < if north.abs() > 70.0 { 10.0 } else { 1.0 }, format!("{aside} m beside the runway"));
                 if start == 0 {
-                    assert!(pilot.get("wheels_down") >= 3, "{name}: {} m", pilot.height());
-                    assert_eq!(pilot.get("ground_kind"), 15, "{name} is not on an airfield");
+                    check(pilot.get("wheels_down") >= 3, format!("{} m high", pilot.height()));
+                    check(pilot.get("ground_kind") == 15, "not on an airfield".into());
                 } else {
-                    assert!(pilot.height() > 40.0, "{name} is only {} m high", pilot.height());
+                    check(pilot.height() > 40.0, format!("only {} m high", pilot.height()));
+                }
+                let lines = pilot.get("longest_list");
+                check(lines < LINES, format!("a picture takes {lines} lines"));
+                if wrong.len() > before {
+                    pilot = Pilot::flying(0, 1);
+                    pilot.set("port_chosen", port);
                 }
             }
         }
     }
-    assert!(pilot.get("longest_list") < LINES, "a picture takes {} lines", pilot.get("longest_list"));
+    wrong
+}
+
+/// Where an airport is, in degrees to the east and north.
+fn place(pilot: &Pilot, port: u16) -> [f64; 2] {
+    let list = pilot.long(pilot.at("ports")) + 24;
+    [0, 4].map(|at| f64::from(pilot.long(list + u32::from(port) * 64 + at).cast_signed()) * STEP)
+}
+
+#[test]
+fn a_flight_can_start_where_the_game_begins() {
+    let wrong = start_at(|pilot, port| {
+        let [lon, lat] = place(pilot, port);
+        (-123.6..-120.8).contains(&lon) && (46.5..48.9).contains(&lat)
+    });
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The same for the whole Earth, which takes minutes. Run it after a change to the land or the airports:
+/// `cargo test --release -p slime-asm --test airlines -- --ignored`. With `PORTS=KSEA,EGLL` it looks only there.
+#[test]
+#[ignore = "it takes minutes"]
+fn a_flight_can_start_at_every_runway() {
+    let codes = std::env::var("PORTS").unwrap_or_default();
+    let parts: Vec<_> = (0..4)
+        .map(|part| {
+            let codes = codes.clone();
+            std::thread::spawn(move || {
+                start_at(|pilot, port| {
+                    let code = pilot.text(pilot.long(pilot.at("ports")) + 24 + u32::from(port) * 64 + 28);
+                    port % 4 == part && (codes.is_empty() || codes.split(',').any(|wanted| wanted == code))
+                })
+            })
+        })
+        .collect();
+    let wrong: Vec<_> = parts.into_iter().flat_map(|part| part.join().unwrap()).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]

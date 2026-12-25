@@ -27,11 +27,18 @@ SLOT_SIZE   = SLOT_MESH + MESH_SPACE
 SETS        = 8
 WAYS        = 12
         .var slots, SETS * WAYS * SLOT_SIZE
-        .var grid, CORNERS * 4        ; the samples of the chunk that is made now
+GRID_SIDE   = SIDE + 2                ; one more on each side, for the slopes at the edge
+GRID_ROW    = GRID_SIDE * 4
+GRID_FIRST  = GRID_ROW + 4            ; its southwest corner
         .var edge_from, EDGE * 2      ; the corner that each one of the skirt hangs from, times 16
         .var picture_number, 2
         .var chunks_drawn, 2
         .var chunks_made, 2           ; in all, for tests
+        .var chunks_new, 2            ; for this picture
+        .var chunks_most, 2           ; how many there may be
+FEW_CHUNKS  = 2
+SPLIT_MARKS = 1024
+        .var split_marks, SPLIT_MARKS * 2 ; the last picture in which a chunk was split, by a number made of its place
 
 ; Half of a chunk's side from north to south, in meters.
 chunk_halves:
@@ -202,6 +209,7 @@ draw_land:
         stw  [picture_number], r0
         mov  r0, #0
         stw  [chunks_drawn], r0
+        stw  [chunks_new], r0
         ; The largest chunks around the camera, two to each side.
         mov  r9, #-2
 @row:   mov  r10, #-2
@@ -293,12 +301,41 @@ draw_part:
 @lower: movp p1, p6
         ldp  p2, [land_detail]
         mulf p1, p2
+        ldp  p2, [land_narrow]
+        mulf p1, p2
         cmpf p0, p1
         jlts @split
         call has_runway
         test r0, r0
         jeq  @whole
-@split: sub  r8, #1
+@split: ; If this picture has made enough new chunks, a large one has to do for now. But what was split in the
+        ; last picture stays so, or the land would flicker.
+        mov  r0, r9
+        shr  r0, #4
+        mov  r1, r10
+        shr  r1, #4
+        mov  r2, #37
+        mul  p1, r1, r2
+        add  r0, r2
+        mov  r1, r8
+        shl  r1, #8
+        add  r0, r1
+        and  r0, #SPLIT_MARKS - 1
+        ext  p1, r0
+        shlp p1, #1
+        addp p1, #split_marks
+        ldw  r0, [chunks_new]
+        ldw  r1, [chunks_most]
+        cmp  r0, r1
+        jltu @parts
+        ldw  r0, [p1]
+        ldw  r1, [picture_number]
+        sub  r1, #1
+        cmp  r0, r1
+        jne  @whole
+@parts: ldw  r1, [picture_number]
+        stw  [p1], r1
+        sub  r8, #1
         push r11
         push r10
         push r9
@@ -464,9 +501,10 @@ sea_mesh:
         .word 0, 1, 2, LAND_PAINT + WATER
         .word 0, 2, 3, LAND_PAINT + WATER
 
-; Find the slot of a chunk, and make the chunk if it is not there.
-; In: r8 = its size, r9 and r10 = its southwest cell. Out: p7 = its slot. Changes p0 to p3 and p5.
-find_chunk:
+; Look for a chunk. In: r8 = its size, r9 and r10 = its southwest cell.
+; Out: p7 = its slot, or 0 if it is not there. `chunk_key` is its key, and `chunk_set` its first slot.
+; Changes p0 to p3.
+look_chunk:
         ; Its key: the cell, whose low bits are 0 and leave room for the size and a mark.
         mov  r0, r9
         or   r0, r8
@@ -493,28 +531,45 @@ find_chunk:
         mov  r3, #WAYS
         mul  p7, r4, r3               ; p2 is at most 23,604, so its low half is all of it
         addp p7, #slots
-        ldw  r5, [picture_number]
-        mov  r4, #0                   ; the longest that one was not used
-        movp p1, p7
-        movp p3, p7
-@next:  ldp  p5, [p7]
-        cmpp p5, p0
+        stp  [chunk_set], p7
+        ldp  p0, [chunk_key]
+        mov  r4, #WAYS
+@next:  ldp  p1, [p7]
+        cmpp p1, p0
         jeq  @found
-        mov  r10, r5
-        ldw  r11, [p7 + SLOT_USED]
-        sub  r10, r11
+        addp p7, #SLOT_SIZE
+        sub  r4, #1
+        jne  @next
+        movp p7, #0
+@found: ret
+        .var chunk_set, 4
+
+; Find the slot of a chunk, and make the chunk if it is not there.
+; In: r8 = its size, r9 and r10 = its southwest cell. Out: p7 = its slot. Changes p0 to p3 and p5.
+find_chunk:
+        call look_chunk
+        ldw  r5, [picture_number]
+        cmpp p7, #0
+        jne  @found
+        ; It takes the place of the one that was not used for the longest time.
+        ldp  p7, [chunk_set]
+        movp p3, p7
+        mov  r4, #0
+        mov  r11, #WAYS
+@next:  mov  r10, r5
+        ldw  r0, [p7 + SLOT_USED]
+        sub  r10, r0
         cmp  r10, r4
         jltu @newer
         mov  r4, r10
         movp p3, p7
 @newer: addp p7, #SLOT_SIZE
-        movp p5, p7
-        subp p5, p1
-        cmpp p5, #WAYS * SLOT_SIZE
+        sub  r11, #1
         jne  @next
-        ; It takes the place of the one that was not used for the longest time.
         movp p7, p3
+        ldp  p0, [chunk_key]
         stp  [p7 + SLOT_KEY], p0
+        ldw  r5, [picture_number]
         stw  [p7 + SLOT_USED], r5
         jmp  make_chunk
 @found: stw  [p7 + SLOT_USED], r5
@@ -530,14 +585,19 @@ make_chunk:
         ldw  r0, [chunks_made]
         add  r0, #1
         stw  [chunks_made], r0
+        ldw  r0, [chunks_new]
+        add  r0, #1
+        stw  [chunks_new], r0
+        pushp p7
         call fill_grid
+        popp p7
         ; Is there nothing but sea?
         movp p0, #grid
 @look:  ldp  p2, [p0]
         cmpp p2, #0
         jne  @land
         addp p0, #4
-        cmpp p0, #grid + CORNERS * 4
+        cmpp p0, #grid + GRID_BYTES
         jne  @look
         mov  r0, #1
         stw  [p7 + SLOT_SEA], r0
@@ -547,23 +607,19 @@ make_chunk:
 @land:  mov  r0, #0
         stw  [p7 + SLOT_SEA], r0
         ; Heights count from the middle.
-        ldw  r10, [grid + (CORNERS / 2) * 4]
+        ldw  r10, [grid + GRID_FIRST + (SIDE / 2) * (GRID_ROW + 4)]
         stw  [p7 + SLOT_BASE], r10
-        ; A larger chunk has the same slopes over larger cells, so its corners face up less.
-        ldw  r2, [p7 + SLOT_KEY]
-        and  r2, #7
-        mov  r11, #64
-        shr  r11, r2
 
-        movp p4, #grid
+        movp p4, #grid + GRID_FIRST
         movp p6, p7
         addp p6, #SLOT_CORNER
-        mov  r7, #CORNERS
+        mov  r11, #SIDE
+@row:   mov  r7, #SIDE
 @corner:
-        ldp  p0, [p4]
+        ldw  r0, [p4]
         ; Some corners are a little darker. Which ones depends only on the land, so chunks agree.
-        mov  r2, r1
-        shr  r2, #3
+        mov  r2, r0
+        shr  r2, #4
         xor  r2, r0
         and  r2, #6
         ext  p1, r2
@@ -572,19 +628,32 @@ make_chunk:
         stw  [p6 + CORNER_COLOR], r2
         sub  r0, r10
         stw  [p6 + CORNER_Y], r0
-        mov  r2, r1
-        shl  r2, #6
-        sar  r2, #10
-        neg  r2
-        stb  [p6 + CORNER_NORMAL], r2
-        stb  [p6 + CORNER_NORMAL + 1], r11
-        sar  r1, #10
-        neg  r1
-        stb  [p6 + CORNER_NORMAL + 2], r1
+        ; Where it faces, from how much it rises between the corners next to it. Water is level.
+        mov  r2, #0
+        mov  r3, #0
+        ldw  r1, [p4 + 2]
+        test r1, r1
+        jeq  @level
+        ldw  r2, [p4 - 4]
+        ldw  r1, [p4 + 4]
+        sub  r2, r1
+        call @slope
+        mov  r3, r2
+        ldw  r2, [p4 - GRID_ROW]
+        ldw  r1, [p4 + GRID_ROW]
+        sub  r2, r1
+        call @slope
+@level: stb  [p6 + CORNER_NORMAL], r3
+        mov  r0, #127
+        stb  [p6 + CORNER_NORMAL + 1], r0
+        stb  [p6 + CORNER_NORMAL + 2], r2
         addp p4, #4
         addp p6, #CORNER_SIZE
         sub  r7, #1
         jne  @corner
+        addp p4, #8
+        sub  r11, #1
+        jne  @row
 
         ; The skirt hangs down farther from larger chunks.
         ldw  r4, [p7 + SLOT_KEY]
@@ -608,17 +677,13 @@ make_chunk:
         jne  @skirt
 
         ; A triangle has the kind that two of its corners share, or else that of the first.
-        movp p4, #grid
+        movp p4, #grid + GRID_FIRST
         mov  r5, #CHUNK_CELLS
 @rows:  mov  r6, #CHUNK_CELLS
 @cell:  ldw  r0, [p4 + 2]             ; southwest
-        ldw  r1, [p4 + SIDE * 4 + 2]  ; northwest
-        ldw  r2, [p4 + SIDE * 4 + 6]  ; northeast
+        ldw  r1, [p4 + GRID_ROW + 2]  ; northwest
+        ldw  r2, [p4 + GRID_ROW + 6]  ; northeast
         ldw  r3, [p4 + 6]             ; southeast
-        and  r0, #15
-        and  r1, #15
-        and  r2, #15
-        and  r3, #15
         mov  r4, r0
         cmp  r1, r2
         jne  @first
@@ -636,17 +701,25 @@ make_chunk:
         addp p6, #16
         sub  r6, #1
         jne  @cell
-        addp p4, #4
+        addp p4, #GRID_ROW - CHUNK_CELLS * 4
         sub  r5, #1
         jne  @rows
 
+        ; The skirt is made of what is above it.
         movp p5, #edge_from
 @hang:  ldw  r0, [p5]
+        shr  r0, #4
+        ext  p1, r0
+        mov  r3, #SIDE
+        div  p0, p1, r3               ; its row
+        mod  r2, p1, r3               ; and its column
+        mov  r3, #GRID_SIDE
+        mul  p0, r0, r3
+        add  r0, r2
         ext  p0, r0
-        shrp p0, #2
-        addp p0, #grid
+        shlp p0, #2
+        addp p0, #grid + GRID_FIRST
         ldw  r2, [p0 + 2]
-        and  r2, #15
         add  r2, #LAND_PAINT
         stw  [p6 + 6], r2
         stw  [p6 + 14], r2
@@ -657,81 +730,223 @@ make_chunk:
 @done:  popp p6
         popp p4
         ret
+; In: r2 = feet over two cells. Out: r2 = that as part of a direction, where 127 is up.
+@slope: sar  r2, #6
+        cmp  r2, #127
+        jles @not_steep
+        mov  r2, #127
+@not_steep:
+        cmp  r2, #-127
+        jges @sloped
+        mov  r2, #-127
+@sloped:
+        ret
 tints:  .word rgb(255, 255, 255), rgb(238, 240, 238), rgb(248, 246, 240), rgb(228, 232, 230)
 
-; Read the samples of a chunk. In: p7 = its slot. Changes everything but p7.
+; Read the land of a chunk. In: p7 = its slot. Changes everything.
 fill_grid:
+        ldp  p5, [p7 + SLOT_KEY]
+        mov  r12, r10
+        and  r12, #7                  ; its size
+        and  r10, #-8                 ; its southwest cell
+        and  r11, #-8
+        mov  r0, #1
+        shl  r0, r12
+        stw  [fill_step], r0
+        ; From afar nobody sees that the ground is level around a runway.
+        mov  r0, #0
+        stw  [flat_count], r0
+        cmp  r12, #2
+        jgtu @wide
+        pushp p5
+        mov  r0, #4
+        shl  r0, r12
+        add  r10, r0
+        add  r11, r0
+        ext  p0, r12
+        shlp p0, #2
+        addp p0, #chunk_halves
+        ldp  p2, [p0]
+        mulf p2, #1.8
+        mov  r0, #0
+        mov  r1, r10
+        mov  r2, #0
+        mov  r3, r11
+        call find_flats
+        popp p5
+@wide:  ldw  r0, [fill_step]
+        sub  r10, r0
+        sub  r11, r0
+        stw  [fill_west], r10
+        stw  [fill_south], r11
+        mov  r9, r11
+        movp p7, #grid
+@row:   ldw  r8, [fill_west]
+        mov  r0, #GRID_SIDE
+@next:  push r0
         pushp p7
-        ldp  p0, [p7 + SLOT_KEY]
-        mov  r10, r0
-        and  r10, #7                  ; its size
-        mov  r8, r0
-        and  r8, #-8                  ; its southwest cell
-        mov  r9, r1
-        and  r9, #-8
-        ; A pack with cells of the same size or smaller, with one tile that has all of the chunk.
-        movp p7, #land_packs
-@pack:  ldp  p6, [p7]
-        addp p7, #4
-        cmpp p6, #0
-        jeq  @slow
-        ldw  r2, [p6 + LAND_LEVEL]
-        cmp  r2, r10
-        jgtu @pack
-        add  r2, #3
-        cmp  r2, r10
-        jltu @pack
-        call find_tile
-        test r2, r2
-        jeq  @pack
-        cmpp p0, #0
-        jeq  @sea
-        ldw  r2, [p6 + LAND_LEVEL]
-        call place_in_tile
-        addp p0, p2
-        ; From one sample to the next, and from one row to the next.
-        mov  r3, r10
-        sub  r3, r2
-        movp p2, #4
-        shlp p2, r3
-        movp p5, #TILE_ROW
-        shlp p5, r3
-        movp p6, #grid
-        mov  r14, #SIDE
-@row:   movp p1, p0
-        mov  r15, #SIDE
-@next:  ldp  p3, [p1]
-        stp  [p6], p3
-        addp p1, p2
-        addp p6, #4
-        sub  r15, #1
-        jne  @next
-        addp p0, p5
-        sub  r14, #1
-        jne  @row
-        popp p7
-        ret
-@sea:   fill_bytes 0, grid, CORNERS * 4
-        popp p7
-        ret
-@slow:  ; One by one, from wherever each is.
-        movp p6, #grid
-        mov  r11, #1
-        shl  r11, r10
-        mov  r14, #SIDE
-@rows:  push r8
-        mov  r15, #SIDE
-@each:  mov  r0, r8
-        mov  r1, r9
         call land_at
-        stp  [p6], p0
-        addp p6, #4
-        add  r8, r11
-        sub  r15, #1
-        jne  @each
-        pop  r8
-        add  r9, r11
-        sub  r14, #1
-        jne  @rows
         popp p7
+        stp  [p7], p0
+        addp p7, #4
+        ldw  r1, [fill_step]
+        add  r8, r1
+        pop  r0
+        sub  r0, #1
+        jne  @next
+        ldw  r1, [fill_step]
+        add  r9, r1
+        cmpp p7, #grid + GRID_BYTES
+        jne  @row
+        jmp  level_grid
+        .var fill_step, 2             ; from one corner to the next, in cells
+        .var fill_west, 2
+        .var fill_south, 2
+
+; ---- One cell ----
+
+; The land is what is drawn, so whoever asks how high it is looks at the finest chunk there.
+        .var cell_key, 4              ; which cell this is: its column and its row
+        .var cell_feet, 8             ; at its corners: southwest, southeast, northwest and northeast
+        .var cell_kinds, 4            ; of its two triangles, the one in the northwest first
+
+; May this picture look at a cell? Not if that needs new land and there was enough of that.
+; In: r0 and r1 = the column and the row. Out: Z is clear if it may. Changes everything.
+can_load:
+        mov  r2, #1
+        ldw  r3, [chunks_new]
+        cmp  r3, #FEW_CHUNKS
+        jltu @yes
+        mov  r8, #0
+        mov  r9, r0
+        and  r9, #-8
+        mov  r10, r1
+        and  r10, #-8
+        call look_chunk
+        cmpp p7, #0
+        ret
+@yes:   test r2, r2
+        ret
+
+; In: r0 and r1 = the column and the row. Changes p0 to p3.
+load_cell:
+        ldp  p1, [cell_key]
+        cmpp p0, p1
+        jne  @other
+        ret
+@other: stp  [cell_key], p0
+        pushp p4
+        pushp p5
+        pushp p6
+        pushp p7
+        mov  r8, #0
+        mov  r9, r0
+        and  r9, #-8
+        mov  r10, r1
+        and  r10, #-8
+        call find_chunk
+        ldw  r0, [p7 + SLOT_SEA]
+        test r0, r0
+        jeq  @land
+        movp p0, #0
+        stp  [cell_feet], p0
+        stp  [cell_feet + 4], p0
+        stp  [cell_kinds], p0
+        jmp  @done
+@land:  ldp  p0, [cell_key]
+        and  r0, #7
+        and  r1, #7
+        mov  r5, #SIDE
+        mul  p1, r1, r5
+        add  r2, r0
+        shlp p1, #4                   ; the size of a corner, and of the two triangles of a cell
+        addp p1, p7
+        ldw  r6, [p7 + SLOT_BASE]
+        ldw  r5, [p1 + SLOT_CORNER + CORNER_Y]
+        add  r5, r6
+        stw  [cell_feet], r5
+        ldw  r5, [p1 + SLOT_CORNER + CORNER_SIZE + CORNER_Y]
+        add  r5, r6
+        stw  [cell_feet + 2], r5
+        ldw  r5, [p1 + SLOT_CORNER + SIDE * CORNER_SIZE + CORNER_Y]
+        add  r5, r6
+        stw  [cell_feet + 4], r5
+        ldw  r5, [p1 + SLOT_CORNER + (SIDE + 1) * CORNER_SIZE + CORNER_Y]
+        add  r5, r6
+        stw  [cell_feet + 6], r5
+        shl  r1, #3
+        add  r0, r1
+        ext  p1, r0
+        shlp p1, #4
+        addp p1, p7
+        ldw  r5, [p1 + SLOT_FACE + 6]
+        sub  r5, #LAND_PAINT
+        stw  [cell_kinds], r5
+        ldw  r5, [p1 + SLOT_FACE + 14]
+        sub  r5, #LAND_PAINT
+        stw  [cell_kinds + 2], r5
+@done:  popp p7
+        popp p6
+        popp p5
+        popp p4
+        ret
+
+; One corner of the cell as a height in feet. Changes p3.
+        .macro corner_height out, corner
+        ldw  r7, [cell_feet + \corner * 2]
+        exts \out, r7                 ; some land is lower than the sea
+        itof \out, \out
+        .endm
+
+; How high the land is in the cell that was loaded last, on the same two triangles that are drawn.
+; In: p0 and p1 = how far into the cell, east and north, from 0 to 1.
+; Out: p0 = meters above the sea, r2 = the kind of land. Changes p1 to p3.
+height_in_cell:
+        pushp p4
+        pushp p5
+        corner_height p4, 0
+        corner_height p5, 3
+        cmpf p1, p0
+        jlts @right
+        ; Southwest, northwest, northeast.
+        corner_height p2, 2
+        subf p5, p2
+        mulf p0, p5
+        subf p2, p4
+        mulf p1, p2
+        addf p0, p1
+        addf p0, p4
+        ldw  r2, [cell_kinds]
+        jmp  @done
+@right: ; Southwest, northeast, southeast.
+        corner_height p2, 1
+        subf p5, p2
+        mulf p1, p5
+        subf p2, p4
+        mulf p0, p2
+        addf p0, p1
+        addf p0, p4
+        ldw  r2, [cell_kinds + 2]
+@done:  mulf p0, #FOOT
+        popp p5
+        popp p4
+        ret
+
+; How high the ground is somewhere. In: p0 = the longitude, p1 = the latitude.
+; Out: p0 = meters above the sea, r2 = the kind of land. Changes p1 to p3.
+ground_height:
+        pushp p4
+        pushp p5
+        ext  p4, r0
+        ext  p5, r2
+        mov  r0, r1
+        mov  r1, r3
+        call load_cell
+        itof p0, p4
+        divf p0, #65536
+        itof p1, p5
+        divf p1, #65536
+        call height_in_cell
+        popp p5
+        popp p4
         ret

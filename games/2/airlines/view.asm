@@ -369,6 +369,7 @@ add_command:
 
 ; Make the list for the next picture, and everything that goes with it.
 make_picture:
+        call find_packs
         call measure_place
         call aim_camera
         call find_airports
@@ -408,6 +409,8 @@ make_picture:
         command SCENE_FOG, 1, haze
         call spare_time
         call draw_land
+        mov  r0, #FEW_CHUNKS
+        stw  [chunks_most], r0
         call draw_airports
         call draw_landmarks
         call draw_scenery
@@ -423,9 +426,16 @@ measure_place:
         ldw  r0, [lat + 2]
         cos  p0, r0
         stp  [across], p0
+        movp p1, p0
         mulf p0, #STEP_METERS
         stp  [east_meters], p0
+        ; Chunks get narrow in the north, so there would be too many of them.
+        mulf p1, #0.85
+        addf p1, #0.4
+        limit p1, 0.0, 1.0
+        stp  [land_narrow], p1
         jmp  measure_height
+        .var land_narrow, 4           ; how much closer than usual a chunk has to be before it is split
         .var ground_below, 4          ; meters above the sea, below the plane
         .var above_ground, 4          ; how high the middle of the plane is over it
 

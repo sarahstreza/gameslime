@@ -187,10 +187,15 @@ move_dials:
 ; Out: r0 = where the nose points from magnetic north. Changes p1.
 magnetic_heading:
         ldp  p1, [near_ports + NEAR_PORT]
+        cmpp p1, #0
+        jeq  @far                     ; far from any airport it stays what it was
         ldw  r1, [p1 + AIRPORT_NORTH]
+        stw  [north_here], r1
+@far:   ldw  r1, [north_here]
         ldw  r0, [plane_angles + 2]
         sub  r0, r1
         ret
+        .var north_here, 2            ; magnetic north, from true north
 
 ; ---- Numbers and words ----
 
@@ -284,11 +289,19 @@ degrees_of:
         addf p0, #360
 @done:  ret
 
+nothing_near: .byte "NO AIRPORT CLOSE ", 0
+
 ; Which airport is the closest, how far away in nautical miles, and where from here.
 ; In: p7 = where it goes. Changes p0 to p6.
 show_nearest:
         ldp  p6, [near_ports + NEAR_PORT]
-        movp p0, p6
+        cmpp p6, #0
+        jne  @there
+        movp p0, #nothing_near
+        movp p1, p7
+        mov  r4, #GOLD_TEXT
+        jmp  print
+@there: movp p0, p6
         addp p0, #AIRPORT_CODE
         movp p1, p7
         mov  r4, #GOLD_TEXT

@@ -104,10 +104,12 @@ for (const [name, art, ...lists] of [
 });
 
 test("the world of airlines is what its script makes of the files that people edit", (t) => {
-  const made = mkdtempSync(join(tmpdir(), "world-"));
-  t.after(() => rmSync(made, { recursive: true }));
+  const home = mkdtempSync(join(tmpdir(), "world-"));
+  t.after(() => rmSync(home, { recursive: true }));
+  const made = join(home, "art");
   execFileSync(process.execPath, [fileURLToPath(new URL("make-world.mjs", import.meta.url)), made]);
   const kept = fileURLToPath(new URL("../games/2/airlines/art", import.meta.url));
+  assert.equal(readFileSync(join(kept, "../world_packs.asm"), "utf8"), readFileSync(join(home, "world_packs.asm"), "utf8"));
   assert.deepEqual(readdirSync(kept).filter(isPack).sort(), readdirSync(made).sort());
   for (const name of readdirSync(made)) assert.ok(readFileSync(join(kept, name)).equals(readFileSync(join(made, name))), `${name} is old: run scripts/make-world.mjs`);
 });
